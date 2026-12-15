@@ -196,7 +196,15 @@ areas:
               its own OIDC identity. Restore no such cache in the publish job.
             - >-
               Environment secrets are available only to jobs that reference the environment.
-          verified_on: "2026-12-12"
+            - >-
+              Trusted publishing proves which workflow published, not that anyone reviewed the commit it built: a
+              compromised maintainer account pushed two unsigned commits and a tag to `54yyyu/zotero-mcp`, and its
+              unchanged `release.yml`, whose `pypi` environment had no protection rules and which PyPI's trusted
+              publisher did not require, published a malicious `zotero-mcp-server` 0.18.1 with a valid attestation
+              (GHSA-997x-r2vh-w8r5). Let a tag ruleset block creating or moving every tag the publish workflow
+              accepts, except by the release automation; give its environment required reviewers where the plan
+              allows, and name that environment in the trusted publisher.
+          verified_on: "2026-12-15"
         signal:
           source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows)"
         pointers:
@@ -207,6 +215,7 @@ areas:
             - "https://docs.npmjs.com/generating-provenance-statements/"
             - "https://docs.pypi.org/trusted-publishers/security-model/"
             - "https://tanstack.com/blog/npm-supply-chain-compromise-postmortem"
+            - "https://github.com/advisories/GHSA-997x-r2vh-w8r5"
           llms_txt: "https://docs.github.com/llms.txt"
           muse:
             - "https://github.com/Effect-TS/effect"

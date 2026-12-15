@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.53.2 (15 Dec 2026)
+
+Four catalogue updates, checked live on 15 Dec 2026; no option changes state and no epoch moves.
+`split-build-oidc-publish` has a new trap: trusted publishing proves which workflow published, not that anyone reviewed
+the tagged commit (GHSA-997x-r2vh-w8r5), so restrict every tag the publish workflow accepts with a ruleset.
+`agent-trust-boundary` says to resolve symlinks before a protected-path check (Zed GHSA-v428-q8gr-cfpg). `effect-tsgo`
+notes `@effect/tsgo` 0.78.0 and Effect diagnostics as `effecttsgo/*` Oxlint rules. `rune` records that on 15 Dec 2026
+OpenCode's `dev` desktop feed served OpenCode Desktop (Rune) for 20 macOS, Windows and Linux targets, while `latest`
+still served Electron 2.5.1.
+
 ## 0.53.1 (15 Dec 2026)
 
 The `convex` trap now also covers logged-in local deployments last started by `convex` 1.15.0 to 1.40.x
