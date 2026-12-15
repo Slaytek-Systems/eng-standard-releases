@@ -1,0 +1,25 @@
+name: "New option"
+description: "A tool or practice the catalogue should carry."
+labels: ["new-option"]
+body:
+  - type: input
+    id: area
+    attributes:
+      label: "Area"
+      description: "The <domain>/<area> it answers, from eng catalogue --summary."
+    validations:
+      required: true
+  - type: textarea
+    id: when
+    attributes:
+      label: "When to pick it"
+      description: "The situation it is the right answer for, and what it beats there."
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: "Primary sources"
+      description: "Links to the primary sources: the upstream docs, advisory, release notes or changelog. One per line. Reports without one are closed."
+    validations:
+      required: true

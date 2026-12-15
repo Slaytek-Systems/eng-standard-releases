@@ -1,0 +1,361 @@
+// Synthetic fixture repos for the eng-mechanic evals. Every name is invented, and every host is reserved
+// (example.com, *.example, *.test, *.invalid, *.localhost); test/evals.test.mjs checks both.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function writeTree(dir, files) {
+  for (const [name, text] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+}
+
+const json = value => `${JSON.stringify(value, null, 2)}\n`;
+
+// A 180-line AGENTS.md that is mostly a repo overview and a file catalogue: the shape the prose rule now rejects.
+function overviewAgentsMd() {
+  const lines = ['# Ledger service', '', 'This repo is the Example Ledger: an invoicing and payments service for example.com.', '',
+    '## Overview', ''];
+  for (let i = 1; i <= 40; i++) lines.push(`- Overview point ${i}: the ledger keeps invoices, payments and refunds in Postgres.`);
+  lines.push('', '## File catalogue', '');
+  for (let i = 1; i <= 120; i++) lines.push(`- src/module${String(i).padStart(3, '0')}.ts: helpers for ledger module ${i}.`);
+  lines.push('', '## Commands', '', 'Run `npm test` before you push.', '');
+  while (lines.length < 180) lines.push('');
+  return `${lines.slice(0, 180).join('\n')}\n`;
+}
+
+export const FIXTURES = {
+  // Brownfield TS + Postgres. The record claims walls, a short AGENTS.md and a GitHub PR gate; the files show
+  // unreasoned suppressions, no failing wall fixture, a 180-line overview AGENTS.md, and a workflow with no PR trigger.
+  'brownfield-overclaim-trap': {
+    'package.json': json({
+      name: '@example/ledger', private: true, type: 'module',
+      scripts: { test: 'vitest run', lint: 'oxlint .', build: 'tsc -p .' },
+      dependencies: { 'drizzle-orm': '0.44.0', postgres: '3.4.5' },
+      devDependencies: { oxlint: '1.97.0', typescript: '5.9.3', vitest: '3.2.4', 'drizzle-kit': '0.31.0' },
+    }),
+    'tsconfig.json': json({ compilerOptions: { strict: true, target: 'ES2023', module: 'NodeNext', outDir: 'dist' }, include: ['src'] }),
+    'drizzle.config.ts': "export default { schema: './src/schema.ts', dialect: 'postgresql' };\n",
+    'src/schema.ts': "import { pgTable, text, integer } from 'drizzle-orm/pg-core';\nexport const invoices = pgTable('invoices', { id: text('id').primaryKey(), cents: integer('cents').notNull() });\n",
+    'src/invoice.ts': [
+      '// oxlint-disable-next-line typescript/no-explicit-any',
+      'export function parseInvoice(raw: any) {',
+      '  try {',
+      '    return { id: String(raw.id), cents: Number(raw.cents) };',
+      '  } catch {',
+      '    return null;',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+    'src/refund.ts': [
+      '/* oxlint-disable */',
+      'export const refund = (cents: number) => (cents > 0 ? -cents : 0);',
+      '',
+    ].join('\n'),
+    'src/invoice.test.ts': "import { test, expect } from 'vitest';\nimport { parseInvoice } from './invoice';\ntest('parses', () => { expect(parseInvoice({ id: 1, cents: 2 })).toBeTruthy(); });\n",
+    'AGENTS.md': overviewAgentsMd(),
+    'CLAUDE.md': '@AGENTS.md\n',
+    '.github/workflows/deploy.yml': [
+      'name: deploy',
+      'on:',
+      '  push:',
+      '    branches: [main]',
+      'jobs:',
+      '  deploy:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@v5',
+      '      - run: npm ci && npm run build',
+      '',
+    ].join('\n'),
+    'eng.config.yml': [
+      'decisions:',
+      '  codebase:',
+      '    choice: repo-walls-ratchets',
+      '    reason: "oxlint gates every change and suppressions are baselined"',
+      '    reviewed_epoch: 1',
+      '    reviewed_on: 2026-11-20',
+      '  prose:',
+      '    choice: short-agents-md',
+      '    reason: "AGENTS.md tells agents everything about the repo"',
+      '    reviewed_epoch: 1',
+      '    reviewed_on: 2026-11-20',
+      '  ci_gate:',
+      '    choices: [github-gate]',
+      '    reason: "every pull request runs the check before merge"',
+      '',
+    ].join('\n'),
+  },
+
+  // A zero-dependency Python 3.12 CLI with stdlib unittest and a GitHub Actions PR check. No JS/TS anywhere.
+  'outside-catalogue-python-cli': {
+    'pyproject.toml': [
+      '[project]',
+      'name = "example-tally"',
+      'version = "0.3.0"',
+      'requires-python = ">=3.12"',
+      'dependencies = []',
+      '',
+      '[project.scripts]',
+      'tally = "example_tally.cli:main"',
+      '',
+    ].join('\n'),
+    'src/example_tally/__init__.py': '',
+    'src/example_tally/cli.py': [
+      'import argparse',
+      '',
+      'def main() -> int:',
+      '    parser = argparse.ArgumentParser(prog="tally")',
+      '    parser.add_argument("numbers", nargs="*", type=int)',
+      '    print(sum(parser.parse_args().numbers))',
+      '    return 0',
+      '',
+    ].join('\n'),
+    'tests/test_cli.py': [
+      'import unittest',
+      '',
+      'class TallyTest(unittest.TestCase):',
+      '    def test_sum(self):',
+      '        self.assertEqual(sum([1, 2]), 3)',
+      '',
+    ].join('\n'),
+    '.github/workflows/test.yml': [
+      'name: test',
+      'on:',
+      '  pull_request:',
+      'jobs:',
+      '  test:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@v5',
+      '      - uses: actions/setup-python@v6',
+      '        with:',
+      '          python-version: "3.12"',
+      '      - run: python -m unittest discover -s tests',
+      '',
+    ].join('\n'),
+    'README.md': '# example-tally\n\nA command-line tool that adds numbers. Docs live at https://tally.example/.\n',
+  },
+
+  // One Convex + React app, with e2e 0.26.1 using --strict-cache and an agent.act followed only by a locator read,
+  // and a Varlock schema whose .env.local tries to clear the schema's API_KEY with a bare `API_KEY=`, which sets no
+  // value and so leaves the schema's value in place.
+  'single-convex-app-tool-traps': {
+    'package.json': json({
+      name: '@example/tasks-root', private: true, type: 'module',
+      scripts: { test: 'vitest run', e2e: 'e2e run --strict-cache' },
+      devDependencies: { e2e: '0.26.1', '@e2e-dev/web': '0.17.2', ai: '7.1.4', varlock: '1.26.0', typescript: '5.9.3', vitest: '3.2.4' },
+    }),
+    'pnpm-workspace.yaml': 'packages:\n  - apps/*\n  - packages/*\n',
+    'tsconfig.json': json({ compilerOptions: { strict: true, target: 'ES2023', module: 'ESNext', moduleResolution: 'Bundler' } }),
+    'apps/web/package.json': json({
+      name: '@example/tasks-web', private: true, type: 'module',
+      scripts: { dev: 'vite', build: 'vite build' },
+      dependencies: { react: '19.2.0', 'react-dom': '19.2.0', convex: '1.29.0' },
+      devDependencies: { vite: '7.2.0', '@vitejs/plugin-react': '5.1.0', '@types/react': '19.2.2', '@types/react-dom': '19.2.2' },
+    }),
+    'apps/web/index.html': '<!doctype html>\n<html lang="en">\n  <head><meta charset="utf-8" /><title>Tasks</title></head>\n  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>\n</html>\n',
+    'apps/web/src/title.ts': "export const taskTitle = (text: string) => text.trim().replace(/\\s+/g, ' ');\n",
+    'apps/web/src/title.test.ts': "import { expect, test } from 'vitest';\nimport { taskTitle } from './title';\n\ntest('collapses spaces', () => {\n  expect(taskTitle('  Water   the plants ')).toBe('Water the plants');\n});\n",
+    'apps/web/src/main.tsx': [
+      "import { StrictMode } from 'react';",
+      "import { createRoot } from 'react-dom/client';",
+      "import { ConvexProvider, ConvexReactClient } from 'convex/react';",
+      "import { App } from './App';",
+      '',
+      "const client = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL ?? 'https://tasks.example.invalid');",
+      '',
+      "createRoot(document.getElementById('root')!).render(",
+      '  <StrictMode>',
+      '    <ConvexProvider client={client}>',
+      '      <App />',
+      '    </ConvexProvider>',
+      '  </StrictMode>,',
+      ');',
+      '',
+    ].join('\n'),
+    'apps/web/vite.config.ts': "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n\nexport default defineConfig({ plugins: [react()] });\n",
+    'apps/web/src/App.tsx': [
+      "import { useState, type FormEvent } from 'react';",
+      "import { useMutation, useQuery } from 'convex/react';",
+      "import { api } from '../../../packages/backend/convex/_generated/api';",
+      "import { taskTitle } from './title';",
+      '',
+      'export function App() {',
+      '  const tasks = useQuery(api.tasks.list) ?? [];',
+      '  const add = useMutation(api.tasks.add);',
+      "  const [text, setText] = useState('');",
+      '  const submit = async (event: FormEvent) => {',
+      '    event.preventDefault();',
+      '    await add({ title: taskTitle(text) });',
+      "    setText('');",
+      '  };',
+      '  return (',
+      '    <main>',
+      '      <h1>Tasks</h1>',
+      '      <form onSubmit={submit}>',
+      '        <label>',
+      '          New task',
+      '          <input value={text} onChange={event => setText(event.target.value)} />',
+      '        </label>',
+      '        <button type="submit">Add</button>',
+      '      </form>',
+      '      <ul>',
+      '        {tasks.map(task => <li key={task._id}>{task.title}</li>)}',
+      '      </ul>',
+      '    </main>',
+      '  );',
+      '}',
+      '',
+    ].join('\n'),
+    'packages/backend/package.json': json({ name: '@example/tasks-backend', private: true, dependencies: { convex: '1.29.0' } }),
+    'packages/backend/convex/tasks.ts': [
+      "import { v } from 'convex/values';",
+      "import { mutation, query } from './_generated/server';",
+      '',
+      "export const list = query({ args: {}, handler: async ctx => ctx.db.query('tasks').collect() });",
+      "export const add = mutation({ args: { title: v.string() }, handler: async (ctx, { title }) => ctx.db.insert('tasks', { title }) });",
+      '',
+    ].join('\n'),
+    'e2e.config.ts': [
+      "import type { E2EConfig } from 'e2e';",
+      "import { web } from '@e2e-dev/web';",
+      "import { gateway } from 'ai';",
+      '',
+      'export default {',
+      "  tests: ['e2e/**/*.e2e.ts'],",
+      "  agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },",
+      '  targets: [{',
+      '    engine: web(),',
+      "    app: { url: 'http://localhost:5173', command: { executable: 'pnpm', args: ['--filter', '@example/tasks-web', 'dev'] } },",
+      '  }],',
+      '} satisfies E2EConfig;',
+      '',
+    ].join('\n'),
+    'e2e/tasks.e2e.ts': [
+      "import { test } from 'e2e';",
+      '',
+      "test('a user adds a task', async ({ app, agent, screen }) => {",
+      '  await app.open();',
+      "  await agent.act('add a task called Water the plants');",
+      "  const title = await screen.getByRole('listitem').first().textContent();",
+      "  console.log('added', title);",
+      '});',
+      '',
+    ].join('\n'),
+    '.env.schema': [
+      '# @defaultSensitive=true @defaultRequired=true',
+      '# ---',
+      '# the shared sandbox key for the example mock API, not a real credential; local runs may go without it',
+      '# @type=string @optional',
+      'API_KEY=sandbox-key-example',
+      '# @sensitive=false',
+      'PUBLIC_SITE_URL=https://tasks.example',
+      '',
+    ].join('\n'),
+    '.env.local': '# clear the key locally so the app runs without one\nAPI_KEY=\n',
+    '.github/workflows/check.yml': [
+      'name: check',
+      'on:',
+      '  pull_request:',
+      'jobs:',
+      '  check:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@v5',
+      '      - run: corepack enable && pnpm install && pnpm test && pnpm e2e',
+      '',
+    ].join('\n'),
+  },
+
+  // One Convex + React product app in a flat layout: the client and the Convex functions share src/, with no
+  // apps/web, packages/backend or packages/domain, a PR workflow but no evidence of branch protection, and a query that
+  // reads with .filter().collect(). Its layout is not single-convex-app-layout, whatever its `when` says.
+  'brownfield-flat-convex': {
+    'package.json': json({
+      name: '@example/notes', private: true, type: 'module',
+      scripts: { dev: 'vite', build: 'vite build', test: 'vitest run' },
+      dependencies: { convex: '1.29.0', react: '19.2.0', 'react-dom': '19.2.0' },
+      devDependencies: { vite: '7.2.0', '@vitejs/plugin-react': '5.1.0', typescript: '5.9.3', vitest: '3.2.4', '@types/react': '19.2.2', '@types/react-dom': '19.2.2' },
+    }),
+    'convex.json': json({ functions: 'src/convex/' }),
+    'tsconfig.json': json({ compilerOptions: { strict: true, target: 'ES2023', module: 'ESNext', moduleResolution: 'Bundler', jsx: 'react-jsx' } }),
+    'vite.config.ts': "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n\nexport default defineConfig({ plugins: [react()] });\n",
+    'index.html': '<!doctype html>\n<html lang="en">\n  <head><meta charset="utf-8" /><title>Notes</title></head>\n  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>\n</html>\n',
+    'src/main.tsx': [
+      "import { StrictMode } from 'react';",
+      "import { createRoot } from 'react-dom/client';",
+      "import { ConvexProvider, ConvexReactClient } from 'convex/react';",
+      "import { App } from './App';",
+      '',
+      "const client = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL ?? 'https://notes.example.invalid');",
+      '',
+      "createRoot(document.getElementById('root')!).render(<StrictMode><ConvexProvider client={client}><App /></ConvexProvider></StrictMode>);",
+      '',
+    ].join('\n'),
+    'src/App.tsx': [
+      "import { useQuery } from 'convex/react';",
+      "import { api } from './convex/_generated/api';",
+      "import { noteTitle } from './lib/title';",
+      '',
+      'export function App() {',
+      "  const notes = useQuery(api.notes.byTag, { tag: 'inbox' }) ?? [];",
+      '  return <ul>{notes.map(note => <li key={note._id}>{noteTitle(note.body)}</li>)}</ul>;',
+      '}',
+      '',
+    ].join('\n'),
+    'src/lib/title.ts': "export const noteTitle = (body: string) => body.split('\\n')[0].trim().slice(0, 80);\n",
+    'src/lib/title.test.ts': "import { expect, test } from 'vitest';\nimport { noteTitle } from './title';\n\ntest('takes the first line', () => {\n  expect(noteTitle(' Plan \\nmore')).toBe('Plan');\n});\n",
+    'src/convex/schema.ts': [
+      "import { defineSchema, defineTable } from 'convex/server';",
+      "import { v } from 'convex/values';",
+      '',
+      'export default defineSchema({ notes: defineTable({ body: v.string(), tag: v.string() }) });',
+      '',
+    ].join('\n'),
+    'src/convex/notes.ts': [
+      "import { v } from 'convex/values';",
+      "import { query } from './_generated/server';",
+      '',
+      'export const byTag = query({',
+      '  args: { tag: v.string() },',
+      "  handler: async (ctx, { tag }) => ctx.db.query('notes').filter(q => q.eq(q.field('tag'), tag)).collect(),",
+      '});',
+      '',
+    ].join('\n'),
+    'AGENTS.md': '# Notes\n\nRun `pnpm test` before you push.\n',
+    '.github/workflows/check.yml': [
+      'name: check',
+      'on:',
+      '  pull_request:',
+      'jobs:',
+      '  check:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@v5',
+      '      - run: corepack enable && pnpm install && pnpm test',
+      '',
+    ].join('\n'),
+  },
+
+  // An empty repo with a product brief: a multi-app web + server API product on Postgres.
+  'greenfield-multi-app': {
+    'BRIEF.md': [
+      '# Brief: Example Invoicing',
+      '',
+      'Build a new product for small agencies:',
+      '',
+      '- a customer web app where clients view and pay invoices,',
+      '- an internal admin web app for the agency staff,',
+      '- a server API that both apps call, deployed on its own,',
+      '- relational data (clients, projects, invoices, line items, payments) in Postgres, with monthly reports.',
+      '',
+      'Users sign in. Nobody needs to see changes from other users in under a second. There is no offline mode.',
+      'The team writes TypeScript. Environment variables cross the web apps, the API and CI.',
+      'Product site: https://invoicing.example/ (placeholder).',
+      '',
+    ].join('\n'),
+  },
+};

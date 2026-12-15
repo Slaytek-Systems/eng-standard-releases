@@ -1,0 +1,33 @@
+{
+  "name": "@slayteksystems/eng-standard",
+  "version": "0.52.0",
+  "description": "The Slaytek Systems engineering standard: the 3-domain decision graph, eng scan and eng catalogue. It runs no check or command and parses no source.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "directories": {
+    "lib": "lib"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "bin": {
+    "eng": "bin/eng.mjs"
+  },
+  "type": "module",
+  "files": [
+    "bin",
+    "lib",
+    "standard",
+    "skills",
+    "docs",
+    "CHANGELOG.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

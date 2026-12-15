@@ -1,0 +1,407 @@
+#!/bin/sh
+# Install one eng-standard release as a machine tool (Matt, 27 Nov 2026: eng is a machine/harness tool, not a
+# package.json dependency). Usage: eng-machine-install [latest], or eng-machine-install X.Y.Z (or vX.Y.Z).
+# Puts it at $ENG_MACHINE_ROOT/X.Y.Z, by default ~/.local/lib/eng-standard/X.Y.Z, where machine/eng finds it. Run by
+# hand or by the machine's owner, never by the launcher: nothing updates eng by itself. Install and keep current:
+# docs/lifecycle.md, Install.
+# latest, the default, keeps one clean install (always-latest, Matt, 10 Dec 2026): once the newest release is in place it
+# removes every older 0.x release folder under the root (prune, below). An exact X.Y.Z installs beside the others and removes nothing,
+# for debugging; the launcher still runs the newest.
+# $root/current is a relative symlink to the newest installed 0.x release (refresh_current, below), so a path through
+# it, such as $root/current/skills/eng-mechanic, survives the prune. Neither this script nor install.sh writes in an
+# agent harness folder (~/.agents, ~/.claude, ~/.codex and the like), and both refuse a target inside one: linking a
+# skill there is the user's call.
+# Source (Eng Manager decision, 28 Nov 2026): the tag's GitHub Release asset
+# eng-standard-X.Y.Z.tar.gz, checked against its .sha256 before it is unpacked. It reads through gh when gh is logged in
+# (gh also takes GH_TOKEN or GITHUB_TOKEN), else with GH_TOKEN or GITHUB_TOKEN against the REST API's asset endpoint,
+# else the same endpoints without credentials, which read only a public repo. Never the browser download URL, which
+# 404s for a private repo. A tag before v0.24.6 has no Release asset and is cloned through gh, as before, with one line
+# saying so. From v0.24.6 on, a missing asset fails, and no route installs anything unchecked.
+set -eu
+repo=Slaytek-Systems/eng-standard-releases
+export GH_HOST=github.com  # gh reads github.com whatever GH_HOST names
+die() { echo "eng-machine-install: $*" >&2; exit 1; }
+# X.Y.Z, the whole argument: case first, so a newline (which grep would read as two lines) never passes.
+exact() { case $1 in ''|*[!0-9.]*) return 1 ;; esac; printf '%s\n' "$1" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; }
+v=${1:-latest}; v=${v#v}; mode=$v
+[ "$v" = latest ] || exact "$v" || { echo "usage: eng-machine-install [latest | X.Y.Z]" >&2; exit 2; }
+# latest X.Y.Z: latest, with the newest release already chosen as X.Y.Z. install.sh passes it when it took these scripts
+# from that release, so the install and its prune use the release it checked, not a tag that appeared since.
+picked=
+if [ $# -gt 1 ]; then
+  picked=${2#v}
+  { [ "$v" = latest ] && [ $# -eq 2 ] && exact "$picked" && case $picked in 0.*) ;; *) false ;; esac; } || { echo "usage: eng-machine-install [latest | X.Y.Z]" >&2; exit 2; }
+fi
+# The 1.x line is withdrawn (Matt's decision, 2 Dec 2026): no 1.x release is installed.
+case $v in latest|0.*) ;; *) die "$v is withdrawn: the 1.x line is withdrawn (Matt's decision, 2 Dec 2026); pin a 0.x release" ;; esac
+root=${ENG_MACHINE_ROOT:-$HOME/.local/lib/eng-standard}
+# A relative root that starts with - would read as an option to mkdir and mktemp.
+case $root in -*) root=./$root ;; esac
+# Refuses a release cache inside an agent harness folder before writing anything.
+# Matt's rule: eng never writes in an agent harness folder (~/.agents, ~/.claude, ~/.codex, ~/.cursor, ~/.gemini,
+# ~/.config/opencode, ~/.pi), whatever path names it, a symlink included. Prints the folder and exits 3 when it is one.
+# shellcheck disable=SC2016 # JavaScript source.
+harness_js='
+const fs = require("fs"), path = require("path");
+// The physical path, as the kernel walks it: each existing part is resolved (symlinks followed) before the next, so a
+// `..` after a symlink leaves the folder the link points at. Parts that do not exist yet are joined as written.
+// strict, for the folder eng will write: refused, because mkdir would not reach the folder checked, are a `..` after a
+// part that does not exist (mkdir folds it, and a symlink after it is then followed unchecked) and a symlink that points
+// nowhere (mkdir would make its target). Not strict, for finding where a harness folder is: a symlink that points
+// nowhere is followed to where it points, so that place is guarded too, and a `..` after a missing part is folded.
+const physical = (p, strict, depth = 0) => {
+  let at = fs.realpathSync.native(p.startsWith("/") ? "/" : process.cwd()), missing = false;
+  const refuse = why => { process.stderr.write(`refusing ${p}: ${why}; name the folder without it\n`); process.exit(4); };
+  const parts = p.split("/");
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (part === "" || part === ".") continue;
+    if (part === "..") { if (missing && strict) refuse("a .. after a folder that does not exist"); at = path.dirname(at); continue; }
+    const next = path.join(at, part);
+    if (!missing) {
+      try { at = fs.realpathSync.native(next); continue; } catch {}
+      // lstat throws, not returns undefined, for a part under a regular file (ENOTDIR). While finding a harness folder,
+      // that part does not exist either. Any other error (EACCES and the like), or any error on the folder eng will
+      // write, still stops the check: what cannot be inspected is never assumed safe.
+      let link = false;
+      try { link = fs.lstatSync(next, { throwIfNoEntry: false })?.isSymbolicLink() ?? false; }
+      catch (e) { if (strict || e.code !== "ENOTDIR") throw e; }
+      if (link) {
+        if (strict) refuse(`${next} is a symlink to a folder that does not exist`);
+        // The target of the link as written, after the folder it sits in: never path.resolve, which would fold a `..` in the
+        // target before a symlink ahead of it is followed. The walk resolves it part by part instead.
+        const raw = fs.readlinkSync(next), from = raw.startsWith("/") ? raw : `${at}/${raw}`;
+        if (depth < 40) return physical([from, ...parts.slice(i + 1)].join("/"), false, depth + 1);
+      }
+      missing = true;
+    }
+    at = next;
+  }
+  return at;
+};
+// The harness folder a path lands in, as "~/.claude", or "". Each folder counts as written under $HOME, under the
+// physical HOME, and as resolved from there part by part (HOME + "/" + the folder, never path.join, which would fold a
+// `..` in HOME before a symlink in it is followed), so a ~/.claude that links to a dotfiles folder still guards that
+// folder, even when the link points nowhere yet.
+const harnessOf = (given, home) => {
+  const target = physical(given, true), real = physical(home, false);
+  for (const d of [".agents", ".claude", ".codex", ".cursor", ".gemini", ".config/opencode", ".pi"])
+    for (const dir of new Set([path.join(path.resolve(home), d), path.join(real, d), physical(`${home}/${d}`, false), physical(`${real}/${d}`, false)]))
+      if (target === dir || target.startsWith(dir + path.sep)) return path.join("~", d);
+  return "";
+};
+'
+if inside=$(NODE_OPTIONS="" node --no-warnings -e "$harness_js"'
+const out = harnessOf(process.argv[1], process.argv[2]); if (out) { process.stdout.write(out); process.exit(3); }' -- "$root" "$HOME"); then :
+else [ "$inside" ] && die "refusing to install into $root: it is inside $inside, an agent harness folder, and eng never writes there; set ENG_MACHINE_ROOT to another folder"
+  die "could not check $root; nothing installed"
+fi
+# One cleanup for every exit: the staging folder, a temp current link, and the lock this run holds. INT and TERM go
+# through it, which dash otherwise skips on an unhandled signal.
+tmp='' link_tmp='' lock=''
+# Each step goes on whatever the one before did, so a failed removal never strands the lock.
+cleanup() { [ -z "$tmp" ] || rm -rf "$tmp" || :; [ -z "$link_tmp" ] || rm -f "$link_tmp" || :; [ -z "$lock" ] || rm -rf "$lock" || :; }
+trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+
+refresh_launcher() {
+  [ -f "$root/$v/machine/eng" ] || return 0
+  # shellcheck disable=SC2016 # JavaScript source.
+  NODE_OPTIONS="" node --no-warnings -e "$harness_js"'
+const { randomUUID } = require("crypto");
+const [root, version, installer, home] = process.argv.slice(1);
+const exact = /^0\.\d+\.\d+$/;
+const newer = (a, b) => {
+  const [, am, ap] = a.split(".").map(Number), [, bm, bp] = b.split(".").map(Number);
+  return am > bm || (am === bm && ap > bp);
+};
+const regular = file => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
+const stock = text => text.startsWith("#!/bin/sh\n") && /^# eng launcher:/m.test(text);
+const haveNewer = () => fs.readdirSync(root).some(v =>
+  exact.test(v) && newer(v, version) && regular(path.join(root, v, "bin/eng.mjs")));
+const source = path.join(root, version, "machine/eng");
+if (!regular(source)) process.exit(0);
+const script = fs.readFileSync(source, "utf8");
+if (!stock(script) || !/^# eng-launcher-managed$/m.test(script) || haveNewer()) process.exit(0);
+const here = path.dirname(path.resolve(installer));
+const checkout = path.basename(here) === "machine" && regular(path.join(here, "../bin/eng.mjs"));
+const bin = path.join(home, ".local/bin");
+const paths = checkout ? [] : [path.join(here, "eng")];
+if (path.resolve(root) === path.join(home, ".local/lib/eng-standard")) paths.push(path.join(bin, "eng"));
+// A launcher in an agent harness folder, however reached, is never written (the rule from Matt).
+const launcher = paths.find(p => regular(p) && !harnessOf(path.dirname(p), home));
+if (!launcher) process.exit(0);
+const candidate = script.trimEnd() + "\n# eng-launcher-installed: " + version + "\n";
+const shouldReplace = () => {
+  if (!regular(launcher) || haveNewer()) return false;
+  const current = fs.readFileSync(launcher, "utf8");
+  const installed = /^# eng-launcher-installed: (0\.\d+\.\d+)$/m.exec(current)?.[1];
+  return stock(current) && current !== candidate && !(installed && newer(installed, version));
+};
+let temp;
+try {
+  if (!shouldReplace()) process.exit(0);
+  temp = path.join(path.dirname(launcher), ".eng." + randomUUID());
+  fs.writeFileSync(temp, candidate, { flag: "wx", mode: 0o755 });
+  fs.chmodSync(temp, 0o755);
+  if (shouldReplace()) fs.renameSync(temp, launcher);
+} finally {
+  if (temp) fs.rmSync(temp, { force: true });
+}
+' -- "$root" "$v" "$0" "$HOME" || die "eng-standard $v is installed, but could not refresh the eng launcher; retry this install"
+}
+
+# Points $root/current at the newest installed 0.x release (a folder named exactly 0.X.Y holding a regular bin/eng.mjs),
+# a relative symlink: current -> 0.X.Y. So an older exact install, for debugging, never moves it back, and the prune,
+# which removes only releases older than the one just installed, never removes its target. It works in the physical
+# root, as the prune does. It replaces only a symlink: a new link, named by the shell so its trap removes it on any
+# exit, then one rename(2). A file or folder named current is never replaced; the install stops with a line saying so.
+# current belongs to the installer: the lock (lock_root) keeps two installs from interleaving here or in the prune.
+# Paths are arguments.
+refresh_current() {
+  [ -f "$root/$v/bin/eng.mjs" ] || return 0
+  link_tmp="$proot/.current.$$"
+  rc=0
+  # shellcheck disable=SC2016 # JavaScript source.
+  NODE_OPTIONS="" node --no-warnings -e '
+const fs = require("fs"), path = require("path");
+const [given, tempName] = process.argv.slice(1), root = fs.realpathSync.native(given);
+const temp = path.join(root, path.basename(tempName));
+const exact = /^0\.\d+\.\d+$/;
+const newer = (a, b) => {
+  const [, am, ap] = a.split(".").map(BigInt), [, bm, bp] = b.split(".").map(BigInt);
+  return am > bm || (am === bm && ap > bp);
+};
+// A file where a release folder would be (ENOTDIR) is no release.
+const regular = file => { try { return fs.lstatSync(file).isFile(); } catch { return false; } };
+const newest = () => fs.readdirSync(root).filter(v => exact.test(v) && regular(path.join(root, v, "bin/eng.mjs")))
+  .reduce((best, v) => (!best || newer(v, best) ? v : best), undefined);
+const link = path.join(root, "current");
+// Absent, or a symlink: a file or folder there belongs to someone else and stays.
+const replaceable = () => { const s = fs.lstatSync(link, { throwIfNoEntry: false }); return !s || s.isSymbolicLink(); };
+const target = newest();
+if (!target) process.exit(0);
+if (!replaceable()) process.exit(3);
+if (fs.lstatSync(link, { throwIfNoEntry: false }) && fs.readlinkSync(link) === target) process.exit(0);
+fs.rmSync(temp, { force: true });
+fs.symlinkSync(target, temp);
+if (!replaceable()) { fs.rmSync(temp, { force: true }); process.exit(3); }
+fs.renameSync(temp, link);
+' -- "$root" "$link_tmp" || rc=$?
+  case $rc in
+    0) ;;
+    3) die "eng-standard $v is installed, but $root/current is a file or folder, not a symlink, so it was left as it is. Move it aside, then run eng-machine-install $v again" ;;
+    *) die "eng-standard $v is installed, but could not point $root/current at the newest release; retry this install" ;;
+  esac
+}
+
+# One install at a time publishes a release, decides it is in place, updates current and prunes: mkdir is atomic, and the EXIT trap releases the lock on any exit
+# the shell sees. Another install's lock is waited on for up to two minutes, then the install stops naming it. A lock
+# is never taken over, since two runs could each take the same stale one; one left by a killed install is removed by
+# hand.
+lock_root() {
+  [ -z "$lock" ] || return 0
+  # The physical root, as the prune and refresh_current use, so two spellings of one cache share one lock.
+  proot=$(CDPATH='' cd -P -- "$root" && pwd -P) || die "cannot read $root; retry this install"
+  waited=0
+  while :; do
+    # INT and TERM wait until the lock is taken and recorded, so the EXIT trap always knows to release it.
+    trap '' INT TERM
+    if mkdir "$proot/.install.lock" 2>/dev/null; then lock="$proot/.install.lock"; got=1; else got=; fi
+    trap 'exit 130' INT; trap 'exit 143' TERM
+    [ -z "$got" ] || break
+    # Best effort: a stderr that cannot be written never stops the wait.
+    [ "$waited" -gt 0 ] || echo "eng-machine-install: waiting for another eng-machine-install (pid $(cat "$proot/.install.lock/pid" 2>/dev/null || echo unknown)), which holds $proot/.install.lock" >&2 || :
+    [ "$waited" -lt 120 ] || die "another eng-machine-install (pid $(cat "$proot/.install.lock/pid" 2>/dev/null || echo unknown)) holds $proot/.install.lock. Once none is running, remove that folder, then run eng-machine-install $v again"
+    sleep 1; waited=$((waited + 1))
+  done
+  echo $$ > "$lock/pid"
+}
+
+# After latest: remove every older 0.x release folder, so the cache holds one release. It works on the physical root,
+# so a path through a symlink and `..` names the folders it lists. It prunes only when the kept release is a real folder,
+# never a symlink, so no removal can take it. It removes only a real folder named exactly 0.X.Y and older than the kept
+# release: a newer one another install published meanwhile stays. A release a running process still uses (Linux, best
+# effort: a path into it among the arguments in /proc/*/cmdline, resolved) stays until a latest after every such process exits. A symlink, a file, a 1.x folder, update-check.json and staging
+# folders stay. Paths are arguments.
+prune() {
+  [ "$mode" = latest ] && [ -f "$root/$v/bin/eng.mjs" ] || return 0
+  # shellcheck disable=SC2016 # JavaScript source.
+  NODE_OPTIONS="" node --no-warnings -e '
+const fs = require("fs"), path = require("path"), [given, keep] = process.argv.slice(1), root = fs.realpathSync.native(given);
+const dir = v => fs.lstatSync(path.join(root, v), { throwIfNoEntry: false })?.isDirectory();
+if (!dir(keep)) process.exit(0);
+const n = v => v.split(".").map(Number), older = (a, b) => { const [x, y] = [n(a), n(b)]; return x[1] < y[1] || (x[1] === y[1] && x[2] < y[2]); };
+// Every argument of every process, as given and resolved, so a command started through an alias of the cache counts.
+const running = new Set();
+// Only absolute paths count: a relative one would resolve against the folder of this check, not of that process. This check
+// itself and the installer that runs it are skipped.
+try { for (const p of fs.readdirSync("/proc")) if (/^\d+$/.test(p) && +p !== process.pid && +p !== process.ppid) try {
+  for (const arg of fs.readFileSync(`/proc/${p}/cmdline`, "utf8").split("\0")) if (arg.startsWith("/")) {
+    running.add(path.resolve(arg)); try { running.add(fs.realpathSync.native(arg)); } catch {}
+  }
+} catch {} } catch {}
+const inUse = v => [...running].some(a => a.startsWith(path.join(root, v) + "/"));
+// The folder current resolves to stays, and so does any folder holding it, even when current names a newer alias of an
+// older folder or of something inside one.
+let live = ""; try { live = fs.realpathSync.native(path.join(root, "current")); } catch {}
+const holdsLive = v => { const d = path.join(root, v); return !!live && (live === d || live.startsWith(d + path.sep)); };
+const old = fs.readdirSync(root).filter(v => /^0\.\d+\.\d+$/.test(v) && older(v, keep) && dir(v) && !holdsLive(v));
+const gone = old.filter(v => !inUse(v));
+for (const v of gone) fs.rmSync(path.join(root, v), { recursive: true, force: true });
+if (gone.length) process.stdout.write(`eng-machine-install: removed ${gone.length} older release${gone.length === 1 ? "" : "s"} from ${root}\n`);
+if (gone.length < old.length) process.stdout.write(`eng-machine-install: kept ${old.filter(inUse).join(", ")}, still in use; an eng-machine-install latest after every eng using it exits removes it\n`);
+' -- "$root" "$v" || die "eng-standard $v is installed, but could not remove the older releases from $root; retry this install"
+}
+
+already_installed() {
+  lock_root
+  # Under the lock: a latest that held it may have pruned this release since it was seen.
+  [ -f "$root/$v/bin/eng.mjs" ] || die "eng-standard $v was removed by another eng-machine-install latest while this one waited; run eng-machine-install $v again"
+  refresh_current
+  prune
+  refresh_launcher
+  echo "eng-standard $v already installed at $root/$v${1:-}"
+  exit 0
+}
+[ "$v" != latest ] && [ -f "$root/$v/bin/eng.mjs" ] && already_installed
+
+# The token route, and the route without credentials when no token is set. Fixed code: every value is an argument and
+# the token comes from the environment, so it is never in a command line or the output. Modes: repo (fails unless the
+# repo can be read); tags; assets <tag> (name<TAB>id<TAB>state per asset, exit 3 when the tag has no Release); download
+# <asset id> <file>. ENG_GITHUB_API_URL points it at a fake API in the tests.
+# shellcheck disable=SC2016 # JavaScript source: its ${...} are template literals, not shell expansions.
+rest_js='
+const fs = require("fs");
+const [mode, repo, a, b] = process.argv.slice(1), token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+const base = (process.env.ENG_GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, ""), origin = new URL(base).origin;
+const die = (m, code = 1) => { process.stderr.write((token ? String(m).split(token).join("[token]") : String(m)) + "\n"); process.exit(code); };
+const get = async (url, accept, auth = true) => {
+  const headers = { Accept: accept, "User-Agent": "eng-machine-install", "X-GitHub-Api-Version": "2022-11-28" };
+  if (auth && token) { if (new URL(url).origin !== origin) die(`refusing to send the token to ${new URL(url).origin}`); headers.Authorization = `Bearer ${token}`; }
+  try { return await fetch(url, { headers, redirect: auth && token ? "manual" : "follow" }); }
+  catch (e) { die(`cannot reach ${new URL(url).origin}: ${e.cause?.code || e.message}`); }
+};
+const json = async (url, what) => { const r = await get(url, "application/vnd.github+json"); if (!r.ok) die(`${what}: HTTP ${r.status}`); return [await r.json(), r]; };
+(async () => {
+  if (mode === "repo") {
+    const r = await get(`${base}/repos/${repo}`, "application/vnd.github+json");
+    if (!r.ok) die(`HTTP ${r.status}`);
+  } else if (mode === "tags") {
+    const names = [];
+    for (let url = `${base}/repos/${repo}/tags?per_page=100`; url;) {
+      const [page, r] = await json(url, "reading the tags");
+      names.push(...page.map(t => t.name));
+      url = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get("link") || "")?.[1];
+    }
+    process.stdout.write(names.map(n => n + "\n").join(""));
+  } else if (mode === "assets") {
+    const r = await get(`${base}/repos/${repo}/releases/tags/${encodeURIComponent(a)}`, "application/vnd.github+json");
+    if (r.status === 404) process.exit(3);
+    if (!r.ok) die(`reading the ${a} Release: HTTP ${r.status}`);
+    process.stdout.write(((await r.json()).assets || []).map(x => `${x.name}\t${x.id}\t${x.state}\n`).join(""));
+  } else if (mode === "download") {
+    const url = `${base}/repos/${repo}/releases/assets/${encodeURIComponent(a)}`;
+    let r = await get(url, "application/octet-stream");
+    // The API answers with a redirect to signed storage. That request carries no token.
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) r = await get(new URL(r.headers.get("location"), url).href, "application/octet-stream", false);
+    if (!r.ok) die(`downloading asset ${a}: HTTP ${r.status}`);
+    fs.writeFileSync(b, Buffer.from(await r.arrayBuffer()));
+  } else die(`unknown mode ${mode}`);
+})();
+'
+rest() { NODE_OPTIONS="" node --no-warnings -e "$rest_js" -- "$@"; }
+
+# gh counts when its active credential for github.com is there; another saved account's state does not matter.
+if command -v gh >/dev/null 2>&1 && gh auth token --hostname github.com >/dev/null 2>&1; then via=gh
+elif [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]; then via=token
+else via=anonymous
+fi
+# Without credentials GitHub answers 404 for a private repo, so a failure on that route says how to read one.
+hint=''
+[ "$via" != anonymous ] || hint=' (read without credentials: for a private repo, log gh in or set GH_TOKEN or GITHUB_TOKEN)'
+# That 404 would also read as a tag with no Release, so the route without credentials first checks the repo itself.
+if [ "$via" = anonymous ]; then
+  err=$(rest repo "$repo" 2>&1) || die "could not read $repo: $(printf '%s' "$err" | head -n 1)$hint; nothing installed"
+fi
+
+if [ "$v" = latest ] && [ -n "$picked" ]; then v=$picked
+elif [ "$v" = latest ]; then
+  if [ "$via" = gh ]; then tags=$(gh api "repos/$repo/tags" --paginate --jq '.[].name') || die "could not read the tags of $repo (gh api failed); nothing installed"
+  else tags=$(rest tags "$repo" 2>&1) || die "could not read the tags of $repo: $(printf '%s' "$tags" | head -n 1)$hint; nothing installed"; fi
+  # latest is the newest v0.x.y release: the 1.x line is withdrawn (Matt, 2 Dec 2026), so a tag above 0.x, if any,
+  # is ignored here.
+  v=$(printf '%s\n' "$tags" | sed -n 's/^v\(0\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+  [ -n "$v" ] || die "found no v0.X.Y.Z tag on $repo"
+fi
+dest="$root/$v"
+[ -f "$dest/bin/eng.mjs" ] && already_installed
+[ -e "$dest" ] && die "$dest exists but holds no bin/eng.mjs (a broken or unfinished install). Move it aside, then run eng-machine-install $v again"
+
+# The vX.Y.Z Release's assets, name<TAB>id<TAB>state. A tag with no Release gives none.
+rc=0
+if [ "$via" = gh ]; then
+  assets=$(gh api "repos/$repo/releases/tags/v$v" --jq '.assets[] | [.name, (.id | tostring), .state] | @tsv' 2>&1) || rc=$?
+  [ $rc -ne 0 ] && case $assets in *"HTTP 404"*) rc=3 ;; esac
+else assets=$(rest assets "$repo" "v$v" 2>&1) || rc=$?; fi
+case $rc in 0) ;; 3) assets= ;; *) die "could not read the v$v Release of $repo${assets:+: $(printf '%s' "$assets" | head -n 1)}$hint; nothing installed" ;; esac
+tarball=eng-standard-$v.tar.gz sum=eng-standard-$v.tar.gz.sha256
+asset_id() { printf '%s\n' "$assets" | awk -F '\t' -v n="$1" '$1 == n && $3 == "uploaded" { print $2; exit }'; }
+tid=$(asset_id "$tarball") sid=$(asset_id "$sum")
+# Only a tag before v0.24.6 may be cloned: those have no Release asset. From v0.24.6 on, ci.yml pushes the tag and then
+# uploads the assets, so a missing one means not yet. That is never cloned around, or the unchecked clone would stay
+# installed (coordinator ruling, 28 Nov 2026, after review round 3).
+pre=$(printf '%s
+' "$v" | awk -F. '{ print ($1 == 0 && ($2 < 24 || ($2 == 24 && $3 < 6))) ? 1 : 0 }')
+if [ -n "$tid" ] && [ -n "$sid" ]; then :
+elif [ "$pre" = 0 ]; then
+  die "the Release for v$v has no ${tid:+checksum }asset yet ($tarball and $sum are uploaded just after the tag); retry shortly. Nothing installed"
+elif [ -n "$tid$sid" ]; then
+  die "the v$v Release has only one of $tarball and $sum uploaded; re-run release-publish for v$v, then this again. Nothing installed"
+else
+  [ "$via" = gh ] || die "v$v has no Release asset (tags before v0.24.6 have none), and cloning the tag needs gh logged in; nothing installed"
+  echo "eng-machine-install: v$v has no Release asset (tags before v0.24.6 have none); cloning the tag through gh instead" >&2
+fi
+
+mkdir -p "$root"
+# Checked again now it exists, so the cache written is the folder checked.
+if inside=$(NODE_OPTIONS="" node --no-warnings -e "$harness_js"'
+const out = harnessOf(require("fs").realpathSync.native(process.argv[1]), process.argv[2]); if (out) { process.stdout.write(out); process.exit(3); }' -- "$root" "$HOME"); then :
+else [ "$inside" ] && die "refusing to install into $root: it is inside $inside, an agent harness folder, and eng never writes there; set ENG_MACHINE_ROOT to another folder"
+  die "could not check $root; nothing installed"
+fi
+tmp=$(mktemp -d "$root/.install-$v.XXXXXX")
+if [ -n "$tid" ]; then
+  mkdir "$tmp/dl" "$tmp/x"
+  if [ "$via" = gh ]; then gh release download "v$v" -R "$repo" -p "$tarball" -p "$sum" -D "$tmp/dl" || die "could not download the v$v Release assets through gh; nothing installed"
+  else err=$(rest download "$repo" "$tid" "$tmp/dl/$tarball" 2>&1 && rest download "$repo" "$sid" "$tmp/dl/$sum" 2>&1) || die "could not download the v$v Release assets: $(printf '%s' "$err" | head -n 1)$hint; nothing installed"; fi
+  # The whole record must match, file name included, as sha256sum -c would read it. Paths are arguments.
+  # shellcheck disable=SC2016 # JavaScript source.
+  got=$(node -e 'const fs = require("fs"), [f, s, n] = process.argv.slice(1), h = require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+    process.stdout.write(fs.readFileSync(s, "utf8").trim() === `${h}  ${n}` ? "ok" : h)' -- "$tmp/dl/$tarball" "$tmp/dl/$sum" "$tarball") || die "could not hash $tarball; nothing installed"
+  [ "$got" = ok ] || die "$tarball (sha256 $got) does not match $sum on the v$v Release; nothing installed"
+  tar -xzf "$tmp/dl/$tarball" -C "$tmp/x" || die "could not unpack $tarball; nothing installed"
+  src="$tmp/x/eng-standard-$v"
+  [ -f "$src/package.json" ] || die "$tarball holds no eng-standard-$v/package.json; nothing installed"
+else
+  src="$tmp/src"
+  gh repo clone "$repo" "$src" -- --quiet --depth 1 --branch "v$v" -c advice.detachedHead=false
+fi
+# The path is an argument, never part of the JavaScript source.
+got=$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version))' "$src/package.json")
+[ "$got" = "$v" ] || die "tag v$v holds version $got; refusing"
+# A release without a regular bin/eng.mjs is never published: the cache would hold an entry that blocks a retry.
+if [ ! -f "$src/bin/eng.mjs" ] || [ -L "$src/bin/eng.mjs" ]; then die "v$v has no regular file bin/eng.mjs; nothing installed"; fi
+# CDPATH is cleared, so a relative root never resolves to a folder of the same name elsewhere.
+(CDPATH='' cd -P -- "$src" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error)
+# Publish with one rename(2), which fails when another install already put a release there; mv would nest the
+# checkout inside it. The staging folder is removed on exit either way. Under the lock, so no prune runs between the
+# publish and the steps after it.
+lock_root
+if ! node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$src" "$dest" 2>/dev/null; then
+  [ -f "$dest/bin/eng.mjs" ] && already_installed " (by another run)"
+  die "could not move the install to $dest. Check it, then run eng-machine-install $v again"
+fi
+refresh_current
+prune
+refresh_launcher
+echo "eng-standard $v installed at $dest"

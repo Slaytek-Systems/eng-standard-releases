@@ -1,0 +1,147 @@
+#!/bin/sh
+# eng-launcher-managed
+# eng launcher: the `eng` a machine puts on PATH. eng is a machine tool (Matt, 27 Nov 2026) and always runs the newest
+# release (always-latest, Matt, 10 Dec 2026): it is an advisory scanner and a live catalogue, so an old release only
+# runs a stale catalogue. Install and keep current: docs/lifecycle.md, Install. It runs:
+#   1. Inside the eng-standard repo (from the working directory up to the git top level, never past $HOME): its own
+#      bin/eng.mjs.
+#   2. Everywhere else: the newest installed 0.x release under $ENG_MACHINE_ROOT, by default ~/.local/lib/eng-standard,
+#      ordered by semver. An installed 1.x release never runs: the 1.x line is withdrawn (Matt, 2 Dec 2026). A repo's
+#      eng.config.yml, .eng/lock.json or node_modules copy never selects a release, and nothing refuses on them.
+# With no 0.x release installed, one line names the fix. The launcher never installs or updates anything itself.
+# Update notice (Matt, 7 Dec 2026): a normal run reads $root/update-check.json, prints one stderr line when its `latest`
+# is newer than the release picked, and refreshes it in a detached, silent child when it is missing or a day old. That
+# child uses eng-machine-install's auth (gh, else GH_TOKEN or GITHUB_TOKEN) and never delays this run. CI=true or
+# ENG_NO_UPDATE_NOTIFIER=1 turns both off. Never stdout, never a new exit code, never an install.
+set -u
+root=${ENG_MACHINE_ROOT:-$HOME/.local/lib/eng-standard}
+command -v node >/dev/null 2>&1 || { echo "eng: node is not on PATH; eng-standard needs Node 18 or later" >&2; exit 2; }
+
+# Picks the eng.mjs to run. Fixed code: every path is an argument, never part of the source. It prints
+# RUN<tab>version<tab>newer<tab>path<tab>END, or ERR<tab>one line<tab>END; END keeps a path's trailing newline.
+# shellcheck disable=SC2016 # JavaScript source: its ${...} are template literals, not shell expansions.
+resolve='
+const fs = require("fs"), path = require("path"), { execFileSync, spawn } = require("child_process");
+const real = p => { try { return fs.realpathSync(p); } catch { return p; } };
+// The git top level, read here so a folder name ending in a newline keeps it: git ends its output with one newline.
+let top = ""; try { top = real(execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).replace(/\n$/, "")); } catch {}
+// The physical root, as eng-machine-install installs and prunes in it, so a root spelled through a symlink and `..`
+// picks the release current names.
+const root = (() => { try { return fs.realpathSync.native(process.argv[1]); } catch { return path.resolve(process.argv[1]); } })(), home = process.argv[2] ? real(process.argv[2]) : "", notify = process.argv[3] || "";
+const command = process.argv[4];
+const EXACT = /^\d+\.\d+\.\d+$/, NAME = "@slayteksystems/eng-standard";
+const parse = v => { const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+\S*)?$/.exec(String(v)); return m && { core: m.slice(1, 4).map(Number), pre: m[4] ? m[4].split(".") : [] }; };
+const older = (a, b) => { // a < b by semver precedence
+  const x = parse(a), y = parse(b);
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] < y.core[i];
+  if (!x.pre.length || !y.pre.length) return x.pre.length > y.pre.length;
+  for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i], q = y.pre[i], np = /^\d+$/.test(p), nq = /^\d+$/.test(q);
+    if (p !== q) return np && nq ? Number(p) < Number(q) : np !== nq ? np : p < q;
+  }
+  return x.pre.length < y.pre.length;
+};
+const isFile = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+const json = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const out = (...a) => { process.stdout.write(a.join("\t") + "\tEND"); process.exit(0); };
+// One line whatever the paths in it hold: control characters are shown escaped.
+const fail = msg => out("ERR", msg.replace(/[\x00-\x1f\x7f]/g, c => "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0")));
+// The eng-standard checkout runs itself, looked for from the working directory up to the git top level, $HOME or /.
+for (let d = fs.realpathSync(process.cwd()); ; d = path.dirname(d)) {
+  if (isFile(path.join(d, "bin/eng.mjs")) && json(path.join(d, "package.json"))?.name === NAME) out("RUN", "checkout", "", path.join(d, "bin/eng.mjs"));
+  if (!top || d === top || d === home || d === path.dirname(d)) break;
+}
+// Always-latest (Matt, 10 Dec 2026): the newest installed 0.x release runs. 1.x is withdrawn (Matt, 2 Dec 2026), so an
+// installed 1.x never runs.
+let releases = []; try { releases = fs.readdirSync(root).filter(v => /^0\./.test(v) && EXACT.test(v) && isFile(path.join(root, v, "bin/eng.mjs"))); } catch {}
+releases.sort((a, b) => older(a, b) ? -1 : older(b, a) ? 1 : 0);
+const v = releases.at(-1);
+if (!v) fail("no eng release is installed on this machine: run `eng-machine-install latest`, then run eng again");
+const m = path.join(root, v, "bin/eng.mjs");
+if ((command === "scan" || command === "catalogue") && older(v, "0.30.0")) fail(`the newest installed eng is ${v}, which has no \`${command}\`. Fix: eng-machine-install latest`);
+// The detached refresh: the newest v0.x.y tag, written to $root/update-check.json in one rename. Silent on any failure.
+// It runs as its own process, so the foreground launcher never waits for the network. Function source is passed to -e.
+const refresh = async () => {
+  const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
+  const root = process.argv[1], repo = "Slaytek-Systems/eng-standard-releases";
+  // gh reads github.com whatever GH_HOST names, as in eng-machine-install.
+  const gh = args => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GH_HOST: "github.com" } });
+  const save = names => {
+    const tmp = path.join(root, ".update-check." + process.pid + ".tmp");
+    try {
+      const tags = names.map(n => /^v(0\.\d+\.\d+)$/.exec(n)).filter(Boolean).map(m => m[1]);
+      if (!tags.length) return;
+      tags.sort((a, b) => { const p = a.split(".").map(Number), q = b.split(".").map(Number); return p[0] - q[0] || p[1] - q[1] || p[2] - q[2]; });
+      fs.writeFileSync(tmp, JSON.stringify({ checkedAt: Date.now(), latest: tags.at(-1) }) + "\n");
+      fs.renameSync(tmp, path.join(root, "update-check.json"));
+    } catch { try { fs.unlinkSync(tmp); } catch {} }
+  };
+  try { gh(["auth", "token", "--hostname", "github.com"]); } catch {
+    const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+    if (!token) return;
+    const base = (process.env.ENG_GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, ""), names = [];
+    try {
+      // The token goes only to the API origin: a next-page link or a redirect elsewhere ends the check.
+      for (let url = base + "/repos/" + repo + "/tags?per_page=100"; url;) {
+        if (new URL(url).origin !== new URL(base).origin) return;
+        const r = await fetch(url, { redirect: "manual", headers:{ Accept: "application/vnd.github+json", "User-Agent": "eng-launcher", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + token } });
+        if (!r.ok) return;
+        names.push(...(await r.json()).map(t => t.name));
+        url = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get("link") || "")?.[1];
+      }
+    } catch { return; }
+    return save(names);
+  }
+  try { save(gh(["api", "repos/" + repo + "/tags", "--paginate", "--jq", ".[].name"]).split("\n")); } catch {}
+};
+// One line on stderr, never stdout, and a daily refresh. --version, -V and --launcher-pick pass notify=0, so they stay
+// quiet and instant. A missing, unreadable or older-than-a-day cache is read as no notice and refreshed.
+let later = "";
+if (notify === "1" && process.env.ENG_NO_UPDATE_NOTIFIER !== "1" && process.env.CI !== "true" && process.env.CI !== "1" && /^0\.\d+\.\d+$/.test(v)) {
+  // Read only a regular file: a FIFO there would block the read.
+  const cacheFile = path.join(root, "update-check.json"), cache = isFile(cacheFile) && json(cacheFile);
+  const fresh = cache && typeof cache.checkedAt === "number" && typeof cache.latest === "string" && /^0\.\d+\.\d+$/.test(cache.latest) ? cache : null;
+  if (fresh && older(v, fresh.latest)) later = fresh.latest;
+  if (!fresh || Date.now() - fresh.checkedAt > 864e5) {
+    const args = ["--no-warnings", "-e", "(" + refresh + ")()", "--", root];
+    try {
+      if (process.env.ENG_UPDATE_CHECK_FOREGROUND === "1") execFileSync(process.execPath, args, { stdio: "ignore" });
+      else spawn(process.execPath, args, { detached: true, stdio: "ignore" }).unref();
+    } catch {}
+  }
+}
+out("RUN", v, later, m);
+'
+# NODE_OPTIONS is the user's for eng itself, not for this lookup. `--` ends node's options, so a root that starts with
+# `-` is an argument. Any output that is not RUN or ERR (a node that would not start) becomes one line.
+notify=1
+case ${1:-} in --version|-V|--launcher-pick) notify=0 ;; esac
+r=$(NODE_OPTIONS="" node --no-warnings -e "$resolve" -- "$root" "${HOME:-}" "$notify" "${1:-}" 2>&1)
+case $r in
+  RUN*END) r=${r%	END} ;;
+  ERR*END) r=${r%	END}; printf 'eng: %s\n' "${r#ERR	}" >&2; exit 2 ;;
+  *) printf 'eng: node could not work out which eng to run here: %s\n' "$(printf '%s' "$r" | head -n 1)" >&2; exit 2 ;;
+esac
+r=${r#RUN	}; v=${r%%	*}; r=${r#*	}; later=${r%%	*}; m=${r#*	}
+# --launcher-pick prints the choice, version<tab>eng.mjs path ("checkout" for the eng-standard checkout), and runs
+# nothing. Kept for older releases whose callers ask the launcher which release it picked without running another eng.
+[ "${1:-}" = --launcher-pick ] && { printf '%s\t%s\n' "$v" "$m"; exit 0; }
+# Kept guard (9 Nov 2026): eng before 0.14 has no `sync --check` and runs a full sync, writing files, for it. Refused.
+# Only those releases: a later one checks, and a release from 0.30 on has no sync and says so itself.
+case $v in 0.[0-9].*|0.1[0-3].*) is_pre_014=1 ;; *) is_pre_014= ;; esac
+if [ -n "$is_pre_014" ] && [ "${1:-}" = sync ]; then for a in "$@"; do
+  if [ "$a" = --check ] && ! grep -q "'--check'" "$m"; then
+    echo "eng: refused. The newest installed eng is $v, which has no \`sync --check\` and would run a full sync instead. Fix: eng-machine-install latest" >&2
+    exit 2
+  fi
+done; fi
+# eng --version (-V) names the release chosen above. The launcher answers it, since a
+# release before 0.24.36 has no flag and prints help. The eng-standard checkout is asked itself.
+case ${1:-} in --version|-V) case $v in
+  *[!0-9.]*|.*|*.|*..*|*.*.*.*) ;;
+  *.*.*) printf '%s\n' "$v"; exit 0 ;;
+esac ;; esac
+# The notice is written in a subshell through fd 3, so a closed or broken stderr never stops the command.
+[ -n "$later" ] && (printf 'eng: update available %s -> %s — run: eng-machine-install latest\n' "$v" "$later" >&3) 3>&2 2>/dev/null
+# This notice replaces the one a release before 0.29.0 prints itself, so that one is turned off: one notice, no wait.
+ENG_NO_UPDATE_CHECK=1 exec node "$m" "$@"

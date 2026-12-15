@@ -1,0 +1,32 @@
+name: "Stale guidance or drift"
+description: "An option, pointer or fact that no longer matches its upstream."
+labels: ["drift"]
+body:
+  - type: input
+    id: option
+    attributes:
+      label: "Catalogue option"
+      description: "The option, as <domain>/<area>/<id>, from eng catalogue --summary."
+    validations:
+      required: true
+  - type: textarea
+    id: stale
+    attributes:
+      label: "What the catalogue says"
+      description: "Quote the text or name the pointer that is out of date."
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: "What is true now"
+      description: "What upstream says today, and since when."
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: "Primary sources"
+      description: "Links to the primary sources: the upstream docs, advisory, release notes or changelog. One per line. Reports without one are closed."
+    validations:
+      required: true

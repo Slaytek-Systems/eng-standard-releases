@@ -1,0 +1,28 @@
+# Pull requests from anyone but the repo's owner, members and collaborators are closed with a pointer to Issues: this
+# repo is a published snapshot, and changes land through the maintainers. pull_request_target runs this file from the
+# default branch with a token that can close the pull request. The job checks nothing out, runs no action, and puts
+# no expression in its script, so nothing from the pull request runs or reaches a shell.
+name: close-external-prs
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout and no pull request text reaches the script
+    types: [opened, reopened]
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  close:
+    name: close
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write                                # comments on and closes the pull request
+    steps:
+      - name: Close with a pointer to Issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          number=$(jq -r .pull_request.number "$GITHUB_EVENT_PATH")
+          gh pr close "$number" --comment "Thank you for this. Changes to this repo land through its maintainers, so pull requests are closed here. Please open an issue instead (a trap or advisory, stale guidance, or a new option), with primary-source links: https://github.com/$GH_REPO/issues/new/choose"

@@ -1,0 +1,413 @@
+// Paradigm shifts: an area's epoch, the shifts that raised it, and the record's review stamps. A revisit question
+// compares two whole numbers and never reads the clock; only the advisory recheck block and --rethink take a date, and
+// every test injects it. Every fixture is synthetic.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import YAML from 'yaml';
+import { collectFacts, questions, scan, summary } from '../lib/scan.mjs';
+import { loadCatalogue, parseDomain, FILES } from '../lib/catalogue.mjs';
+
+const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
+const ENG = path.join(ROOT, 'bin/eng.mjs');
+const CATALOGUE = loadCatalogue();
+const TMP = [];
+after(() => { for (const dir of TMP) fs.rmSync(dir, { recursive: true, force: true }); });
+const HOME = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-home-'));
+TMP.push(HOME);
+process.env.HOME = HOME;
+
+function scratch(files = {}) {
+  const dir = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-epoch-'));
+  TMP.push(dir);
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  return dir;
+}
+const config = decisions => ({ 'eng.config.yml': YAML.stringify({ decisions }) });
+const find = (raised, area, kind) => raised.find(q => q.area === area && q.kind === kind);
+
+// The shipped catalogue with web_ui at epoch 3: shift 2 wakes everything recorded except not-applicable; shift 3 wakes
+// only outside-catalogue and sveltekit.
+const SHIFTS = [
+  { release: '0.38.0', note: 'A synthetic toolchain became the default for dev, build and test.' },
+  { release: '0.40.0', note: 'The catalogue now carries a synthetic framework.', wakes: ['outside-catalogue', 'sveltekit'] },
+];
+const shifted = (epoch, shifts) => ({
+  ...CATALOGUE,
+  areas: CATALOGUE.areas.map(area => area.id === 'web_ui' ? { ...area, epoch, shifts } : area),
+});
+const EPOCH_3 = shifted(3, SHIFTS);
+const EPOCH_2 = shifted(2, SHIFTS.slice(0, 1));
+
+test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, each shift waking its adopted pick, and every other area at epoch 1', () => {
+  for (const area of CATALOGUE.areas) {
+    if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
+    if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
+    if (area.domain === 'stack' && area.id === 'data') continue;
+    assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
+    assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
+  }
+  const prose = CATALOGUE.areas.find(area => area.domain === 'verification' && area.id === 'prose');
+  assert.equal(prose.epoch, 2);
+  assert.equal(prose.shifts.length, 1);
+  assert.equal(prose.shifts[0].release, '0.40.0');
+  assert.deepEqual(prose.shifts[0].wakes, ['short-agents-md']);
+  assert.match(prose.shifts[0].note, /arXiv 2602\.11988/);
+  const codebase = CATALOGUE.areas.find(area => area.domain === 'verification' && area.id === 'codebase');
+  assert.equal(codebase.epoch, 2);
+  assert.deepEqual(codebase.shifts.map(s => [s.release, s.wakes]), [['0.40.0', ['repo-walls-ratchets']]]);
+});
+
+test('the codebase shift revisits an epoch-1 repo-walls-ratchets record, not a t3-json-budget one, and a stamp at 2 clears it', () => {
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ codebase: record })))).filter(q => q.area === 'codebase');
+  const record = { choice: 'repo-walls-ratchets', reason: 'boundary lint and a dead-code baseline gate every change', reviewed_epoch: 1, reviewed_on: '2026-11-27' };
+  assert.deepEqual(ask(record).map(q => q.kind), ['revisit']);
+  assert.deepEqual(ask({ ...record, reviewed_epoch: 2, reviewed_on: '2026-12-11' }), []);
+  assert.deepEqual(ask({ choice: 't3-json-budget', reason: 'budgets in one JSON file, measured per pull request' }), [], 'the shift wakes only repo-walls-ratchets');
+});
+
+test('0.44.0 raises delivery/observability to epoch 2 for Sentry 11 dataCollection, waking only axiom-sentry', () => {
+  const area = CATALOGUE.areas.find(a => a.domain === 'delivery' && a.id === 'observability');
+  assert.equal(area.epoch, 2);
+  assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.44.0', ['axiom-sentry']]]);
+  assert.match(area.shifts[0].note, /dataCollection/);
+});
+
+test('0.48.0 raises delivery/ci_gate to epoch 2 for the merge-queue demotion, waking only merge-queue', () => {
+  const area = CATALOGUE.areas.find(a => a.domain === 'delivery' && a.id === 'ci_gate');
+  assert.equal(area.epoch, 2);
+  assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.48.0', ['merge-queue']]]);
+  assert.match(area.shifts[0].note, /GitHub Enterprise Cloud/);
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ ci_gate: record })))).filter(q => q.area === 'ci_gate');
+  const record = { choices: ['github-gate', 'merge-queue'], reason: 'protected main and a merge queue', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  assert.deepEqual(ask(record).map(q => q.kind), ['revisit']);
+  assert.deepEqual(ask({ ...record, reviewed_epoch: 2, reviewed_on: '2026-12-13' }), [], 'the stamp answers the shift');
+  assert.deepEqual(ask({ choices: ['github-gate', 'sha-pinned-zizmor'], reason: 'protected main and pinned actions' }), [], 'the shift wakes only merge-queue');
+});
+
+test('0.48.0 raises stack/data to epoch 2 for the convex 1.48.0 minimum, waking only convex', () => {
+  const area = CATALOGUE.areas.find(a => a.domain === 'stack' && a.id === 'data');
+  assert.equal(area.epoch, 2);
+  assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.48.0', ['convex']]]);
+  assert.match(area.shifts[0].note, /1\.48\.0 or later/);
+  assert.match(area.shifts[0].note, /GHSA-p8mc-r577-q897/);
+  assert.match(area.shifts[0].note, /GHSA-qw8j-4xj7-6f28/);
+  const revisits = record => questions(CATALOGUE, collectFacts(scratch(config({ data: record }))))
+    .filter(q => q.area === 'data' && q.kind === 'revisit');
+  const record = { choice: 'convex', reason: 'live multi-user updates', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  assert.equal(revisits(record).length, 1);
+  assert.equal(revisits({ choice: 'convex', reason: 'live multi-user updates' }).length, 1, 'unstamped reads as epoch 1');
+  assert.deepEqual(revisits({ ...record, reviewed_epoch: 2, reviewed_on: '2026-12-13' }), [], 'the stamp answers the shift');
+  assert.deepEqual(revisits({ choice: 'postgres-drizzle', reason: 'relational reporting' }), [], 'the shift wakes only convex');
+});
+
+test('the observability shift revisits an epoch-1 or unstamped axiom-sentry record, and a stamp at 2 clears it', () => {
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ observability: record })))).filter(q => q.area === 'observability');
+  const record = { choice: 'axiom-sentry', reason: 'errors in Sentry, logs and traces in Axiom', reviewed_epoch: 1, reviewed_on: '2026-11-27' };
+  const raised = ask(record);
+  assert.deepEqual(raised.map(q => q.kind), ['revisit']);
+  assert.match(raised[0].note, /reviewed epoch 1, now 2; shift 2 \(0\.44\.0\)/);
+  assert.deepEqual(ask({ choice: 'axiom-sentry', reason: 'errors in Sentry, logs and traces in Axiom' }).map(q => q.kind), ['revisit'], 'unstamped reads as epoch 1');
+  assert.deepEqual(ask({ ...record, reviewed_epoch: 2, reviewed_on: '2026-12-12' }), [], 'the stamp answers the shift');
+  assert.deepEqual(ask({ choice: 'not-applicable', reason: 'nothing runs in production' }), [], 'the shift does not wake not-applicable');
+});
+
+test('0.40.0 adds verification/garbage_collection and verification/test_policy: undecided until a reasoned record answers them', () => {
+  const ask = decisions => questions(CATALOGUE, collectFacts(scratch(config(decisions)))).filter(q => ['garbage_collection', 'test_policy'].includes(q.area));
+  const open = ask({});
+  assert.deepEqual(open.map(q => `${q.domain}/${q.area}:${q.kind}`).sort(), ['verification/garbage_collection:undecided', 'verification/test_policy:undecided']);
+  assert.deepEqual(open.find(q => q.area === 'test_policy').options.map(o => o.id ?? o).sort(), ['full-coverage-floor', 'keep-bar-test-delta', 'no-unit-tests-runtime-only']);
+  assert.deepEqual(ask({ garbage_collection: { choice: 'not-applicable', reason: 'one maintainer reviews every change' },
+    test_policy: { choice: 'keep-bar-test-delta', reason: 'the suite doubled while escaped bugs held flat' } }), []);
+});
+
+test('the prose shift revisits a short-agents-md record at reviewed_epoch 1 or unstamped, and a stamp at 2 clears it', () => {
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ prose: record })))).filter(q => q.area === 'prose');
+  const record = { choice: 'short-agents-md', reason: 'agents work in this repo', reviewed_epoch: 1, reviewed_on: '2026-11-27' };
+  const raised = ask(record);
+  assert.deepEqual(raised.map(q => q.kind), ['revisit']);
+  assert.deepEqual(raised[0].shifts.map(s => s.epoch), [2]);
+  assert.match(raised[0].note, /reviewed epoch 1, now 2; shift 2 \(0\.40\.0\)/);
+  assert.deepEqual(ask({ choice: 'short-agents-md', reason: 'agents work in this repo' }).map(q => q.kind), ['revisit'], 'unstamped reads as epoch 1');
+  assert.deepEqual(ask({ ...record, reviewed_epoch: 2, reviewed_on: '2026-12-11' }), [], 'the stamp answers the shift');
+  assert.deepEqual(ask({ choice: 'not-applicable', reason: 'no agent works here' }), [], 'the shift does not wake not-applicable');
+});
+
+test('the loader checks epoch, shifts and wakes, and refuses a deleted or unordered shift', () => {
+  const area = (fields) => ({ version: 1, domain: 'stack', areas: { web_ui: {
+    question: 'Which web UI stack should this repo use?',
+    options: [{ id: 'astro', name: 'Astro', state: 'adopted', when: 'A site.', pointers: { docs: 'https://example.com/' } }],
+    ...fields } } });
+  const refuses = (fields, pattern) => assert.throws(() => parseDomain(area(fields), 'stack'), pattern);
+  assert.doesNotThrow(() => parseDomain(area({}), 'stack'), 'no epoch reads as 1');
+  assert.doesNotThrow(() => parseDomain(area({ epoch: 2, shifts: [{ release: '0.38.0', note: 'One line.', wakes: ['astro', 'outside-catalogue', 'not-applicable'] }] }), 'stack'));
+  refuses({ epoch: 0 }, /epoch is not a whole number of 1 or more/);
+  refuses({ epoch: 1.5 }, /epoch is not a whole number/);
+  refuses({ epoch: 1, shifts: [] }, /shifts is set but epoch is 1/);
+  refuses({ epoch: 3, shifts: [{ release: '0.38.0', note: 'One line.' }] }, /shifts is not a list of 2 \(epoch - 1\) shifts/);
+  refuses({ epoch: 2 }, /shifts is not a list of 1/);
+  refuses({ epoch: 2, shifts: [{ release: '0.38.1', note: 'One line.' }] }, /release is not an X\.Y\.0 release/);
+  refuses({ epoch: 2, shifts: [{ release: 'v0.38.0', note: 'One line.' }] }, /release is not an X\.Y\.0 release/);
+  refuses({ epoch: 3, shifts: [{ release: '0.39.0', note: 'One.' }, { release: '0.38.0', note: 'Two.' }] }, /shifts\[1\]\.release does not come after/);
+  refuses({ epoch: 3, shifts: [{ release: '0.38.0', note: 'One.' }, { release: '0.38.0', note: 'Two.' }] }, /does not come after/);
+  refuses({ epoch: 2, shifts: [{ release: '0.38.0', note: 'Two\nlines.' }] }, /note is not one line of text/);
+  refuses({ epoch: 2, shifts: [{ release: '0.38.0', note: 'One line.', wakes: ['sveltekit'] }] }, /wakes is not a list of this area's option ids/);
+  refuses({ epoch: 2, shifts: [{ release: '0.38.0', note: 'One line.', wakes: [] }] }, /wakes is not a list/);
+  // A broken epoch in a shipped file fails the whole load, exit 2, before any scan.
+  const dir = scratch();
+  const files = { ...FILES, stack: path.join(dir, 'stack.yml') };
+  const raw = YAML.parse(fs.readFileSync(FILES.stack, 'utf8'));
+  raw.areas.web_ui.epoch = 2;
+  fs.writeFileSync(files.stack, YAML.stringify(raw));
+  assert.throws(() => loadCatalogue(files), /stack\.areas\.web_ui\.shifts is not a list of 1/);
+});
+
+test('an unstamped record on an epoch-2 area is one revisit question with its shift, and a stamp clears it', () => {
+  const record = { choice: 'astro', reason: 'the marketing site is static content' };
+  const raised = questions(EPOCH_2, collectFacts(scratch(config({ web_ui: record }))));
+  const q = find(raised, 'web_ui', 'revisit');
+  assert.ok(q, 'revisit raised');
+  assert.equal(raised.filter(x => x.area === 'web_ui').length, 1, 'one question for the area');
+  assert.deepEqual(q.epoch, { reviewed: 1, current: 2 });
+  assert.deepEqual(q.shifts, [{ epoch: 2, release: '0.38.0', note: SHIFTS[0].note }]);
+  assert.match(q.note, /^recorded astro; reviewed epoch 1, now 2; shift 2 \(0\.38\.0\): A synthetic toolchain/);
+  assert.match(q.note, /stamp reviewed_epoch: 2 and reviewed_on$/);
+  assert.deepEqual(q.recorded, { choice: 'astro', reason: record.reason });
+
+  const stamped = { ...record, reviewed_epoch: 2, reviewed_on: '2027-01-04' };
+  const quiet = questions(EPOCH_2, collectFacts(scratch(config({ web_ui: stamped }))));
+  assert.equal(quiet.filter(x => x.area === 'web_ui').length, 0, 'the stamp answers the shift');
+  // The same stamped record against today's epoch-1 catalogue is drift: the record is ahead of this eng.
+  const ahead = find(questions(CATALOGUE, collectFacts(scratch(config({ web_ui: stamped })))), 'web_ui', 'drift');
+  assert.match(ahead.note, /reviewed_epoch 2 is ahead of this eng's epoch 1 for stack\/web_ui: update eng \(docs\/lifecycle\.md\) or fix the record/);
+  assert.deepEqual(ahead.recorded, { choice: 'astro', reason: record.reason, reviewed_epoch: 2, reviewed_on: '2027-01-04' });
+});
+
+test('wakes scopes a shift: a jump over two shifts lists only those that wake the pick', () => {
+  const ask = (record, catalogue = EPOCH_3) => find(questions(catalogue, collectFacts(scratch(config({ web_ui: record })))), 'web_ui', 'revisit');
+  const adopted = ask({ choice: 'astro', reason: 'static content' });
+  assert.deepEqual(adopted.shifts.map(s => s.epoch), [2], 'shift 3 names only outside-catalogue and sveltekit');
+  const outside = ask({ choice: 'outside-catalogue', using: 'SyntheticFramework 9', reason: 'measured: the team ships it daily' });
+  assert.deepEqual(outside.shifts.map(s => s.epoch), [2, 3]);
+  assert.match(outside.note, /^recorded outside-catalogue using SyntheticFramework 9; reviewed epoch 1, now 3; shift 2 .*; shift 3 \(0\.40\.0\)/);
+  assert.equal(ask({ choice: 'astro', reason: 'static content', reviewed_epoch: 2 }), undefined, 'shift 3 does not wake astro');
+  assert.deepEqual(ask({ choice: 'outside-catalogue', using: 'SyntheticFramework 9', reason: 'kept', reviewed_epoch: 2 }).shifts.map(s => s.epoch), [3]);
+  assert.equal(ask({ choice: 'not-applicable', reason: 'no web front end' }), undefined, 'a shift with no wakes skips not-applicable');
+  const napWake = shifted(2, [{ release: '0.38.0', note: 'Every repo now has a web surface.', wakes: ['not-applicable'] }]);
+  assert.ok(ask({ choice: 'not-applicable', reason: 'no web front end' }, napWake), 'a shift can name not-applicable');
+});
+
+test('a checklist record wakes when any listed id is in wakes', () => {
+  const security = CATALOGUE.areas.find(area => area.id === 'security');
+  const [first, second] = security.options.filter(option => option.state === 'adopted').map(option => option.id);
+  const catalogue = { ...CATALOGUE, areas: CATALOGUE.areas.map(area => area.id === 'security'
+    ? { ...area, epoch: 2, shifts: [{ release: '0.38.0', note: 'One synthetic check changed shape.', wakes: [second] }] } : area) };
+  const raise = choices => find(questions(catalogue, collectFacts(scratch(config({ security: { choices, reason: 'measured in CI' } })))), 'security', 'revisit');
+  assert.ok(raise([first, second]), 'a listed id is woken');
+  assert.equal(raise([first]), undefined, 'no listed id is woken');
+});
+
+test('drift wins over revisit, and a malformed stamp is drift naming the field', () => {
+  const drift = record => questions(EPOCH_2, collectFacts(scratch(config({ web_ui: record })))).filter(q => q.area === 'web_ui');
+  const rejected = drift({ choice: 'not-an-option', reason: 'x' });
+  assert.deepEqual(rejected.map(q => q.kind), ['drift']);
+  for (const [value, pattern] of [[0, /reviewed_epoch is not a whole number of 1 or more/], ['2', /reviewed_epoch is not a whole number/],
+    [1.5, /reviewed_epoch is not a whole number/], [3, /reviewed_epoch 3 is ahead of this eng's epoch 2/]]) {
+    const raised = drift({ choice: 'astro', reason: 'static', reviewed_epoch: value });
+    assert.deepEqual(raised.map(q => q.kind), ['drift'], `reviewed_epoch ${value}`);
+    assert.match(raised[0].note, pattern);
+  }
+  for (const value of ['2027-02-30', '2027-1-04', 'yesterday', '2027-13-01', '']) {
+    const raised = drift({ choice: 'astro', reason: 'static', reviewed_epoch: 2, reviewed_on: value });
+    assert.deepEqual(raised.map(q => q.kind), ['drift'], `reviewed_on ${JSON.stringify(value)}`);
+    assert.match(raised[0].note, /decisions\.web_ui\.reviewed_on is not a YYYY-MM-DD date/);
+  }
+  // A future date is not drift: telling would need the clock.
+  assert.deepEqual(drift({ choice: 'astro', reason: 'static', reviewed_epoch: 2, reviewed_on: '2999-01-01' }), []);
+  // A YAML map in a stamp reads as null and drifts; it never reaches the JSON as a map.
+  const mapped = questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': 'decisions:\n  web_ui:\n    choice: astro\n    reason: static\n    reviewed_on: {a: 1}\n' })));
+  assert.equal(find(mapped, 'web_ui', 'drift').recorded.reviewed_on, null);
+});
+
+test('a reasonless record stays undecided, not revisit; the shift waits for a reasoned record', () => {
+  const raised = questions(EPOCH_2, collectFacts(scratch(config({ web_ui: { choice: 'astro' } })))).filter(q => q.area === 'web_ui');
+  assert.deepEqual(raised.map(q => q.kind), ['undecided']);
+});
+
+test('a revisit question counts, prints its group and points at every option it names', () => {
+  const dir = scratch(config({ web_ui: { choice: 'astro', reason: 'static content' } }));
+  const result = scan(dir, EPOCH_2, undefined, false, HOME, null);
+  const text = summary(result, dir);
+  const revisits = result.questions.filter(q => q.kind === 'revisit').length;
+  assert.equal(revisits, 1);
+  const kinds = ['undecided', 'migrate', 'drift'].map(kind => `${result.questions.filter(q => q.kind === kind).length} ${kind}`);
+  assert.match(text, new RegExp(`^questions: ${result.questions.length} \\(${kinds.join(', ')}, 1 revisit\\)\\.$`, 'm'));
+  assert.match(text, /^revisit:\n {2}stack\/web_ui: Which web UI stack should this repo use\? \(recorded astro; reviewed epoch 1, now 2; shift 2 \(0\.38\.0\)/m);
+  const webUi = EPOCH_2.areas.find(area => area.id === 'web_ui').options.map(option => option.id);
+  assert.deepEqual(result.pointers.filter(p => p.area === 'web_ui').map(p => p.option), webUi, 'revisit points at the area like migrate');
+});
+
+// 0.36.2 configs carry no stamps, and every shipped area is at epoch 1: the human report is the same bytes with and
+// without a current-epoch stamp, and carries no revisit count.
+test('on epoch-1 areas a stamp at the current epoch changes no byte of the human report', () => {
+  const decisions = { web_ui: { choice: 'astro', reason: 'static content' }, billing: { choice: 'stripe-billing-entitlements', reason: 'paid plans' } };
+  const plain = scratch(config(decisions));
+  const stamped = scratch(config(Object.fromEntries(Object.entries(decisions).map(([k, v]) => [k, { ...v, reviewed_epoch: 1 }]))));
+  const read = dir => summary(scan(dir, CATALOGUE, undefined, false, HOME, '2027-06-01'), '<repo>');
+  assert.equal(read(stamped), read(plain));
+  assert.doesNotMatch(read(plain), /revisit|recheck due/);
+  assert.match(read(plain), /^questions: \d+ \(\d+ undecided, \d+ migrate, \d+ drift\)\.$/m);
+});
+
+// Review round 1: compare with the real v0.36.2 code, not with this release's own output. The tag's CLI scans a
+// synthetic repo; this release's summary() scans it against the tag's catalogue files. Only the mechanic path may
+// differ, since it names the checkout that runs. CI checks out with tags (fetch-depth: 0).
+test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte for byte', { skip: 'v0.36.2 is not in the public history' }, () => {
+  const old = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-v0362-'));
+  TMP.push(old);
+  const archive = spawnSync('git', ['archive', '--format=tar', 'v0.36.2', 'lib', 'bin', 'standard', 'package.json'], { cwd: ROOT, maxBuffer: 1 << 26 });
+  assert.equal(archive.status, 0, `git archive v0.36.2 failed: fetch the tags (${archive.stderr})`);
+  assert.equal(spawnSync('tar', ['-x', '-C', old], { input: archive.stdout }).status, 0);
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(old, 'node_modules'));
+  const dir = scratch({
+    'package.json': JSON.stringify({ name: 'synthetic', packageManager: 'pnpm@9.0.0', dependencies: { astro: '5.0.0', convex: '1.0.0', next: '15.0.0' },
+      scripts: { test: 'node --test', check: 'tsc --noEmit' } }),
+    'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
+    '.github/workflows/ci.yml': YAML.stringify({ on: 'push', jobs: { test: { 'runs-on': 'ubuntu-latest', steps: [{ uses: 'actions/checkout@v5' }, { run: 'pnpm test' }] } } }),
+    ...config({
+      web_ui: { choice: 'astro', reason: 'static content' },
+      data: { choice: 'convex', reason: 'live dashboards' },
+      backend: { choice: 'outside-catalogue', using: 'SyntheticServer 4', reason: 'measured: 40 routes' },
+      package_manager: { choice: 'bun', reason: 'fast installs' },
+      business_logic: { choice: 'n8n-business-logic', reason: 'kept from a prototype' },
+    }),
+  });
+  const home = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-home-'));
+  TMP.push(home);
+  const before = spawnSync(process.execPath, [path.join(old, 'bin/eng.mjs'), 'scan'], { cwd: dir, env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  assert.equal(before.status, 0, before.stderr);
+  const files = Object.fromEntries(Object.keys(FILES).map(domain => [domain, path.join(old, 'standard', `${domain}.yml`)]));
+  const now = summary(scan(dir, loadCatalogue(files), undefined, false, home, null), dir);
+  const mechanic = text => text.replace(/^mechanic: read \S+\/skills\/eng-mechanic\/SKILL\.md /m, 'mechanic: read <eng>/skills/eng-mechanic/SKILL.md ');
+  for (const section of [/^questions: \d+ \(\d+ undecided, \d+ migrate, [1-9]\d* drift\)\.$/m, /^watchlist: 1\.$/m, /^outside-catalogue: 1\.$/m, /^pointers: \d+\.$/m])
+    assert.match(before.stdout, section, 'the fixture reaches drift, watchlist, outside-catalogue and pointers');
+  assert.equal(mechanic(`${now}\n`), mechanic(before.stdout));
+});
+
+test('recheck due ages a watchlist, bake-off or outside-catalogue pick past 182 days, advisory and never counted', () => {
+  const watch = CATALOGUE.areas.find(area => area.id === 'web_ui').options.find(option => option.state === 'watchlist');
+  const dir = scratch(config({
+    web_ui: { choice: watch.id, reason: 'measured: small team knows it', reviewed_on: '2026-12-11' },
+    backend: { choice: 'outside-catalogue', using: 'SyntheticServer 4', reason: 'measured: 40 routes', reviewed_on: '2026-12-11' },
+    data: { choice: 'convex', reason: 'live dashboards', reviewed_on: '2020-01-01' },
+    edge: { choice: 'outside-catalogue', using: 'SyntheticEdge', reason: 'kept' },
+  }));
+  const at = today => scan(dir, CATALOGUE, undefined, false, HOME, today);
+  const early = at('2027-06-11'), due = at('2027-06-12');
+  assert.equal(early.questions.length, due.questions.length, 'aging never changes the questions');
+  assert.deepEqual(early.recheck_due, [], '182 days is not yet due');
+  assert.deepEqual(due.recheck_due.map(e => `${e.area}/${e.choice} ${e.state} ${e.days} ${e.due_on}`),
+    [`web_ui/${watch.id} watchlist 183 2027-06-12`, 'backend/outside-catalogue outside-catalogue 183 2027-06-12']);
+  assert.equal(due.recheck_due[0].recheck_when, watch.recheck_when);
+  assert.equal(due.recheck_due[1].recheck_when, null);
+  assert.deepEqual(at(null).recheck_due, [], 'no date, nothing ages');
+  const text = summary(due, dir);
+  assert.match(text, /^recheck due: 2 \(advisory; not counted in questions\)\.$/m);
+  assert.match(text, /^ {2}stack\/backend\/outside-catalogue \(outside-catalogue\): reviewed 2026-12-11, 183 days ago; recheck_when: Not stated in the catalogue\.$/m);
+});
+
+test('the mechanic line prints for a recheck alone', () => {
+  const decisions = Object.fromEntries(CATALOGUE.areas.map(area => [area.id, { choice: 'not-applicable', reason: 'synthetic: nothing here' }]));
+  decisions.web_ui = { choice: 'outside-catalogue', using: 'SyntheticFramework', reason: 'kept', reviewed_on: '2026-01-01' };
+  const dir = scratch(config(decisions));
+  const result = scan(dir, CATALOGUE, undefined, false, HOME, '2027-01-01');
+  assert.deepEqual(result.questions, []);
+  assert.equal(result.recheck_due.length, 1);
+  assert.match(summary(result, dir), /^mechanic: read .*SKILL\.md/m);
+  assert.doesNotMatch(summary(scan(dir, CATALOGUE, undefined, false, HOME, '2026-02-01'), dir), /^mechanic:/m);
+});
+
+test('--rethink groups every reasoned record beside the adopted options, and changes no question or exit code', () => {
+  assert.equal(CATALOGUE.areas.find(area => area.id === 'native_terminal').options.find(option => option.id === 'rune').state, 'watchlist');
+  const dir = scratch(config({
+    web_ui: { choice: 'astro', reason: 'static content' },
+    backend: { choice: 'outside-catalogue', using: 'SyntheticServer 4', reason: 'measured: 40 routes', reviewed_on: '2026-01-01' },
+    data: { choice: 'convex', reason: 'live dashboards', reviewed_epoch: 2, reviewed_on: '2026-12-11' },
+    billing: { choice: 'not-applicable', reason: 'no paid plans' },
+    edge: { choice: 'outside-catalogue', using: 'SyntheticEdge', reason: 'kept' },
+    auth: { choice: 'not-an-option', reason: 'drift stays a question, not a rethink entry' },
+    native_terminal: { choice: 'rune', reason: 'measured: one terminal client' },
+  }));
+  const r = scan(dir, EPOCH_2, undefined, false, HOME, '2026-12-11', true);
+  assert.deepEqual(scan(dir, EPOCH_2, undefined, false, HOME, '2026-12-11').questions, r.questions);
+  const g = r.rethink;
+  assert.deepEqual(g.revisit.map(e => e.area), ['web_ui']);
+  assert.deepEqual(g.revisit[0].shifts, [{ epoch: 2, release: '0.38.0', note: SHIFTS[0].note }]);
+  assert.ok(g.revisit[0].adopted_now.every(o => o.id !== 'astro' && o.when && o.pointers), 'adopted alternatives, never the pick itself');
+  assert.deepEqual(g.recheck_due.map(e => `${e.area}/${e.choice}`), ['backend/outside-catalogue']);
+  assert.equal(g.recheck_due[0].using, 'SyntheticServer 4');
+  assert.deepEqual(g.standing.map(e => `${e.area}/${e.choice} ${e.reviewed_on}`), ['native_terminal/rune null', 'edge/outside-catalogue null']);
+  assert.deepEqual(g.not_applicable.map(e => e.area), ['billing']);
+  assert.deepEqual(g.settled.map(e => `${e.area}/${e.choice} ${e.reviewed_epoch} ${e.reviewed_on}`), ['data/convex 2 2026-12-11']);
+  assert.ok(!Object.values(g).flat().some(e => e.area === 'auth'), 'a drifting record is a question, not a rethink entry');
+  const text = summary(r, dir);
+  assert.match(text, /^rethink: 6 entries \(1 revisit, 1 recheck due, 2 standing, 1 not-applicable, 1 settled\)\.$/m);
+  assert.match(text, /^ {2}stack\/web_ui: astro; reviewed epoch 1, now 2; reviewed_on never\n {4}shift 2 \(0\.38\.0\): /m);
+  assert.match(text, /^ {4}adopted now: react-vite-tanstack \(when: /m);
+  assert.match(text, /^ {2}stack\/edge\/outside-catalogue \[outside-catalogue\] using SyntheticEdge: reviewed epoch 1, now 1; reviewed_on never$/m);
+  assert.match(text, /^ {2}stack\/data\/convex: reviewed epoch 2, now 2; reviewed_on 2026-12-11$/m);
+
+  const cli = spawnSync(process.execPath, [ENG, 'scan', '--rethink', '--json'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(cli.stdout).rethink), ['revisit', 'recheck_due', 'standing', 'not_applicable', 'settled']);
+  const plain = spawnSync(process.execPath, [ENG, 'scan', '--json'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(Object.hasOwn(JSON.parse(plain.stdout), 'rethink'), false, 'rethink only with --rethink');
+  assert.match(spawnSync(process.execPath, [ENG, 'scan', '--rethink'], { cwd: dir, encoding: 'utf8' }).stdout, /^rethink: /m);
+  assert.match(spawnSync(process.execPath, [ENG, 'scan', '--help'], { encoding: 'utf8' }).stdout, /--rethink/);
+});
+
+test('eng catalogue prints no epoch or shift line for an area at epoch 1, and both for prose at epoch 2', () => {
+  const plain = spawnSync(process.execPath, [ENG, 'catalogue', 'web_ui'], { encoding: 'utf8' });
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.doesNotMatch(plain.stdout, /epoch|shift \d/);
+  const prose = spawnSync(process.execPath, [ENG, 'catalogue', 'prose'], { encoding: 'utf8' });
+  assert.equal(prose.status, 0, prose.stderr);
+  assert.match(prose.stdout, /^  prose: .* \(epoch 2\)$/m);
+  assert.match(prose.stdout, /^    shift 2 \(0\.40\.0\): .* \(wakes short-agents-md\)$/m);
+});
+
+// Review round 1.
+test('a malformed stamp on a record with no pick yet is drift, not hidden behind undecided', () => {
+  const raised = questions(CATALOGUE, collectFacts(scratch(config({ web_ui: { reviewed_on: 'invalid' } })))).filter(q => q.area === 'web_ui');
+  assert.deepEqual(raised.map(q => q.kind), ['drift']);
+  assert.match(raised[0].note, /decisions\.web_ui\.reviewed_on is not a YYYY-MM-DD date/);
+});
+
+test('a shift note with a carriage return or a line separator is not one line', () => {
+  for (const note of ['One\rline.', 'One\u2028line.', 'One\u2029line.'])
+    assert.throws(() => parseDomain({ version: 1, domain: 'stack', areas: { web_ui: { question: 'Which?', epoch: 2,
+      shifts: [{ release: '0.38.0', note }],
+      options: [{ id: 'astro', name: 'Astro', state: 'adopted', when: 'A site.', pointers: { docs: 'https://example.com/' } }] } } }, 'stack'),
+    /note is not one line of text/, JSON.stringify(note));
+});
+
+test('--rethink keeps an overdue pick in a checklist whose area also revisits', () => {
+  const area = CATALOGUE.areas.find(a => a.id === 'secrets');
+  const catalogue = { ...CATALOGUE, areas: CATALOGUE.areas.map(a => a.id === 'secrets'
+    ? { ...a, epoch: 2, shifts: [{ release: '0.38.0', note: 'A synthetic contract change.', wakes: ['varlock'] }] } : a) };
+  assert.equal(area.options.find(o => o.id === 'doppler').state, 'bake-off');
+  const dir = scratch({ ...config({ secrets: { choices: ['varlock', 'doppler'], reason: 'measured: schema plus a doppler trial', reviewed_on: '2026-01-01' } }),
+    '.env.schema': 'A=\n', 'doppler.yaml': 'setup: {}\n' });
+  const r = scan(dir, catalogue, undefined, false, HOME, '2027-01-01', true);
+  assert.deepEqual(r.recheck_due.map(e => e.choice), ['doppler']);
+  assert.deepEqual(r.rethink.revisit.map(e => e.area), ['secrets']);
+  assert.deepEqual(r.rethink.recheck_due.map(e => `${e.area}/${e.choice}`), ['secrets/doppler'], 'the overdue pick keeps its own entry');
+  assert.deepEqual([...r.rethink.standing, ...r.rethink.settled].filter(e => e.area === 'secrets'), [], 'the revisited area is not repeated');
+  assert.match(summary(r, dir), /^ {2}stack\/secrets\/doppler \[bake-off\]: /m);
+});

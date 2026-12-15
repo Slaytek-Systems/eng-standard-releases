@@ -1,0 +1,39 @@
+# Pull requests: the `test` check and nothing else. Its job is ci.yml's `test` job, unchanged. A PR carries no job that would only report SKIPPED: release-tag stays in ci.yml, which never
+# runs for a pull request.
+name: pr
+on:
+  pull_request:
+# One group per pull request: a new push cancels its superseded run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions: {}
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0                                  # tags too: test/release.test.mjs reads the previous patch tag's epochs
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test                                     # the suite; eng runs no command
+      - run: for f in .eng/checks/*.sh; do bash "$f" || exit 1; done   # every .eng/checks script; a failing check fails CI
+      - run: node bin/eng.mjs --help
+      # zizmor-action installs zizmor with python3 -m pip, which not every runner's python3 has.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      # Every workflow, every audit (auditor persona). advanced-security: false prints findings and fails the job on
+      # any, instead of uploading SARIF. delivery/ci_gate/sha-pinned-zizmor.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          persona: auditor
+          advanced-security: false

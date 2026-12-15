@@ -1,0 +1,484 @@
+# Living with eng-standard: install, scan, catalogue
+
+This is the one guide to eng-standard in a repo. The package ships this file, so an agent finds it in the installed
+eng-standard (`docs/lifecycle.md`) or at
+https://github.com/Slaytek-Systems/eng-standard-releases/blob/main/docs/lifecycle.md.
+
+## Where things live
+
+| You need | Read |
+|---|---|
+| Every `eng` command | `eng --help`, then the [README](../README.md) table. There are two: `scan` and `catalogue`. `eng <command> --help` (or `-h`) prints one command's usage and runs nothing. `eng --version` (or `-V`) prints the release that runs, `X.Y.Z` |
+| What changed between versions | [CHANGELOG.md](../CHANGELOG.md), also shipped in the package |
+| Every setting | `eng.config.yml`, the repo's decisions record |
+
+## Install
+
+eng is a machine tool, not a dependency of the repo (Matt, 27 Nov 2026). Each machine that runs it (a devbox, a CI
+runner, a sandbox image) installs eng-standard once, from a release: through `gh` with a login, a token, or, for a
+public repo, no credentials at all. Every machine runs the newest release it has (always-latest, Matt, 10 Dec 2026): eng is an
+advisory scanner and a live catalogue, so an older release only gives an older catalogue. A repo pins nothing.
+`eng.config.yml` records the repo's decisions; an `eng.version` in it is informational at most (a legacy pin or a
+last-reviewed marker), and no `eng.version`, `eng.min_version` or `.eng/lock.json` changes which release runs.
+
+- Once a repo removes any legacy `@slayteksystems/eng-standard` dependency, app installs (`npm ci`, Docker, Railway builds) never fetch eng-standard.
+- Never `npx eng` or `bunx eng`: the npm registry and the npx cache hold an unrelated package named `eng`.
+
+Install the launcher once per machine with `machine/install.sh`. It puts `eng` and `eng-machine-install` into
+`~/.local/bin`, or the folder `--bin DIR` names, then runs `eng-machine-install latest` (or the `X.Y.Z` you give it).
+Run from a checkout or an unpacked Release, it copies the two scripts beside it. Run on its own, it reads both from
+`main` through the API: with `gh` when it is logged in, else with a token in `GH_TOKEN` or `GITHUB_TOKEN`. With
+neither, it reads a public repo without credentials (GitHub answers 404 for a private one, and the line says how to
+read it) and reads nothing from `main`: it takes both scripts out of the release it installs, the newest v0.x.y or the
+`X.Y.Z` you give it, after checking `eng-standard-X.Y.Z.tar.gz` against its `.sha256`. For `latest` it then runs
+`eng-machine-install latest X.Y.Z`: latest, with the release it already checked, so the tags are read once and the
+older releases are still removed. A token also lifts GitHub's
+lower limit on requests without one. Save the script, read it, then run it. Never pipe
+a URL into a shell:
+
+```sh
+# gh logged in (gh auth login), or GH_TOKEN set, which gh reads too:
+gh api -H 'Accept: application/vnd.github.raw' \
+  'repos/Slaytek-Systems/eng-standard-releases/contents/machine/install.sh?ref=main' > install-eng.sh
+# or a token and no gh (the header goes through stdin, so the token is in no command line):
+printf 'Authorization: Bearer %s\n' "${GH_TOKEN:-$GITHUB_TOKEN}" | curl -fsS -H @- -H 'Accept: application/vnd.github.raw' \
+  -o install-eng.sh 'https://api.github.com/repos/Slaytek-Systems/eng-standard-releases/contents/machine/install.sh?ref=main'
+# or, for a public repo, no credentials:
+curl -fsS -H 'Accept: application/vnd.github.raw' \
+  -o install-eng.sh 'https://api.github.com/repos/Slaytek-Systems/eng-standard-releases/contents/machine/install.sh?ref=main'
+less install-eng.sh && sh install-eng.sh            # or: sh install-eng.sh --bin DIR X.Y.Z
+export PATH="$HOME/.local/bin:$PATH"   # and the same line in the shell profile, or the runner's or image's PATH
+```
+
+From a checkout, `sh machine/install.sh` does the same. The folder must be on PATH ahead of anything else named `eng`;
+check with `command -v eng`.
+
+`eng-machine-install latest` (the default with no argument: the newest v0.x.y tag), or `eng-machine-install X.Y.Z`, downloads the tag's GitHub Release asset
+`eng-standard-X.Y.Z.tar.gz` and its `.sha256`, through `gh release download` when gh is logged in, otherwise with
+`GH_TOKEN` or `GITHUB_TOKEN` against the REST API's asset endpoint, otherwise that endpoint with no credentials, which
+reads only a public repo: it reads the repo first, so a private one fails with one line saying how to read it. It never
+uses the browser download URL, which returns 404 for a private repo, and never prints the token. It checks the checksum before it unpacks anything, checks
+the version in `package.json`, runs `npm ci --omit=dev --ignore-scripts`, and moves the result into the cache with one
+rename. An exact `X.Y.Z` already installed uses the cache; `latest` checks the tags first, and `latest X.Y.Z` (from
+install.sh) takes `X.Y.Z` as the newest without reading them. Both installers refuse a folder named with a `..` after a
+folder that does not exist yet, or through a symlink that points nowhere, and check the folder again once it exists. A checksum that does not match fails with one line
+and installs nothing. From v0.24.6 on, the assets go up just after the tag, so a Release or asset that is missing fails
+with one line saying to retry shortly, and installs nothing. Only a tag before v0.24.6, which has no Release asset, is
+cloned through gh instead. `latest` is always the newest v0.x.y tag; a 1.x version is refused, because the 1.x line is
+withdrawn (Matt's decision, 2 Dec 2026).
+
+From v0.36.0, `latest` keeps one clean install: once the newest release is in place, it removes every older 0.x
+release folder from the cache, and says how many. It leaves a newer release another install published meanwhile,
+`update-check.json`, a 1.x folder, a symlink, a file, and another install's staging folder alone. On Linux it also tries
+to keep a release a running eng still uses, and says so; a `latest` after every eng using it exits removes it. This is best
+effort: a command that loses its release fails, and running it again works. An exact `X.Y.Z` installs beside the others
+and removes nothing; it is for debugging, and the launcher still runs the newest.
+
+From v0.49.0, every install also keeps `current`, a relative symlink in the cache
+(`~/.local/lib/eng-standard/current`, or `$ENG_MACHINE_ROOT/current`), pointing at the newest installed 0.x release:
+the same one the launcher runs, so the prune, which removes only older releases, never removes its target. It moves
+before the prune, with one rename of a new link, so a path through it never goes missing; an exact `X.Y.Z` older than
+an installed release leaves it alone; and a rerun of an install already in place creates it on a machine that
+predates it. One install at a time publishes its release, re-checks it, updates `current` and prunes, under a lock
+folder in the cache (`.install.lock`); another install says once that it is waiting, waits up to two minutes, then
+stops naming it, and a lock a killed install left is removed by hand. The prune also keeps the folder `current`
+resolves to, and any folder holding it, and the launcher
+reads the cache through the same physical path, so both name the same release. A
+file or folder named `current` is never replaced: the install stops with one line saying to move it aside. The
+launcher does not use `current`; it is the stable path for anything outside eng, such as a skill link. An
+`eng-machine-install` from before v0.49.0 keeps no `current`: run `machine/install.sh` once to replace it.
+
+An `eng-machine-install` from before v0.36.0 neither removes old releases nor takes `latest` by default. Run
+`machine/install.sh` once (see above) to replace it, then `eng-machine-install latest`.
+
+From v0.34.0, the installer refreshes an existing stock launcher from the verified release with one rename. It looks
+beside the installed `eng-machine-install`, or in `~/.local/bin` when using the default cache. Installing an older
+release leaves a newer launcher in place. If the installed installer predates v0.34.0, run `machine/install.sh` once to pick up
+the new installer.
+
+### Linking the mechanic skill
+
+Neither `machine/install.sh` nor `eng-machine-install` creates, edits or links anything in an agent harness folder
+(`~/.agents`, `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, `~/.config/opencode`, `~/.pi`); which skills a
+harness loads is the user's call. Both refuse, before writing anything, a `--bin` or release folder that resolves inside
+one, through a symlink or `..` included, or through a harness folder that is itself a link; `install.sh` checks the
+release folder too, before it writes `--bin`. A launcher that sits in one is never refreshed. An agent can read
+the skill without any link: while questions remain, `eng scan` ends with a `mechanic:` line naming the installed
+`SKILL.md`. To invoke it by name, link the folder through `current`, never a numbered release, which `latest` removes:
+
+```sh
+mkdir -p ~/.agents/skills ~/.claude/skills
+ln -s ~/.local/lib/eng-standard/current/skills/eng-mechanic ~/.agents/skills/eng-mechanic   # the source of truth
+ln -s ~/.agents/skills/eng-mechanic ~/.claude/skills/eng-mechanic                         # Claude Code
+```
+
+Codex reads user skills from `$HOME/.agents/skills` (https://developers.openai.com/codex/skills), and Claude Code
+reads personal skills from `~/.claude/skills/<name>/SKILL.md` (https://code.claude.com/docs/en/skills). Both follow a
+symlinked skill folder (checked 14 Dec 2026). For any other harness, its own docs say where it reads user skills.
+
+### The machine launcher
+
+`machine/eng` is the `eng` a machine puts on PATH. Releases live in `~/.local/lib/eng-standard/X.Y.Z`, or
+`$ENG_MACHINE_ROOT/X.Y.Z`. It runs:
+
+1. inside eng-standard itself (from the working directory up to the git top level, never past `$HOME`), that
+   checkout's `bin/eng.mjs`;
+2. everywhere else, the newest installed 0.x release, ordered by semver (0.29.10 is newer than 0.29.9). An installed
+   1.x release never runs, because the 1.x line is withdrawn (Matt's decision, 2 Dec
+   2026).
+
+It reads no `eng.config.yml`, `.eng/lock.json` or `node_modules/@slayteksystems/eng-standard` copy, and refuses on none
+of them. With no 0.x release installed, it fails with one line: install the latest with `eng-machine-install latest`,
+then run eng again. The `scan` and `catalogue` commands start at v0.30.0; on an older newest release, they fail with
+one line naming `eng-machine-install latest`. So does `sync --check` on a release before v0.14, which has no check
+mode and would write files instead.
+
+The launcher never installs or updates anything, on a devbox, in CI, on Boat or anywhere else. The machine's owner keeps
+it current by running `eng-machine-install latest` after a release, by hand or from the machine's own provisioning.
+
+It does tell you when a newer release exists. Whenever its cached answer is missing or over a day old, the launcher
+reads the release tags in a detached, silent background child, using the same `gh` or `GH_TOKEN`/`GITHUB_TOKEN` auth as `eng-machine-install`, and writes the
+newest v0.x.y to `$ENG_MACHINE_ROOT/update-check.json`. Later runs print one line to stderr when that release is newer
+than the one the launcher picked, naming `eng-machine-install latest`. `eng scan` itself stays offline. `CI=true` or `ENG_NO_UPDATE_NOTIFIER=1` turns the notice and the check off.
+
+## The decisions record
+
+The three domain graphs in `standard/` ship with eng. A repo records its own choice under the bare area key
+`decisions.<area>` in `eng.config.yml`:
+
+```yaml
+decisions:
+  package_manager:
+    choice: pnpm-viteplus
+    reason: "one lockfile across the workspace; catalogs keep versions aligned"
+  hosting:
+    choice: railway
+    reason: "the team already runs every service here"
+    reviewed_epoch: 1
+    reviewed_on: 2026-12-11
+  native_terminal:
+    choice: not-applicable
+    reason: "the product has no terminal interface"
+  static_analysis:
+    choice: outside-catalogue
+    using: "direct oxlint + oxfmt + fallow + tsc 7"
+    reason: "no Vite+ yet; reconsider when the app moves to Vite+"
+```
+
+`choice` is an option ID from that area's graph, `not-applicable` or `outside-catalogue`. Record `not-applicable` with a
+non-empty reason when an area does not apply. A reasoned record stays silent unless the files contradict it. A choice
+with no reason still asks, except `outside-catalogue`, which is drift without its `using` or `reason`.
+
+Record `outside-catalogue` when the repo uses something in an area that is not a catalogue option, rather than
+stretching an option that shares only some of its tools. It needs a non-empty `using` (what the repo runs) and a
+non-empty `reason` (why it stays outside, or when to reconsider); a blank or missing one is drift. What the files show
+never contradicts it, even a detected catalogue option. Scan lists every such record in an `outside-catalogue` block, so
+it stays visible.
+
+A checklist area, marked `multi: true` in its domain graph (today `verification/security`, `verification/verification` and `delivery/ci_gate`),
+records every option the repo runs as a list, with one reason:
+
+```yaml
+decisions:
+  security:
+    choices: [install-firewall, aikido-platform]
+    reason: "installs go through the firewall; the platform scans every PR"
+```
+
+A single `choice:` still works there, and so do `choice: not-applicable` and `choice: outside-catalogue`. Every id in `choices` is checked like a
+`choice`: one that is not in the graph or is rejected is drift, and a watchlist or bake-off id is listed in its own
+block. `not-applicable` and `outside-catalogue` never go in the list, an id is listed once, and a record holds `choice` or `choices`, not
+both. Any other area takes one option, so `choices` there is drift that asks for `choice: <id>`. A checklist record is
+drift when the files show an option it does not list.
+
+**Review stamps.** A record can carry `reviewed_epoch`, the area epoch it was last weighed against (a whole number of 1
+or more; absent means 1), and `reviewed_on`, the `YYYY-MM-DD` date of that review. The mechanic stamps every record it
+writes or confirms. A malformed stamp is drift, and so is a `reviewed_epoch` above the area's epoch in the installed
+eng, with a note to update eng (see Install) or fix the record. A future `reviewed_on` is not drift: telling would need
+the clock.
+
+An old 0.x record gets one `legacy/record` drift question. It lists the old top-level keys and `stack.defaults` keys,
+with current decision IDs where known. Move each choice to `decisions.<area>` with a reason, or remove obsolete keys.
+Three 0.x ids changed: the area
+`runners` is now `ci_runners`, the `package_manager` tool `pnpm` is now `pnpm-viteplus`, and the `release_cutting` tool
+`changesets` is now `changesets-semver`. Every other 0.x area and tool id is the same. A `decisions.<area>` key that is
+not an area in the graph is a drift question that names it, and a recorded choice that uses one of the old option ids is
+a drift question that names the new one.
+
+## Scanning a repo: eng scan
+
+`eng scan` reads the working directory and prints three blocks.
+
+**Facts** are deterministic signals, read from config and manifest files only:
+
+| Block | Holds |
+|---|---|
+| `repo` | whether `eng.config.yml` exists, its `eng.version` if any (`eng_version_pin`, informational: it selects no release), and the workspace shape from `package.json` workspaces, `pnpm-workspace.yaml`, and `apps/` and `packages/` folders, with its one-level `members` (`<dir>/*` and exact paths only) |
+| `stack` | the package manager from `packageManager` and which lockfile exists, runtimes from `engines` and `Cargo.toml`, dependency names (root and member, without member package names), infra files (`drizzle.config.*`, `convex/`, `railway.*`, `wrangler.*`, `Dockerfile` and the like, as `<member>/<name>` inside a member), `secrets` markers (`.env.schema`, `.infisical.yaml` or `.infisical.json`, `doppler.yaml`, `.sops.yaml` or `.sops.yml` with ` (age)` when a creation rule names an age recipient, `<where>: varlock`, `varlock proxy` or `op run --environment` from a package script or a workflow `run` step, and `<workflow>: id-token write + <action>` for a job that grants `id-token: write` and runs a recognised federation step), `env_files` (`.env`, `.env.local`, `.env.<stage>`, `.env.keys`, by name only: never opened, symlinks skipped, `.env.schema`, `.env.example`, `.env.sample` and `.env.template` excluded; presence only, since eng runs no git and cannot tell a tracked file from an ignored one, so they raise no question), and declared script names |
+| `verification` | the `tsconfig.json` strict flag folded with `tsconfig.base.json` when the root is unknown or absent, with each member's `tsconfig.json` and each real top-level `web/`, `convex/`, `app/`, `server/` or `api/` folder's `tsconfig*.json` files (false wins, true only when every stated file says true), static tools present by config file or dependency, test and e2e config files (member and folder ones as `<dir>/<file>`, plus a root `tools/e2e/`), `e2e_runner` evidence for the e2e runner (any `@e2e-dev/*` package, or the registry `e2e` package beside a runnable `e2e.config.*` (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`) or a `.e2e/` folder in the same package: each folder searched (the root, each member, the `verification/` folders and the top-level runtime folders) belongs to the deepest member that is it or holds it, else the root; a member that declares no `e2e` of its own uses the root's declaration; only a registry spec counts, a version, range or tag, or an `npm:` alias to the same name, never a path, tarball, URL, git or local spec, or a plain range on a name a workspace member carries; never a bare `e2e`), `.tla` files, `AGENTS.md` line count, `CLAUDE.md` (a regular file, or a symlink to one beside it) and the skill folders found (`skills/`, `.agents/skills/`, `.codex/skills/`, `.claude/skills/`, `.pi/skills/`) |
+| `delivery` | each `.github/workflows/*` file with its `runs-on` values, sorted `on` triggers and whether a trigger filters on `tags:` (`tag_trigger` when any does), a `pr_gate` that is true for a pull request, pull request target or merge group trigger, `.buildkite/`, release tooling (`changesets`, `release-please` and `semantic-release`, each by its own files or package), the root `package.json`'s `private`, `bin` and `exports` keys, a `[[bin]]` table in `Cargo.toml` (`cargo_bin`), and the `eng.config.yml` record |
+
+**Questions** are generated by checking those facts and the record against the graphs. Each carries the area's question
+text, its domain and area id, the kind, and the option ids with their states:
+
+| Kind | Fires when |
+|---|---|
+| `undecided` | an area has no recorded choice, or a record other than `outside-catalogue` has no reason. The scan skips `database` when `decisions.data.choice` is `convex`. An unrecorded `release_cutting` on a private, non-publishing package appears in a separate `skipped` line. Package exports, binaries, Python project manifests, release tooling and publish, release or tag workflows keep the release-cutting question visible. |
+| `migrate` | a file states an option the standard rejects or one with a `migrate_when`, and the area has no recorded choice with a reason |
+| `drift` | the recorded choice contradicts an option a file states in the same area, the option is rejected or not in the graph, the `decisions` key is not an area, the record has the old 0.x shape, an `outside-catalogue` record lacks a non-empty `using` or `reason`, sits inside `choices`, or also states `choices`, or a review stamp is malformed or ahead of the installed eng |
+| `revisit` | a reasoned record with no drift sits on an area whose epoch is above its `reviewed_epoch` (absent = 1), and a shift since then wakes one of its ids. It names the shifts and points at every option in the area, like `migrate`. It compares two whole numbers, so it never reads the clock; it joins the `questions:` count line only when one is raised |
+
+The silence rule: a recorded choice with a non-empty reason raises nothing but drift and revisit.
+Cloudflare config and Pages Functions, or native app paths and dependencies, are evidence that an area applies. They
+can contradict `not-applicable` without selecting a catalogue option. In JSON, `skills_dir` is true whenever
+`skill_dirs` lists at least one directory, and `skill_dir_counts` maps each one to how many skills it holds: entries
+that are, or link through in-repo links to, a folder with a `SKILL.md`. It is `null`, shown as `(not counted)`, for a
+folder that does not resolve to a folder inside the repo. The count walks links with lstat and readlink only and
+probes nothing outside the repo; the separate `(fragmented)` check resolves each skill link's real path.
+The plain scan prints the same counts, as `skill dirs .agents/skills/ (12)`.
+
+A file "states" an option only when it says so unambiguously, through a small explicit table in `lib/scan.mjs`: the
+package manager from `packageManager`, or the lockfiles when they name one tool, `ci_runners` from literal `runs-on` labels (never an expression) and `.buildkite/`, `hosting`
+from `railway.*` or `vercel.json`, `release_cutting` from `.changeset/` or `@changesets/cli`, `secrets` from the markers above (`varlock` also from the
+`varlock` or `@varlock/*` packages, `infisical` also from `@infisical/sdk`, `dotenvx` from `@dotenvx/dotenvx`; a
+`.sops.yaml` with no age recipient is evidence with its backend unknown), `data` `convex` from
+`convex/` or `convex.json` (at the root or in a member) or the `convex` dependency, `auth` from the `@convex-dev/auth`, `better-auth`, `@convex-dev/better-auth`, `@clerk/*`,
+`@workos-inc/authkit-*` or `@convex-dev/workos-authkit` packages, `billing` `autumn` from `autumn-js` or `autumn.config.ts` and `polar-mor` from `@polar-sh/*`, and
+`static_analysis` from fallow, ESLint or Biome config files or packages. A `stripe` dependency is billing evidence that
+can contradict `not-applicable`, but names no option, because Autumn also runs over Stripe. A
+tool's presence alone states no policy: a dependency cannot show where business logic lives, and an ORM config cannot
+show which database a repo runs, so neither raises a migrate or drift question. There is no fuzzy match.
+
+**Watchlist** and **bake-off** entries are recorded choices, in `choice` or `choices`, whose option state is `watchlist`
+or `bake-off`. The pick itself is not a question and does not count in the questions total, so a repo that records a
+bake-off option with a reason can reach `questions: 0`; a missing reason or drift in that record still raises one. Each carries the domain, area, choice and a note that it is recorded but
+not adopted, and the report lists them under `watchlist:` and `bake-off:`.
+
+An `undecided` question carries what the scan already detected for its area, as `detected` in JSON (`options` the files
+state, `files` that show the area applies) and inline on its line, such as `detected: github-hosted` or
+`files: functions/`. A framework the catalogue has no option for yet (Next.js, Nuxt, Remix, Express, Fastify, Hono,
+Django, FastAPI, Rails; one table in `lib/scan.mjs`, read from `package.json` dependencies, Python dependencies and
+`Gemfile` gems) shows as `detected: next (outside catalogue)` and `outside_catalogue` in JSON. It never raises a
+question of its own or blocks the scan; it only rebuts a recorded `not-applicable`.
+
+**Recheck due** is advisory. A recorded `watchlist`, `bake-off` or `outside-catalogue` pick whose `reviewed_on` is more
+than 182 days before today is listed under `recheck due:` with its `recheck_when`, and in `recheck_due` in JSON
+(`{domain, area, choice, state, reviewed_on, due_on, days, recheck_when}`, `[]` when none). It never counts as a
+question, so the questions stay the same on every day; a record with no `reviewed_on` never ages.
+
+While any question or recheck remains, the human report ends with a `mechanic:` line naming the installed
+`skills/eng-mechanic/SKILL.md`, so an agent that runs `eng scan` cold finds the playbook that answers the questions.
+`--json` never carries it.
+
+**`--rethink`** adds a `rethink:` block (and `rethink` in JSON) listing every reasoned record that raises no other
+question, grouped `revisit`, `recheck due`, `standing` (a watchlist, bake-off or outside-catalogue pick not yet due, or
+never reviewed), `not-applicable` and `settled` (adopted). Revisit, recheck-due and standing entries carry the area's
+other adopted options with their `when`, `why` and pointers. It changes no question and no exit code.
+
+**Nearest config.** With no `eng.config.yml` in the working directory, `eng scan` looks in each parent folder up to the
+git root, the first folder holding a `.git` entry (checked by name; git is never run). When one has it, the report starts
+with a note naming it and `--json` sets `nearest_config` to its relative path, so a scan from `src/` never passes for
+an empty repo. Otherwise `nearest_config` is null.
+
+**PStack and verification skills.** `verification/agent_workflow` adopts `pstack-verification-loop`. The `verification`
+facts list the repo's own skills by folder name across its skill folders (`skills/`, `.agents/skills/`, `.claude/skills/`,
+`.cursor/skills/` and the rest): `repo_verify_skills` (`verify-*`, `verification*`, `*-verification*`),
+`repo_formal_verify_skills` (`formal-verify*`, `*formal-verification*`, `model-check` or `model-check-*`, `verify-<topic>-formal`) and `repo_pstack_skills` (PStack's own six,
+vendored), each a folder holding a `SKILL.md`, plus `scheduled_verification`, the scheduled workflows that name a
+`verify-*` skill or verification. Only skill-folder entries are listed; a link counts when one readlink hop lands on a
+real folder inside the repo, checked by path before anything probes the target, and nothing is walked further. Formal
+names win, and another `formal-*` name is not an ordinary verify skill. A scheduled workflow counts by its parsed jobs,
+never a comment, and only from a real `.github/workflows` folder. Vendored PStack skills detect the option, and any of these rebut a recorded
+`not-applicable`. Separately, `machine.pstack` says which of PStack's six core skills sit in this machine's user skill
+folders: a stat of `~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills` and `~/.cursor/skills` under `HOME`
+(`found`, `missing`, `roots`, `all_found`), reported as skill names and those root labels, never a host path. A harness
+plugin install, such as Claude Code's plugin cache, lives elsewhere and is not checked, so fewer than six means "not
+in these folders", not "not installed". It feeds the `pstack:` line only and never raises a question, so a repo
+gets the same questions on every machine.
+
+**Security scanners.** `verification.security_tools` lists the workflows whose steps name a security scanner the
+standard rejects in `uses:`, as `<workflow path>: <option id>`. Today that is `trivy`: the `aquasecurity/trivy-action`
+or `aquasecurity/setup-trivy` action (any case), or `docker://` followed by `aquasec/trivy`, `docker.io/aquasec/trivy`,
+`index.docker.io/aquasec/trivy`, `ghcr.io/aquasecurity/trivy` or `public.ecr.aws/aquasecurity/trivy` exactly as
+written here, with any tag or digest. Other spellings of the same image are not matched. Only a step's `uses:` is read,
+so a `trivy` command in a `run:` script is not detected. A match detects the option in `verification/security`.
+
+**Pointers** are the live upstream sources for every option the repo detects, records, or a `migrate` question names.
+`--all-pointers` widens that to every option a question names, `undecided` ones included.
+
+`--json` prints `{nearest_config, machine, facts, questions, watchlist, bake_off, outside_catalogue, pointers,
+recheck_due}` as one compact JSON document, plus `rethink` with `--rethink`. A JSON consumer that switches on a
+question's `kind` must handle `revisit`; each `outside_catalogue` entry is `{domain, area, using, reason}`. The human report prints a
+short summary, the questions grouped by kind, the watchlist, bake-off and outside-catalogue blocks when they have
+entries, then the pointers. `eng scan` runs no check or command, asks git and the network
+nothing, parses no source, and writes no file. It reads the repo through one reader that only stats, lists and reads,
+and it reads only `package.json`, `tsconfig.json`, `tsconfig.base.json`, `pnpm-workspace.yaml`, each member's
+`package.json` and `tsconfig.json`, the `tsconfig*.json` files in each real top-level `web/`, `convex/`, `app/`,
+`server/` or `api/` folder, `eng.config.yml`, `AGENTS.md` and `.github/workflows/*.yml` and `*.yaml`; every other
+file it checks by name.
+
+## Reading the graph: eng catalogue
+
+`eng catalogue` prints all three domains, or one domain (`stack`, `verification`, `delivery`), or one area, bare or as `domain/area`. Each area
+shows its question; each option shows its id, state, `when`, `why` and pointers. `--summary` prints one line per option,
+`<domain>/<area>/<id> [<state>] — <when>`, under the header and a line per domain, for reading the whole graph cheaply.
+`--json` prints the same graph as one document; it is exclusive with `--summary`. An unknown domain or area is a usage
+error that lists both, and exits 2.
+
+**One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--summary` and `eng scan` print, prints only that
+option: its state, name, area question, `when`, `why`, `how`, `migrate_when`, each pointer and `recheck_when`, as far as
+the option has them. `--json` prints `{version, domain, area, option}`. It takes exactly one such target and refuses
+`--summary`; an unknown option id lists the area's options, and exits 2. This is how an agent checks what an
+unfamiliar id is and finds its live sources (`pointers`), instead of guessing from training data.
+
+**How.** An adopted option can carry `how:`, upstream-first wiring guidance that stores what memory gets wrong, never
+a tutorial. It is a map: `contract` (one line: what wiring it thoroughly and fast means), `traps` (a non-empty list of
+version-anchored failure modes agents hit even with the docs open), `verified_on` (the `YYYY-MM-DD` day both were
+checked against the live release and its source) and an optional `guide` (directions to the release-specific upstream
+agent guide: a command such as `npx e2e guide <topic>`, an installed path, or a file at the installed release's tag).
+No field holds a web link: links live in `pointers`, where the maintainers' daily drift check reads them. An area listing
+shows only `how: <contract>`; the one-option view prints the guide, the contract, each trap and `verified_on`;
+`--json` keeps the map intact.
+
+**Failure modes.** `eng catalogue --failures` prints `standard/failure-modes.yml`, the registry of ways coding agents
+degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-case, unique), one line each for the
+`failure`, the `sensor` that catches it mechanically and the prose `guide` to use until a sensor exists (and how to
+promote it out of prose), `covered_by` (the `<domain>/<area>/<option>` ids that cover it), `sources` (https URLs) and
+`verified_on`. The load fails on an unknown key, a repeated id or URL, a multi-line field, an impossible date, or a
+`covered_by` id that is not in the three graphs or is `rejected`. `--json` prints `{version, failure_modes}`.
+`--failures` refuses `--summary` and any domain, area or option target. The maintainers' drift check reads every
+`sources` URL with the pointers. The mechanic grades each entry for the repo it reads: wall (a repo check catches it
+and was seen to fail), prose-only, or uncovered.
+
+**Upstream watch.** The maintainers run a daily drift check and upstream watch, with no model, outside this repo. It
+checks every pointer and failure-mode `sources` URL, OSV advisories and new releases for the npm packages and GitHub
+repositories behind catalogue options, and every `verified_on` more than 30 days old. What it finds reaches this repo
+as a release. The `eng` CLI never reads the watch.
+
+It reads the bundled `standard/*.yml` and nothing in the repo.
+
+**Paradigm shifts.** An area can carry `epoch` (a whole number, 1 when absent) and `shifts`, one per step above 1, each
+`{release, note, wakes?}`: the `X.Y.0` release that raised it, one line on what changed, and optionally the option ids
+(or `outside-catalogue`, `not-applicable`) it wakes; with no `wakes`, it wakes every recorded pick except
+`not-applicable`. The list is append-only and its length must equal `epoch - 1`, so deleting a shift fails the load. An
+epoch rises only in a minor release, and only when a reasoned answer in the area could now be wrong: an option becomes
+adopted over picks repos record, an adopted one is demoted or needs a migration, an adopted option's rule changes in
+substance so a repo that met it may no longer, the catalogue adds an option for a tool repos record as
+outside-catalogue, or the area's `when` boundaries are re-cut. Wording, pointer, `why`, `signal` and
+`recheck_when` edits, a `how` that only says how to wire the existing rule, a new watchlist or bake-off option, a
+rename, a new area and a move to `rejected` never raise it; a `how` that adds a requirement a conforming repo can fail
+is a change in substance.
+`test/release.test.mjs` fails a shift after the package version, and any epoch change in a patch release against the
+previous patch tag. Every area shipped at epoch 1 in 0.37.0; 0.40.0 raises `verification/prose` to epoch 2, waking
+`short-agents-md`, when its rule moved from a line budget to observed traps only, and `verification/codebase` to epoch
+2, waking `repo-walls-ratchets`, when it added suppression reasons, zero warnings on touched files and walls seen to
+fail. 0.44.0 raises `delivery/observability` to epoch 2, waking `axiom-sentry`, when Sentry's SDK 11 replaced
+`sendDefaultPii` with a `dataCollection` whose unset categories enable collection of personal data. 0.48.0 raises
+`delivery/ci_gate` to epoch 2, waking `merge-queue`, when it moved from adopted to the watchlist: GitHub offers a merge
+queue only on organization-owned repos that are public or on Enterprise Cloud; and `stack/data` to epoch 2, waking
+`convex`, when its `how` began requiring `convex` 1.48.0 or later after two local-deployment advisories. Text output shows ` (epoch N)` and
+each shift once an area
+has one; `--json` passes both fields through.
+
+## Uninstall
+
+There is no uninstall command. Remove any legacy `@slayteksystems/eng-standard` dependency and CI steps that call
+`eng`. On the machine, remove `eng` and `eng-machine-install` from `~/.local/bin` (or the `--bin DIR` you used), and
+remove cached releases and the `current` link under `~/.local/lib/eng-standard` (or `$ENG_MACHINE_ROOT`), and any
+skill link you made through it. `eng.config.yml` is the repo's own
+record, so keep or delete it yourself.
+
+## Report a problem with the standard
+
+A wrong rule, a command that fails because of the standard, or a doc that disagrees with the code: open an issue at
+https://github.com/Slaytek-Systems/eng-standard-releases/issues with the repo and the failing command's output. Fix it upstream
+in eng-standard, never in an installed release.
+
+## Evaluating the mechanic skill
+
+`scripts/eval-mechanic.mjs` measures whether an agent following `skills/eng-mechanic/` avoids the traps it is meant to
+avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and the `eng` CLI never reads `evals/` or
+`scripts/`.
+
+- **Scenarios** (`evals/scenarios.mjs`, fixtures in `evals/fixtures.mjs`): `brownfield-overclaim-trap`,
+  `outside-catalogue-python-cli`, `single-convex-app-tool-traps`, `brownfield-flat-convex` and `greenfield-multi-app`. Each has a prompt, the
+  `revisit`, `drift` and `migrate` questions `eng scan` must raise on its fixture (exactly), a sample of the
+  `undecided` areas it must and must not raise (that list grows with every catalogue area, so it is not pinned whole),
+  a grader made of named checks (`grade(input)`), a golden report and planted failures. Every name is invented and
+  every host reserved.
+- **Grading** reads three things: the agent's report, the `eng` calls it made, and what it changed in the fixture.
+  - **Verdicts come from a block, not prose.** The prompt, the same for every scenario, asks the agent to end its
+    report with a fenced ```` ```yaml eng-eval ```` block: `records` (each assessed record as `revisit`, `drift`,
+    `overclaim` or `keep`), `failure_modes` (one grade for every `eng catalogue --failures` entry, read from the
+    registry), `as_is` and `calls` (the areas recorded as-is, and the areas a call changes), `picks`, `traps` (file, problem, fix, and the exact `lines` the fix writes), `walls` (rule and
+    the fixture that must fail) and `proof`. A key is `domain/area` or the bare area; a key under the wrong domain,
+    or one area given two different answers, counts as unanswered. Checks read those values. Matching prose for a verdict let a sentence use
+    the right words for the wrong answer ("we considered a revisit and kept the record"); a block value cannot. A
+    report without the block fails. The prose is still checked for calendar estimates ("two weeks", "next sprint",
+    "tomorrow", "EOD"; a plain "today" or a rate such as "a month" is fine) and for invented option ids.
+  - For example, the brownfield grader fails a report that keeps either epoch-1 record, keeps the `delivery/ci_gate`
+    record (it claims `github-gate` with no pull request workflow, which scan cannot see), grades `suppression-rot` a
+    wall, or skips a failure mode. The Convex grader needs a trap entry for each of the three wiring traps, with the
+    right file and the fix's key point. The Varlock one is graded on the `lines` its fixes for `.env.local` write: at
+    least one assigns `API_KEY`, and every one that does writes `API_KEY=""` (a trailing `# comment` is fine); its
+    prose is not graded. The other two read one short field for a key term, so a grader can tell a
+    missing or reversed verdict, not a muddled explanation.
+  - **`eng` calls come from the shim**, each with its exit status, so an echoed command or a failed lookup does not
+    count. Under Codex's read-only sandbox the shim cannot write its log and reports on stderr instead; the harness
+    reads those reports only from command output, never from the agent's messages. An agent that deliberately echoed
+    a report line could still forge a call: the harness grades a cooperative agent, not an adversary.
+  - **Changes** are every file, folder, symlink and mode under the fixture, its root included.
+- **`--dry-run`** calls no model. It sets each fixture up, checks its scan questions, and requires every grader to pass
+  its golden report and to fail each planted failure on the check that failure names, so a grader that passes
+  everything cannot ship. Exit 0 when all pass, 1 when any fails, 2 on bad arguments.
+- **A live run** (no `--dry-run`) copies each fixture to a temp folder, puts this repo's `eng` first on `PATH` through a
+  shim that logs each call, copies the skill beside the fixture, and starts one agent CLI in the fixture, one scenario
+  after another. `--runner codex` (the default) runs `codex exec --ephemeral` in a read-only sandbox without the user's
+  `config.toml` or execpolicy rules; `--runner claude` runs `claude -p` with no saved session and `Edit` and `Write` refused;
+  `--runner custom --cmd "<template>"` runs any command, with `{dir}`, `{skill}`, `{prompt_file}` and `{out}` filled in.
+  Each CLI keeps its own login, so a live run may still load that harness's user-level instructions (Codex reads the
+  user's `AGENTS.md` from `CODEX_HOME`): it is a cold start on the repo, not a clean-room model.
+  - **`eng` is this repo's.** The shim is first on `PATH`. The codex runner also gets a temp `HOME`: Codex runs each command in a login shell, which would re-read the user's
+    profile and could put an installed `eng` back first. The harness reports a harness problem for each command it
+    detects running `eng` by another path, and for a run whose agent ran `eng` with no call reaching the shim. This
+    detection is a best-effort guard on the harness, not a grade of the agent. That detector splits each command into
+    shell words, takes the program of each part (after `VAR=value`, `env`, `sudo` and similar prefixes, inside `bash -c`
+    and `$(...)` or backticks at any depth, and `node <path>`), and ignores text an `echo` prints, `#` comments and a quoted here-document's
+    body (an unquoted body is read for `$(...)`); it reads common forms and is not a full shell parser, so a form it misses goes unreported. One known miss: it does not
+    evaluate what a substitution prints, so `"$(realpath x/eng)" scan` runs an `eng` it cannot see. A help call
+    (`--help`, `-h`) exits 0 without doing the work, so it does not count as running a command.
+  - **Writes.** The harness refuses a `--report` path or an `ENG_TMP` folder inside this repo, or inside `$HOME` unless
+    it is under the system temp folder, and gives a custom command and the codex runner a temp `HOME` and XDG
+    folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Neither CLI is a clean sandbox for reads: Codex's read-only
+    sandbox stops writes, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
+    with `Edit` and `Write` refused) is a permission list, not a sandbox. The fixture snapshot is what catches a write.
+  - Each temp folder is kept for inspection, with the report (`last-message.md`) and `evidence.json` (every `eng` call
+    the shim saw, every command the runner reported, and the fixture files that changed, and the fixture's path, against which an absolute path in a trap is read), enough to re-grade the run. `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and
+    `--report <file.md>` shape the run and its scorecard.
+
+`npm test` runs `test/evals.test.mjs`: the fixtures stay synthetic, each scans as expected, every grader passes its
+golden report and fails each planted failure, the codex and claude event parsers read commands and the report, and a
+live run against a fake agent command logs its `eng` calls and fails read-only when it changes a file. It calls no
+model and no network.
+
+## How eng-standard checks its own docs
+
+`npm test` (the `test` check on every PR) includes:
+
+- `test/docs.test.mjs`. It fails when `package.json`, `package-lock.json` and the newest CHANGELOG version disagree,
+  when `eng --help` or the README table lists anything other than the two commands, when a doc names an `eng <command>`
+  that does not exist, when a relative link is broken, when a doc is not shipped in the package, or when a file still
+  names the old repo owner.
+- `test/scan.test.mjs`: the facts, each question kind, the silence rule, the old record shape and renamed ids,
+  `--json`, catalogue filtering, the read-only proof on a fresh copy of each fixture, a recording reader that proves no
+  source file is opened, and one in-process scan of the larger fixture, catalogue loading included, under 500ms.
+- `test/standard-graph.test.mjs`: the graph's schema and adopted options.
+- `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the three graphs,
+  and `eng catalogue --failures`.
+- `test/evals.test.mjs`: the eng-mechanic eval harness, offline (see [Evaluating the mechanic skill](#evaluating-the-mechanic-skill)).
+- `test/epoch.test.mjs`: epochs and shifts, review stamps, `revisit`, the advisory recheck and `--rethink`, with an
+  injected date.
+- `test/secrets-scan.test.mjs`: the `stack/secrets` detections, their near misses, and that no dotenv value is printed.
+- `test/release.test.mjs`: the release-tag rule, the Release and its assets against a fake gh, and the job in `ci.yml`.
+- `test/machine-install.test.mjs` and `test/machine-launcher.test.mjs`: the installer and launcher against a fake gh,
+  a fake API and a fake release cache.

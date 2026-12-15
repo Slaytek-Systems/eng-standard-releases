@@ -1,0 +1,1824 @@
+# Domain 1 of the standard's 3-domain decision graph: what a repo builds with.
+# One schema across all three files: version, domain, areas; each area is a question with options.
+# Every option carries a live pointer, never a snapshot of code, commands or tutorial text.
+# eng scan and eng catalogue read this graph; it is the standard's only catalogue.
+version: 1
+domain: stack
+areas:
+  language:
+    question: "Which language should this repo use?"
+    options:
+      - id: typescript-effect
+        name: "TypeScript (strict) + Effect"
+        state: adopted
+        when: "The work is a JS/TS app."
+        why: >-
+          Expected failures stay in the `Effect` error type until handled. A boundary that requires `E = never`
+          rejects any remaining typed failures. Structured concurrency, timeouts and `Schedule` retries replace
+          hand-rolled timer and backoff code. Live and test `Layer`s supply external services, so tests swap
+          services without brittle module mocks such as `vi.mock`.
+        how:
+          guide: >-
+            Read `LLMS.md` at the Effect-TS/effect tag of the installed `effect` release (such as `effect@4.2.1`); the
+            Effect website has no `llms.txt`.
+          contract: >-
+            Write inline code in `Effect.gen` and reusable functions with `Effect.fn`; define expected failures as
+            `Schema.TaggedError`; define a service as a class extending `Context.Service` with its `Layer`, and
+            acquire resources with `Effect.acquireRelease`; run the program once at its entrypoint with
+            `NodeRuntime.runMain`, building that Effect with `Layer.launch` when the app is composed as layers; and
+            test with `@effect/vitest` `it.effect` and `TestClock`.
+          traps:
+            - >-
+              `effect` 4.x has no `Context.Tag` or `Effect.Service`: a service extends `Context.Service` and builds
+              its layer with `Layer.effect`, so v3 code written from memory does not compile.
+            - >-
+              `@effect/vitest` 4.2.1 needs Vitest 5 (`>=5.0.0 <6.0.0`), and in 4.x `TestClock` is imported from
+              `effect/testing`.
+          verified_on: "2026-12-11"
+        signal:
+          source: "Layers 1-3 decisions (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://www.typescriptlang.org/docs/"
+            - "https://github.com/Effect-TS/effect/blob/main/migration/v3-to-v4.md"
+          llms_txt: "https://github.com/Effect-TS/effect/blob/main/LLMS.md"
+          skill: "https://github.com/Effect-TS/effect/tree/main/.agents/skills/effect-development"
+          tooling: "https://effect.website/"
+        recheck_when: "The work is not a JS/TS app."
+      - id: rust
+        name: "Rust"
+        state: watchlist
+        when: "The core is already Rust, or a Layer 6 surface names it (GPUI, Tauri, Ratatui)."
+        why: >-
+          Rust fits a core that is already Rust, or a native surface built on a Rust toolkit, but it puts a
+          JS/TS team on two toolchains. Not enough evidence yet to make it a default: no measured build
+          compares it with the TypeScript default for the same kind of app.
+        signal:
+          source: "Layers 1-3 decisions (27 Nov 2026)"
+        pointers:
+          docs: "https://www.rust-lang.org/learn"
+          muse:
+            - "https://www.gpui.rs/"
+            - "https://tauri.app/"
+            - "https://ratatui.rs/"
+        recheck_when: "Not stated in the catalogue."
+      - id: blood
+        name: >-
+          Blood: a memory-safe systems language for native code, with zero `unsafe`, refinement types, typed effects
+          and no garbage collector.
+        state: watchlist
+        when: >-
+          A native core is being designed now, and its language can still change before its first release.
+        why: >-
+          Blood is a systems language that, its homepage says, compiles to native code and WebAssembly, with zero
+          `unsafe`, refinement types, typed effects and capabilities (a function declares the services it `needs` and
+          the errors it `fails` with), value semantics and lexical ownership instead of a garbage collector, and a
+          compiler that keeps the program in a typed store, one definition per hash, so an edit rechecks only what it
+          touches (the project reports a one-file edit rechecked in 32 ms). Five CLI tools written in safe Blood, with
+          zero `unsafe` and zero C (`bgrep`, `bfd`, `bdu`, `bjq`, `bawk`), ship prebuilt for macOS arm64, Linux x86_64
+          and arm64, and Windows x86_64: the project's evidence that it builds real native binaries. It stays on the
+          watchlist because, as of 14 Dec 2026, the compiler, the standard library source and the language docs have not
+          been released (the only files at the root of github.com/anomalyco/blood are a README, a license and a security
+          policy), so a team can run the five tools but cannot build and verify its own pilot in Blood.
+        signal:
+          source: "Live check 14 Dec 2026: blood-lang.org (home page, index.md, llms.txt) and github.com/anomalyco/blood; announced 7 Nov 2026"
+        pointers:
+          docs: "https://blood-lang.org/"
+          llms_txt: "https://blood-lang.org/llms.txt"
+          tooling: "https://github.com/anomalyco/blood"
+        recheck_when: >-
+          Blood ships its public compiler, standard library source and language docs, so a real pilot service or
+          CLI can be built and verified in it.
+
+  web_ui:
+    question: "Which web UI stack should this repo use?"
+    options:
+      - id: react-vite-tanstack
+        name: >-
+          React 19 + Compiler on Vite+ and TanStack; Tailwind v4 tokens; Base UI behind a repo-owned
+          components/ui; Effect UI is a pilot; SvelteKit is skipped for now.
+        state: adopted
+        when: "A JS/TS product web app with interactive workflows."
+        why: >-
+          React 19 with the Compiler removes most hand-written memoization, and Base UI gives unstyled,
+          accessible primitives the repo owns behind components/ui. Vite+ runs dev, build, test and lint from
+          one toolchain, and TanStack gives typed routing and server-state caching. SvelteKit loses for now
+          because Oxlint lints only the `<script>` block of a `.svelte` file, never its template, and Oxlint's
+          JS plugins, which carry the repo's own lint rules, do not run on Svelte files yet.
+        how:
+          guide: >-
+            Base UI ships its docs as Markdown in `node_modules/@base-ui/react/docs/`, and
+            `npx @tanstack/intent@latest list` lists the agent skills that installed TanStack packages ship.
+          contract: >-
+            Wire the React Compiler, TanStack Router and Query, Tailwind v4 and a repo-owned `components/ui` over
+            Base UI into the Vite+ build; for example, the compiler through `reactCompilerPreset()` with
+            `@rolldown/plugin-babel`, routes through `@tanstack/router-plugin`, and styles through `@tailwindcss/vite`.
+          traps:
+            - >-
+              `@vitejs/plugin-react` 6 has no `babel` option and ignores one at runtime, and TypeScript catches it only
+              in some shapes of config, so do not rely on the type check. Add the compiler as `babel({ presets: [reactCompilerPreset()] })` from
+              `@rolldown/plugin-babel`, with `@babel/core` and `babel-plugin-react-compiler` installed.
+            - >-
+              Tailwind v4 no longer detects a JavaScript `tailwind.config.js`; load a legacy one with `@config` in the
+              CSS, and drop `corePlugins`, `safelist` and `separator`, which v4 does not support.
+            - >-
+              Base UI 1.x composes with a `render` prop, not Radix's `asChild`: the rendered component must forward
+              `ref` and spread every prop, a part that defaults to a native button needs
+              `nativeButton={false}` when it renders another element, and state attributes vary by part (`data-open`,
+              `data-popup-open` and others, never Radix's `data-state`), so read the part's own docs.
+            - >-
+              TanStack Router treats preloaded route data as fresh for 30 seconds (`defaultPreloadStaleTime`); when
+              TanStack Query owns the cache, set it to `0` so Query decides freshness.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Layer 1 decision (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://react.dev/"
+            - "https://react.dev/learn/react-compiler/installation"
+            - "https://tailwindcss.com/docs/installation/using-vite"
+            - "https://tailwindcss.com/docs/theme"
+            - "https://tailwindcss.com/docs/upgrade-guide"
+            - "https://base-ui.com/"
+            - "https://base-ui.com/react/handbook/composition"
+            - "https://tanstack.com/router/latest/docs/installation/with-vite"
+            - "https://tanstack.com/router/latest/docs/guide/preloading"
+            - "https://good-css.com/"
+          llms_txt:
+            - "https://react.dev/llms.txt"
+            - "https://base-ui.com/llms.txt"
+            - "https://tanstack.com/router/latest/llms.txt"
+            - "https://tanstack.com/query/latest/llms.txt"
+            - "https://good-css.com/llms.txt"
+          skill:
+            - "https://github.com/TanStack/router/tree/main/packages/router-core/skills"
+            - "https://good-css.com/skills/good-css/SKILL.md"
+          tooling:
+            - "https://viteplus.dev/"
+            - "https://voidzero.dev/"
+            - "https://tanstack.com/"
+        recheck_when: >-
+          Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts, or the
+          web_ui/effect-ui bake-off picks Effect UI. For embeds, tight
+          JS budgets and small owned apps, Svelte 5 can still be the pick without changing this default.
+      - id: astro
+        name: "Astro, with islands for the interactive pieces."
+        state: adopted
+        when: "Static or content-first marketing site."
+        why: >-
+          Astro can generate static HTML and hydrate only the interactive islands. The rest of the page
+          requires no client JavaScript. Content collection schemas validate entry data during the build,
+          and islands can reuse React components from the product.
+        signal:
+          source: "Layer 5 hosting decision (27 Nov 2026): marketing/Astro on Cloudflare static assets"
+        pointers:
+          docs:
+            - "https://docs.astro.build/"
+            - "https://docs.astro.build/en/concepts/islands/"
+            - "https://docs.astro.build/en/guides/content-collections/"
+            - "https://good-css.com/"
+          llms_txt: "https://good-css.com/llms.txt"
+          tooling: "https://astro.build/"
+        recheck_when: >-
+          A site needs app-level interactivity or per-request data on every page; then the web app pick
+          applies and Astro keeps only its content pages.
+      - id: sveltekit
+        name: "SvelteKit"
+        state: watchlist
+        when: "Embeds, tight JS budgets, or small owned apps."
+        why: >-
+          Svelte 5 compiles components to small JavaScript with no virtual DOM runtime, which helps embeds,
+          tight JS budgets and small owned apps. It is not the default because Oxlint lints only the `<script>`
+          block of a `.svelte` file, never its template, and Oxlint's JS plugins, which carry the repo's own
+          lint rules, do not run on Svelte files yet.
+        signal:
+          source: "Layer 1 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://svelte.dev/docs/kit"
+        recheck_when: "Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts."
+      - id: effect-ui
+        name: "Effect UI (effect/ui, on npm in effect 4.2.1)"
+        state: bake-off
+        when: "One internal greenfield build, head-to-head with the default."
+        why: >-
+          Effect UI would put UI state on the same Effect model as the backend, with an Elm-style state
+          machine, Story and Scene Command tests, and MCP devtools an agent can drive. Not enough evidence yet
+          to make it a default: it needs one real greenfield build compared head-to-head with the React
+          default.
+        signal:
+          source: "Layer 1 decision (27 Nov 2026); effect 4.2.1 released on npm (6 Dec 2026); effectcn at 0.0.0 on pkg.pr.new snapshots (8 Dec 2026); Effect-TS/ui archived, `effect/ui` modules marked @stability experimental (verified 9 Dec 2026)"
+        pointers:
+          docs: "https://ui.effect.website/"
+          tooling:
+            - "https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui"
+            - "https://github.com/Effect-TS/effect/releases"
+          muse: "https://github.com/Effect-TS/effectcn"
+        recheck_when: "Effect UI leaves @stability experimental."
+      - id: ui-sdk-behaviors
+        name: "UI SDK (@ui-sdk/core): zero-dep headless WAI-ARIA behaviors with APG tests and an agent snapshot of state and actions"
+        state: watchlist
+        when: >-
+          Custom interactive behaviors Base UI does not cover, or one headless behavior layer across multiple
+          UI frameworks.
+        why: >-
+          `@ui-sdk/core` builds components from small tested behaviors (focus, keyboard navigation, selection,
+          popups, typeahead, drag and drop) with no runtime dependencies, and React, Vue, Svelte, Solid, Angular
+          and Web Components bindings render the same behavior. `@ui-sdk/core/testing` checks a rendered widget
+          against its WAI-ARIA Authoring Practices pattern (roles, names, states and keys), and
+          `@ui-sdk/core/agent` gives an agent a snapshot of the page's components, their state and the actions it
+          can call, instead of driving the page through browser tools. It is not the default: it overlaps Base UI,
+          so adopting both gives a repo two primitive layers, and it is a Vercel Labs beta (0.1.0-beta.24) whose
+          APIs may still change.
+        signal:
+          source: "Verified 9 Dec 2026: vercel-labs/ui (Apache-2.0), @ui-sdk/core 0.1.0-beta.24 with no runtime dependencies"
+        pointers:
+          docs:
+            - "https://ui-sdk.dev/docs"
+            - "https://ui-sdk.dev/docs/agents"
+          tooling: "https://github.com/vercel-labs/ui"
+        recheck_when: "@ui-sdk/core leaves beta, or a real repo proves it alongside or in place of Base UI."
+
+  data:
+    question: "Where should this repo keep its data?"
+    epoch: 2
+    shifts:
+      - release: "0.48.0"
+        note: >-
+          `convex` now requires `convex` 1.48.0 or later: 1.22.0 to 1.47.x let a website a developer visits read the
+          admin key of a local anonymous-mode deployment and run code on that machine (GHSA-p8mc-r577-q897,
+          GHSA-qw8j-4xj7-6f28). A repo that recorded `convex` pins 1.48.0 or later and restarts `npx convex dev`.
+        wakes: [convex]
+    options:
+      - id: postgres-drizzle
+        name: >-
+          Postgres + Drizzle 1.0 (pinned rc) + Effect SQL; PGlite for tests.
+        state: adopted
+        when: >-
+          Heavy relational, multi-table data (ERP, reporting), even live and multi-user; or no sub-second
+          shared-state requirement, with live updates only for team dashboards, multi-source reporting or
+          history on a seconds-to-minutes cadence; or a standard non-reactive app. Offline writes are never a
+          hard need.
+        why: >-
+          Postgres handles joins, constraints, transactions and ad-hoc reporting across many tables, and
+          Drizzle keeps the schema and queries typed in TypeScript. Effect SQL runs those queries with typed
+          errors, and PGlite runs real Postgres in-process, so tests need no database server. Dashboards that
+          refresh every few seconds do not need a reactive database; Postgres with SSE or polling serves them
+          without a second data platform.
+        how:
+          guide: >-
+            From the package that holds the Drizzle schema and config, `pnpm exec drizzle-kit skills` installs the
+            drizzle agent skill from the installed Drizzle Kit; rerun it after each Drizzle Kit update.
+          contract: >-
+            Pin Drizzle to an exact 1.0 rc; declare any relations with Drizzle's v2 relations API (for example
+            `defineRelations`); review each migration's SQL before it is applied (for example `drizzle-kit generate`,
+            then `drizzle-kit migrate`); and run database tests on PGlite.
+          traps:
+            - >-
+              `drizzle-kit push` applies schema changes straight to the database and writes no migration file, so use
+              `generate` and `migrate` for anything reviewed or deployed.
+            - >-
+              The 1.0 rc migrator (`1.0.0-rc.6`) throws on a migrations folder that still has the 0.x
+              `meta/_journal.json`; run `drizzle-kit up` with the rc Drizzle Kit first.
+            - >-
+              The 1.0 rc drops relational queries v1, so v0 per-table `relations()` code written from memory does not
+              drive `db.query`; and a `pgTable` third argument should return an array, since the object form is deprecated.
+            - >-
+              PGlite has a single exclusive connection, so it cannot exercise pool or concurrent-session behaviour,
+              and it loads only extensions packaged for PGlite, not native binaries built for server Postgres.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Layer 2 decision (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://orm.drizzle.team/docs/overview"
+            - "https://orm.drizzle.team/docs/upgrade-v1"
+            - "https://orm.drizzle.team/docs/relations-v1-v2"
+            - "https://orm.drizzle.team/docs/get-started/effect-postgresql-new"
+            - "https://www.postgresql.org/docs/"
+            - "https://pglite.dev/"
+            - "https://pglite.dev/docs/"
+            - "https://pglite.dev/extensions/"
+            - "https://effect.website/"
+          llms_txt: "https://orm.drizzle.team/llms.txt"
+          skill: "https://orm.drizzle.team/docs/drizzle-kit-skills"
+        recheck_when: >-
+          Convex when the app matches the `when` of stack/data/convex. PowerSync only if offline writes
+          are a hard need. Re-check at Drizzle 1.0 GA.
+      - id: convex
+        name: "Convex"
+        state: adopted
+        when: >-
+          Multiple users must see shared-state changes in under a second; the domain is not heavy relational,
+          multi-table (ERP, reporting); no hard offline-write need.
+        why: >-
+          Convex pushes each query's new result to every subscribed client when the data changes, so when one
+          user ticks a task, the others see it done at once, with no hand-written sync or websocket code. It
+          loses to Postgres for heavy relational or reporting domains, because it caps each transaction at 16
+          MiB each for reads and writes, 32,000 documents scanned, and 16,000 written, and has no SQL for ad-hoc
+          joins. The usual workarounds ship as Convex components rather than app code: `@convex-dev/aggregate` for
+          counts and sums, `@convex-dev/sharded-counter` for hot counters, `@convex-dev/workflow` and
+          `@convex-dev/workpool` for durable and throttled background work, `@convex-dev/migrations` for data
+          migrations, and built-in text and vector search.
+        how:
+          guide: >-
+            `npx skills add convex/agent-skills` installs Convex's agent skills into `.agents/skills/`.
+          contract: >-
+            Read through an index with `withIndex` and a bounded `first`, `unique`, `take` or `paginate`; keep
+            functions that clients must not call as `internal` functions; unit-test functions with `convex-test`;
+            and test anything that depends on limits or cron jobs against a real Convex backend.
+          traps:
+            - >-
+              `.filter()` does not change which documents a query scans, so `.filter().collect()` on a large table
+              reads all of it and can hit the 32,000-document scan limit; put the condition in `withIndex`.
+            - >-
+              `convex-test` 0.0.76 enforces no transaction limits unless `transactionLimits` is on, does not run cron
+              jobs, and its `defineTestApp` does not load `convex.config.ts`, so register components with the
+              `components` option or `t.registerComponent`.
+            - >-
+              `npx convex insights` works only for cloud deployments while logged in as a user, covers the last 72
+              hours, and reads the configured deployment (usually dev) unless a selector such as `--prod` or `--deployment`
+              names another.
+            - >-
+              A successful `npx convex logs` keeps polling after it prints `--history <n>` and never exits by itself, so
+              an agent must bound it with a process timeout.
+            - >-
+              `convex` 1.22.0 to 1.47.x let any website a developer visits read the admin key of a local deployment
+              that `npx convex dev` runs in anonymous mode, which agent mode uses, and run code on that machine:
+              1.22.0 to 1.40.x serve it to every origin on `127.0.0.1:6791` (GHSA-p8mc-r577-q897), and 1.41.0 to 1.47.x
+              answer DNS rebinding on the `127.0.0.1:6790` dashboard (GHSA-qw8j-4xj7-6f28). Pin `convex` 1.48.0 or
+              later and restart `npx convex dev`; cloud and self-hosted deployments are not affected.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Layer 2 decision (27 Nov 2026); limits and components checked 10 Dec 2026 (convex 1.51.2)"
+        pointers:
+          docs:
+            - "https://docs.convex.dev/"
+            - "https://www.convex.dev/components"
+            - "https://docs.convex.dev/production/state/limits"
+            - "https://docs.convex.dev/database/reading-data/indexes/"
+            - "https://docs.convex.dev/functions/internal-functions"
+            - "https://docs.convex.dev/components/using"
+            - "https://docs.convex.dev/testing/convex-test"
+            - "https://docs.convex.dev/testing/convex-backend"
+            - "https://docs.convex.dev/cli/overview"
+            - "https://docs.convex.dev/cli/reference/logs"
+          llms_txt: "https://docs.convex.dev/llms.txt"
+          skill: "https://docs.convex.dev/ai/agent-skills"
+          tooling: "https://docs.convex.dev/cli/reference/insights"
+        recheck_when: >-
+          A Convex limit is hit: the per-transaction caps (16 MiB each for reads and writes, 32,000
+          documents scanned, and 16,000 written), the concurrent-query cap (16 on Free, 256 on Pro), or
+          single-node self-host RAM.
+      - id: tanstack-db
+        name: "TanStack DB (1.0.0-rc.1.7): a reactive client store that composes above Convex or PowerSync."
+        state: bake-off
+        when: >-
+          A screen needs live queries and optimistic local state without leaving the store it already uses.
+        why: >-
+          TanStack DB keeps a reactive collection on the client over the backend store, so a query re-renders
+          from local data and a write appears before the round trip finishes, while the store stays the system
+          of record. It composes above Convex and PowerSync rather than replacing them, so one screen can run
+          the bake-off on the same backend. Not enough evidence yet to make it a default: it is at
+          1.0.0-rc, and no shipped app has compared it with plain query caching on the same screen.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (1.0.0-rc.1.7 on 2 Dec 2026)"
+        pointers:
+          docs:
+            - "https://github.com/TanStack/db"
+            - "https://tanstack.com/db"
+        recheck_when: "TanStack DB reaches 1.0, or one screen's bake-off measures a win over query caching."
+      - id: powersync
+        name: "PowerSync"
+        state: watchlist
+        when: "Offline writes are a hard need."
+        why: >-
+          PowerSync keeps a local SQLite copy of Postgres data on each client. With persistent local SQLite storage, PowerSync keeps queued writes across app restarts. It adds a sync service and write
+          conflicts to handle, so it earns its place only when offline writes are a hard need.
+        signal:
+          source: "Layer 2 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://docs.powersync.com/"
+        recheck_when: "Not stated in the catalogue."
+      - id: zero
+        name: "Zero"
+        state: watchlist
+        when: "The main Postgres-shaped alternative for live multi-user sync."
+        why: >-
+          Zero syncs Postgres data into a client-side cache so queries update live, which could give
+          Convex-style live updates while Postgres stays the store. It has been generally available since 1.0
+          in March 2026 (1.12.0 as of 12 Nov 2026). Not enough evidence yet to make it a default: no repo here
+          has run it against a real workload.
+        signal:
+          source: "Layer 2 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://zero.rocicorp.dev/"
+        recheck_when: "A repo runs Zero against its own Postgres workload, or Cloud Zero reaches full public availability."
+
+  system_of_record:
+    question: "Which store owns each business fact?"
+    options:
+      - id: one-system-of-record
+        name: "One system of record: every business fact has one owning store."
+        state: adopted
+        when: "Any app that stores business facts."
+        why: >-
+          A second store, such as a SQL analytics warehouse, is a single-writer derived copy that
+          can be dropped and rebuilt from the system of record. A table that cannot be rebuilt that
+          way is a bug.
+        signal:
+          source: "Matt, 6 Dec 2026 (brownfield review)"
+        pointers:
+          docs:
+            - "https://www.postgresql.org/docs/"
+            - "https://docs.convex.dev/"
+        recheck_when: "Not stated in the catalogue."
+      - id: two-stores-shared-ownership
+        name: "Two stores with shared ownership."
+        state: rejected
+        when: "Never."
+        why: >-
+          Two writers for one business fact let the stores diverge, and nothing says which copy is right.
+          Teams then add reconciliation jobs that patch the drift instead of removing it.
+        signal:
+          source: "Matt, 6 Dec 2026 (brownfield review)"
+        pointers:
+          docs:
+            - "https://www.postgresql.org/docs/"
+            - "https://docs.convex.dev/"
+        recheck_when: "Not stated in the catalogue."
+
+  backend:
+    question: "How should this repo build its backend?"
+    options:
+      - id: effect-better-auth
+        name: >-
+          Effect 4 at an exact pin for cloud SaaS, Cloudflare edge, Convex real-time and local
+          daemons.
+        state: adopted
+        when: >-
+          A backend is needed (pick the fitting archetype); a Convex backend adopting Effect uses
+          convex-effect-adapter.
+        why: >-
+          Effect gives the backend typed failures, timeouts and `Schedule` retries in place of hand-written
+          error and backoff code, and a live and a test `Layer` for every database, queue and vendor client,
+          so handlers test without module mocks. Choose the identity provider separately under `stack/auth`. Pin
+          Effect exactly, because its unstable modules
+          can change between minor releases.
+        signal:
+          source: "Layer 3 decision (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://effect.website/"
+            - "https://www.better-auth.com/docs"
+        recheck_when: "Re-check every Effect minor, and Effect Workflow on multi-runner Postgres."
+      - id: convex-effect-adapter
+        name: >-
+          One owned Convex Effect adapter (effectMutation and effectAction): Effect Schema
+          boundaries compiled to Convex validators, Data.TaggedError mapped to ConvexError with a
+          code and a message, vendor integrations as live and test Effect Layers, and retries with
+          Effect Schedule.
+        state: adopted
+        when: "A Convex backend adopts Effect."
+        why: >-
+          Convex enforces its `v.*` validators in its Rust core, so they must stay; the adapter compiles each
+          Effect Schema's encoded side down to those validators, which makes the Effect Schema the single
+          source of truth rather than a second schema written beside them, and app code still gets the decoded
+          types and refinements. Effect adds what Convex lacks: a typed error channel, where each
+          `Schema.TaggedError` maps to a stable code in `ConvexError.data` instead of a hand-cast thrown
+          error, so clients match on codes, not message text; and services as `Layer`s with `Schedule` retries,
+          so a live and a test `Layer` swap without `vi.mock`. Convex queries and mutations are deterministic
+          and cannot `fetch`, so that leverage lands in actions, HTTP actions, Node actions and pure
+          `packages/domain` modules; work that must survive across invocations stays in `@convex-dev/workflow`
+          or `@convex-dev/workpool`. If Effect's bundle size breaks a Convex limit, keep Effect in actions and
+          HTTP actions, and keep the typed error codes everywhere.
+        signal:
+          source: "Matt, 6 Dec 2026 (brownfield review)"
+        pointers:
+          docs:
+            - "https://docs.convex.dev/"
+            - "https://effect.website/docs/v4/onboarding"
+            - "https://docs.convex.dev/functions/error-handling/"
+        recheck_when: "The first bundle-size proof on a real Convex deployment fails a Convex limit."
+      - id: confect
+        name: "Confect (@confect/core 11.1.0): a community-maintained Effect framework over the whole Convex API."
+        state: watchlist
+        when: >-
+          A Convex backend adopting Effect wants Effect over every function, not one owned adapter.
+        why: >-
+          Confect wraps Convex's schema, database reader and writer, and function definitions in Effect, so
+          one Effect Schema defines a table and its documents decode to Effect types without an adapter the
+          repo owns. It is not the default. One maintainer builds it (ISC); it is not a Convex package and is
+          not in Convex's docs or component directory. It targets Effect 4 only (peer `effect` ~4.2.0) and
+          shipped 11 semver majors between February and December 2026. It cannot author Convex components
+          (#646) and does not support Convex Auth (#250). Its own issues measure the cost on a local backend:
+          on `@confect/server` 10.3.2 with Convex's default runtime, a call paid about 13 ms before any data
+          moved and a function bundle grew from 81 KB to 430 KB (#853); on 10.6.0 with
+          `experimental_reuseContext` exported, an empty warm query still cost a median 0.7 ms more
+          than an empty plain Convex query (#936).
+        signal:
+          source: "Verified 9 Dec 2026: rjdellecese/confect @confect/core 11.1.0 (ISC), issues #250, #646, #853, #936"
+        pointers:
+          docs: "https://confect.dev/"
+          tooling: "https://github.com/rjdellecese/confect"
+        recheck_when: >-
+          Confect ships component authoring (#646), removes the per-call cost #853 and #936 measure, and gains
+          a second maintainer.
+      - id: psychoscript
+        name: "psychoscript (0.15.0): a confined, resumable JavaScript VM for model-authored code."
+        state: bake-off
+        when: >-
+          The product runs JavaScript a model or user wrote, against host functions the server picks.
+        why: >-
+          psychoscript compiles JavaScript to bytecode and runs it on a VM with no file system, network,
+          process or timers, so a program reaches the outside world only through the host functions the caller
+          passes in. A suspended run serialises to bytes and resumes in the same or another process, so a long
+          model-authored program survives a restart. The limits default to none, so the host must set
+          `timeoutMs` and `maxOutputBytes` before running code it does not trust. Not enough evidence yet to
+          make it a default: no app has compared it with `@tanstack/ai-isolate` on a real tool-calling
+          loop.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (0.15.0 on 7 Dec 2026, MIT)"
+        pointers:
+          docs:
+            - "https://github.com/anomalyco/psychoscript"
+            - "https://www.npmjs.com/package/psychoscript"
+        recheck_when: "One bake-off against `@tanstack/ai-isolate` measures isolation, resume and failure behaviour."
+      - id: tanstack-ai
+        name: "TanStack AI (1.11.0), including its `@tanstack/ai-isolate` runtime packages."
+        state: watchlist
+        when: >-
+          A backend runs model-routed or model-authored code and wants sessions, adapters, tools and isolates
+          in one library.
+        why: >-
+          TanStack AI ships provider adapters, typed tool calls and isolate packages that run generated code
+          in a sandbox, so a backend can keep streaming, adapters and code execution in one library instead of
+          wiring a provider SDK to a separate sandbox. Not enough evidence yet to make it a default: it is
+          still moving through 1.x, and no app has run its isolate packages against psychoscript.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (1.11.0 on 1 Dec 2026)"
+        pointers:
+          docs:
+            - "https://github.com/TanStack/ai"
+            - "https://tanstack.com/ai"
+        recheck_when: "Its isolate packages are compared with psychoscript on one real tool-calling workload."
+
+  business_logic:
+    question: "Where may decisions that change state, send messages or mutate CRMs live?"
+    options:
+      - id: versioned-domain-code
+        name: "Versioned domain code."
+        state: adopted
+        when: "A decision changes entity state, sends a message or mutates a CRM."
+        why: >-
+          Editing production workflows outside the repo can bypass the review and tests that protect domain
+          code. Keep domain decisions in versioned app code so changes go through those checks. CRMs receive
+          outbound projections only, so they never become a second source of truth.
+        signal:
+          source: "Matt, 6 Dec 2026 (brownfield review)"
+        pointers:
+          docs:
+            - "https://effect.website/docs/v4/onboarding"
+        recheck_when: "Not stated in the catalogue."
+      - id: n8n-business-logic
+        name: "Business logic in n8n."
+        state: rejected
+        when: "Never."
+        why: >-
+          Editing production workflows outside the repo can bypass the review and tests that protect domain
+          code. Keep domain decisions in versioned app code so changes go through those checks. Even a relay
+          that only forwards events hides where a state change starts, so retire it completely on a set date.
+        signal:
+          source: "Matt, 6 Dec 2026 (brownfield review)"
+        pointers:
+          docs:
+            - "https://docs.n8n.io/"
+        recheck_when: "Not stated in the catalogue."
+        migrate_when: >-
+          A repo still runs an n8n workflow that makes a business decision, or a relay that forwards
+          events into state changes, messages or CRM writes, even if it only forwards.
+      - id: low-code-workflow-business-logic
+        name: >-
+          Business logic in a low-code workflow platform: Power Automate, Zapier, Make or Logic Apps.
+        state: rejected
+        when: "Never."
+        why: >-
+          Editing production workflows outside the repo can bypass the review and tests that protect domain
+          code. Keep domain decisions in versioned app code so changes go through those checks. A relay that
+          only forwards events still hides where a state change starts, so retire the flow completely on a set
+          date.
+        signal:
+          source: "Matt, 7 Dec 2026 (0.31.0 blind dogfood)"
+        pointers:
+          docs:
+            - "https://learn.microsoft.com/en-us/power-automate/"
+            - "https://docs.zapier.com/"
+            - "https://help.make.com/"
+            - "https://learn.microsoft.com/en-us/azure/logic-apps/"
+        recheck_when: "Not stated in the catalogue."
+        migrate_when: >-
+          A repo still runs a Power Automate, Zapier, Make or Logic Apps flow that makes a business
+          decision, or a relay that forwards events into state changes, messages or CRM writes, even
+          if it only forwards.
+      - id: crm-business-logic
+        name: "Business logic in a CRM."
+        state: rejected
+        when: "Never."
+        why: >-
+          People and integrations edit a CRM outside the code, so logic that reads it back as truth acts on
+          data nothing validated. Keep CRMs such as Close and GoHighLevel as outbound projections that the
+          system of record writes and never reads.
+        signal:
+          source: "Matt, 6 Dec 2026 (brownfield review)"
+        pointers:
+          docs:
+            - "https://developer.close.com/"
+            - "https://marketplace.gohighlevel.com/docs/"
+        recheck_when: "Not stated in the catalogue."
+
+  native_terminal:
+    question: "Which native or terminal surface should this repo use?"
+    options:
+      - id: electron-expo-effect-cli-opentui
+        name: "Electron; Expo + React Native; effect/cli; OpenTUI; Rune is a watchlist."
+        state: adopted
+        when: "The app has a native or terminal surface."
+        why: >-
+          Each pick keeps the native or terminal surface in TypeScript, so it shares types, Effect code and
+          tests with the web app instead of adding a second language. Electron runs the web UI as a desktop
+          app, Expo with React Native builds iOS and Android apps from React, and effect/cli with OpenTUI
+          build typed command-line and terminal UIs.
+        signal:
+          source: "Layer 6 decision (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://www.electronjs.org/docs/latest/"
+            - "https://docs.expo.dev/"
+            - "https://reactnative.dev/docs/getting-started"
+            - "https://opentui.com/"
+          tooling: "https://effect.website/"
+        recheck_when: "Rune tags a crate release or lands on crates.io."
+      - id: rune
+        name: "Rune: a native GPU-rendered Rust UI framework with a headless mode an agent can inspect."
+        state: watchlist
+        when: "A native desktop or agent surface can run one Rust renderer, installed from a git revision."
+        why: >-
+          Rune renders its own UI on the GPU across macOS, Windows, Linux, iOS, Android and the web, and every
+          app can run headless, so an agent renders a PNG, dumps the element tree and drives input to check its
+          own work. That makes it a candidate for a desktop client that agents build and verify. It is not a
+          default yet: the framework has no tagged crate, so adding it means a git revision plus
+          `[patch.crates-io]` entries for its own forks, and the crates.io name `rune` belongs to a different
+          embeddable scripting language. Its proof client, the OpenCode (Rune) desktop app, already publishes
+          49 development releases with desktop binaries as of 8 Dec 2026.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (rune at 8 Dec 2026, zero tags; OpenCode (Rune) at dev-553)"
+        pointers:
+          docs: "https://github.com/anomalyco/rune"
+          muse: "https://github.com/anomalyco/opencode-rune"
+        recheck_when: "Rune tags a crate release or lands on crates.io, or a shipped app adopts it."
+      - id: effect-ui-native-opentui
+        name: "Effect UI hosts: @effect/ui-native (React Native, without React) and @effect/ui-opentui (OpenTUI)"
+        state: bake-off
+        when: "One Effect UI codebase should drive React Native and OpenTUI surfaces without React."
+        why: >-
+          These hosts would let one Effect UI codebase drive React Native and OpenTUI surfaces without React.
+          Not enough evidence yet to make it a default: they are new on npm, and no app has compared them with
+          the Electron, Expo and OpenTUI default.
+        signal:
+          source: "effect 4.2.1 released on npm (6 Dec 2026)"
+        pointers:
+          tooling: "https://github.com/Effect-TS/effect/releases"
+        recheck_when: "Not stated in the catalogue."
+
+  auth:
+    question: "How should this repo authenticate users?"
+    options:
+      - id: convex-auth
+        name: "Convex Auth (`@convex-dev/auth` v2): users and sessions in the app's own Convex database."
+        state: adopted
+        when: >-
+          Users live in the app's Convex database; a React or Next.js client; password, passkey, magic link or
+          OAuth sign-in without MFA, organizations or API keys; no `workos-authkit` need applies; and the app
+          does not already run `@convex-dev/better-auth`.
+        why: >-
+          Convex Auth writes users and sessions with the same transactions as the app's data, so a sign-up and
+          the rows it creates commit together or not at all, and there are no signing keys to issue or rotate.
+          It is the auth Convex documents for new apps. It has no MFA, organizations, SAML or SCIM yet, and
+          email or magic link sign-in needs the Resend component, so an app that needs any of those picks
+          another option. v2 is set up in code (the component, `convex/auth.config.ts` and `convex/auth.ts`)
+          with no CLI step, and the deployment signs its own tokens. The self-hosted backend's guide still
+          links the v1 manual setup, which generates signing keys v2 does not use, so a self-hosted app
+          follows the v2 setup; v2 on a self-hosted backend is not yet proven here. A SvelteKit client is
+          undocumented, so trial it before relying on it.
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (@convex-dev/auth 2.1.0 on npm, 19 Nov 2026)"
+        pointers:
+          docs:
+            - "https://docs.convex.dev/auth/convex-auth"
+            - "https://www.convex.dev/components/auth"
+        recheck_when: "Convex Auth ships MFA, organizations or SAML, or documents a SvelteKit client."
+      - id: better-auth
+        name: "Better Auth: users, sessions and organizations in the app's own database."
+        state: adopted
+        when: >-
+          Users live in the app's own database, no `workos-authkit` need applies, and either the backend is
+          not Convex, the app needs organizations, two-factor or API keys, or it is a Convex app that already
+          runs `@convex-dev/better-auth`.
+        why: >-
+          Better Auth is a TypeScript library that stores users and sessions in tables the app owns, so
+          identity data sits beside the rows it guards and no vendor holds the user list. Plugins cover
+          organizations, two-factor and API keys without custom auth code. It mounts as a web handler, which
+          an Effect HTTP server serves directly, and its Drizzle adapter writes to the same Postgres schema as
+          the app. A non-Convex backend here is typically Effect with Postgres and Drizzle.
+        how:
+          guide: >-
+            `npx skills add better-auth/skills` installs the Better Auth agent skills.
+          contract: >-
+            On Postgres, use the Drizzle adapter, write its tables
+            with `npx auth generate` and apply them with Drizzle Kit; on Convex, use `@convex-dev/better-auth` with its
+            secrets set by `npx convex env set`.
+          traps:
+            - >-
+              With `baseURL` omitted, Better Auth 1.7.30 falls back to environment variables such as
+              `BETTER_AUTH_URL`, then trusts `x-forwarded-host` and `x-forwarded-proto` only when
+              `advanced.trustedProxyHeaders` is on (off by default), then uses the request origin, so behind a proxy
+              set the base URL explicitly.
+            - >-
+              The `auth` CLI's `migrate` works only with the built-in Kysely adapter; with Drizzle, run
+              `npx auth generate` and apply the result with Drizzle Kit. The older `@better-auth/cli` package is
+              deprecated.
+            - >-
+              The default Drizzle adapter uses Drizzle relations v1; with relations v2 (as in
+              stack/data/postgres-drizzle), import it from `@better-auth/drizzle-adapter/relations-v2`, and map schema
+              keys that differ from model names, such as `schema: { ...schema, user: schema.users }`.
+            - >-
+              With `session.cookieCache` on, a revoked session can stay valid on other devices until the cache
+              `maxAge` passes; for sensitive actions, read the session with `disableCookieCache: true`, on the server
+              as `auth.api.getSession({ headers, query: { disableCookieCache: true } })`.
+            - >-
+              On Convex, `BETTER_AUTH_SECRET` and `SITE_URL` go in the deployment with `npx convex env set`, not in
+              `.env.local`.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026)"
+        pointers:
+          docs:
+            - "https://better-auth.com/docs/introduction"
+            - "https://better-auth.com/docs/reference/options"
+            - "https://better-auth.com/docs/concepts/cli"
+            - "https://better-auth.com/docs/adapters/drizzle"
+            - "https://better-auth.com/docs/concepts/session-management"
+            - "https://better-auth.com/docs/integrations/effect"
+            - "https://better-auth.com/docs/integrations/convex"
+            - "https://labs.convex.dev/better-auth"
+          llms_txt: "https://better-auth.com/llms.txt"
+          skill: "https://better-auth.com/docs/ai-resources/skills"
+        recheck_when: "Convex Auth covers organizations and two-factor, or the Effect integration changes shape."
+      - id: clerk
+        name: "Clerk: hosted identity with prebuilt sign-in UI."
+        state: adopted
+        when: >-
+          Hosted identity with prebuilt sign-in UI, the user list in Clerk accepted, under about 50,000
+          retained users, and no `workos-authkit` need applies.
+        why: >-
+          Clerk hosts the user store and ships prebuilt sign-in, profile and organization screens, so an app gets
+          working auth without owning password resets, sessions or bot protection. Its remote MCP server and
+          published agent skills let an agent set it up and change it, and Convex verifies its tokens directly. The
+          trade is that users live in Clerk, and pricing rises once retained users pass the free tier of 50,000.
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (@clerk/nextjs 7.12.2; free to 50,000 retained users)"
+        pointers:
+          docs:
+            - "https://clerk.com/docs"
+            - "https://clerk.com/mcp"
+            - "https://docs.convex.dev/auth/clerk"
+        recheck_when: "Clerk changes its free monthly retained-user limit or its production SSO or SCIM pricing."
+      - id: workos-authkit
+        name: "WorkOS AuthKit: hosted identity with enterprise SSO, SCIM and MCP-server OAuth."
+        state: adopted
+        when: >-
+          Buyers require SAML SSO, SCIM or audit-log export; the app hosts an MCP server needing OAuth; or
+          hosted identity for more than about 50,000 monthly active users.
+        why: >-
+          Enterprise buyers ask for SAML sign-in, SCIM provisioning and exportable audit logs. WorkOS offers all
+          three as separately priced products on the same identity layer, so the app adds them without building
+          them. AuthKit can act as the OAuth authorization server for an MCP server the app hosts. MCP clients
+          discover AuthKit through the MCP server's protected resource metadata, then read AuthKit's
+          `/.well-known/oauth-authorization-server` metadata. AuthKit user management is free through one million
+          monthly active users, and with a Convex-managed WorkOS team, Convex can provision an AuthKit environment
+          per deployment.
+        how:
+          guide: >-
+            `npx workos@latest install` adds AuthKit sign-in to a project; WorkOS's setup skill walks an agent through
+            it.
+          contract: >-
+            Use AuthKit as the app's hosted identity layer, so SAML SSO, SCIM and audit-log export are added on it
+            rather than built.
+          traps:
+            - >-
+              `WORKOS_COOKIE_PASSWORD` must be at least 32 characters, and apps that share a session through
+              `WORKOS_COOKIE_DOMAIN` must use the same password.
+            - >-
+              In `@workos-inc/authkit-nextjs` 4.6.4, `withAuth` fails on a route AuthKit's middleware does not cover,
+              whether `authkitProxy()` (`authkitMiddleware()` on Next.js 15 and earlier) or a custom proxy that
+              forwards its headers; a catch-all `matcher` also intercepts static assets and can break Tailwind v4
+              styles, so exclude `_next/static`, `_next/image` and `favicon.ico`.
+            - >-
+              `getSignInUrl()` and `getSignUpUrl()` set a PKCE cookie, so call them in a Route Handler or Server
+              Action, not while rendering a Server Component.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (AuthKit free to 1M MAU; Convex-managed WorkOS teams)"
+        pointers:
+          docs:
+            - "https://workos.com/docs/authkit"
+            - "https://workos.com/docs/authkit/sessions"
+            - "https://workos.com/docs/authkit/session-resilience"
+            - "https://workos.com/docs/authkit/mcp"
+            - "https://docs.convex.dev/auth/authkit"
+          llms_txt: "https://workos.com/docs/llms.txt"
+          skill: "https://workos.com/SKILL.md"
+        recheck_when: "WorkOS changes its free MAU tier, or Clerk or Better Auth ships SCIM and MCP-server OAuth."
+
+  billing:
+    question: "How should this repo handle billing, subscriptions and entitlements?"
+    options:
+      - id: stripe-billing-entitlements
+        name: "Stripe Billing with Entitlements and Meters, and typed webhooks applied through an outbox."
+        state: adopted
+        when: >-
+          The app charges for subscriptions or usage, and the company can act as merchant and file its own VAT
+          or sales tax.
+        why: >-
+          Stripe Billing runs subscriptions, invoices and usage meters, and Entitlements reports which features a
+          subscription grants, so access follows the subscription instead of a hand-kept flag. The company remains
+          the merchant, owns its customer data and owns the webhook state machine. Stripe retries and can reorder
+          deliveries, so verify and deduplicate each incoming event, reconcile out-of-order deliveries against
+          current Stripe state, and commit any downstream outbox messages with the resulting local state. Stripe
+          charges a percentage of billing volume.
+        how:
+          contract: >-
+            Verify and deduplicate each incoming webhook event, reconcile out-of-order deliveries against current
+            Stripe state, and commit any downstream outbox messages with the resulting local state.
+          traps:
+            - >-
+              A framework that parses and re-serializes the body can change the signed bytes and break
+              `Stripe-Signature` verification; verify against the raw request body.
+            - >-
+              Stripe does not guarantee delivery order, can deliver an event more than once, and can describe one
+              change in two separate events, and a snapshot event's `created` is in whole seconds; skip repeat
+              deliveries by event ID, keep downstream effects idempotent, and re-read current state from Stripe
+              instead of ordering by `created`.
+            - >-
+              An `entitlements.active_entitlement_summary.updated` event carries a paged list (`has_more`), so page
+              through `entitlements.activeEntitlements.list` before replacing a customer's grants.
+            - >-
+              `stripe` 23.3.0 defaults to API version `2026-11-18.endive` unless `apiVersion` is set, but a snapshot
+              event's payload follows the webhook endpoint's API version, or else the account's default when the event
+              occurs, so check the endpoint's version separately.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (Stripe Billing, Entitlements and Meters)"
+        pointers:
+          docs:
+            - "https://docs.stripe.com/billing"
+            - "https://docs.stripe.com/billing/entitlements"
+            - "https://docs.stripe.com/webhooks"
+            - "https://docs.stripe.com/api/versioning"
+          llms_txt: "https://docs.stripe.com/llms.txt"
+          skill: "https://docs.stripe.com/.well-known/skills/stripe-best-practices/SKILL.md"
+        recheck_when: "Stripe changes Billing pricing, or the webhook outbox becomes the app's main source of bugs."
+      - id: autumn
+        name: "Autumn: credits, seats, limits, trials and top-ups as config over Stripe."
+        state: bake-off
+        when: >-
+          Pricing changes often across credits, seats, limits, trials, overage or prepaid top-ups, and the
+          team would rather not build that ledger over Stripe itself.
+        why: >-
+          Autumn defines pricing in `autumn.config.ts` and exposes calls to attach plans, check access and track
+          usage, so the app asks whether a customer may use a feature instead of reading Stripe objects. An agent can
+          provision a sandbox without an existing account and drive it over MCP. On service failures, `check()`
+          allows access and `track()` returns a fallback by default, so an Autumn outage does not lock users out.
+          Not enough evidence yet to make it a default: the core is closed with no self-host, its Effect adapter is
+          unproven, and pricing moves from free at $25,000 of monthly billing volume to $375 a month on Pro. It ships
+          a Convex component, `@useautumn/convex`, but no app has proven it, and its 0.0.23 release declares
+          `autumn-js` ^0.1.24 as a peer, not the 1.x SDK, so that is not yet evidence here.
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (autumn-js 1.6.109, atmn 2.0.352)"
+        pointers:
+          docs:
+            - "https://docs.useautumn.com/"
+            - "https://useautumn.com/pricing"
+        recheck_when: "One app measures access and usage accounting during an Autumn outage."
+      - id: polar-mor
+        name: "Polar as merchant of record."
+        state: watchlist
+        when: >-
+          The app sells self-serve worldwide, and the company has no finance function to register and file VAT
+          or sales tax.
+        why: >-
+          A merchant of record sells on the company's behalf, so it registers, collects and files VAT and sales tax
+          and handles refunds and disputes, which a small team cannot do in every country. Polar is open source and
+          ships an MCP server and a TanStack Start adapter. Not enough evidence yet to make it a default: its starter
+          fee of 5% plus 50 cents per sale costs more than direct Stripe, and no app has measured it.
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (Polar starter pricing)"
+        pointers:
+          docs: "https://polar.sh/docs"
+          tooling: "https://github.com/polarsource/polar"
+        recheck_when: "One app sells abroad and compares Polar's fees with its tax filing cost."
+      - id: metronome-orb
+        name: "Metronome or Orb for committed-spend contracts."
+        state: watchlist
+        when: "Enterprise contracts commit spend up front and draw usage down against it."
+        why: >-
+          Metronome and Orb track committed spend as usage draws down a credit balance. Compare their rollover and
+          true-up rules with the contract before choosing a ledger, since Stripe Billing credits also cover simple
+          prepaid usage. Stripe acquired Metronome in January 2026. Not enough evidence yet to make it a default: no app sells committed-spend contracts.
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (Metronome acquired by Stripe, January 2026)"
+        pointers:
+          docs:
+            - "https://docs.metronome.com/"
+            - "https://docs.withorb.com/"
+        recheck_when: "An app signs its first committed-spend contract."
+      - id: lago
+        name: "Self-hosted Lago."
+        state: rejected
+        when: "Only under a strict no-SaaS or data-residency mandate."
+        why: >-
+          Self-hosting Lago means running Postgres, ClickHouse and Redis for billing alone, which adds operations work
+          that a hosted biller removes, and Lago Cloud publishes usage prices for Launch and Scale, with custom terms
+          for Enterprise. Open source under AGPL is its draw,
+          which matters only when no billing data may leave the company's own infrastructure.
+        signal:
+          source: "Research 8 Dec 2026: auth, CI, security and billing (Lago self-host stack and Cloud pricing)"
+        pointers:
+          tooling: "https://github.com/getlago/lago"
+        recheck_when: "A no-SaaS or data-residency mandate applies to billing."
+
+  package_manager:
+    question: "How should this repo install and run its packages?"
+    options:
+      - id: pnpm-viteplus
+        name: >-
+          pnpm 12 + Vite+ vp. Pin exact packageManager and engines.node; catalogs; minimum release
+          age. Versions default to latest, with a known-hold list (reason + lift date).
+        state: adopted
+        when: "A JS/TS repo that installs packages."
+        why: >-
+          pnpm installs from a content-addressed store, and its strict node_modules stops code from importing
+          packages it never declared. Exact pins, catalogs and a minimum release age make installs repeatable
+          and keep a just-published compromised version out. Vite+ runs cached tasks across the workspace, so
+          a monorepo needs no Turborepo.
+        how:
+          guide: >-
+            Vite+ ships its agent guide and docs in `node_modules/vite-plus/AGENTS.md` and
+            `node_modules/vite-plus/docs/`; `vp env doctor` reports conflicting Node and package-manager sources, and
+            `vp toolchain vite-plus-core` and `vp toolchain vitest` print the bundled versions.
+          contract: >-
+            Keep pnpm settings and catalogs in `pnpm-workspace.yaml`, leaving `.npmrc` to the auth, registry, TLS,
+            proxy and local-address settings pnpm still reads there;
+            pin pnpm with an exact top-level `packageManager` and Node with `engines.node`; and run scripts and checks
+            through `vp`.
+          traps:
+            - >-
+              pnpm 12 reads only auth, registry, TLS, proxy and local-address settings from `.npmrc` and ignores the
+              `pnpm` field of `package.json`; since pnpm 12.8.0, when `pnpm run` or `pnpm exec` would install first, they
+              fail with `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` while the root `package.json` `pnpm` field still holds `overrides`,
+              `packageExtensions`, `patchedDependencies` or `ignoredOptionalDependencies`, until they move to
+              `pnpm-workspace.yaml`.
+            - >-
+              Without `vite@*` and `vitest@*` overrides in `pnpm-workspace.yaml` (`vite@*` set to
+              `npm:@voidzero-dev/vite-plus-core@<version>` and `vitest@*` to the bundled Vitest version), a plugin can
+              pull in a second Vite or Vitest, which shows up as type errors in `vite.config.ts` or runtime
+              `instanceof` failures such as TanStack Start answering 404.
+            - >-
+              By default a Node.js pin from `vp env pin` keeps updating an existing `.node-version` or effective
+              `.nvmrc`, and otherwise writes `devEngines.runtime`, or `.node-version` in a directory with no
+              `package.json`; a package-manager pin, which needs an existing workspace-root or project `package.json`,
+              keeps updating its top-level `packageManager`, and otherwise writes `devEngines.packageManager`. Check which file it changed; `vp env doctor` reports conflicting sources.
+            - >-
+              Do not set `pmOnFail: ignore`, although the Vite+ env guide suggests it: with pnpm 12 declared in
+              `packageManager`, it stops pnpm recording its own version and integrity in `pnpm-lock.yaml`.
+            - >-
+              `catalogMode` defaults to `manual`, in which `pnpm add` does not create a new catalog entry by itself; for a registry dependency, use `--save-catalog`, a catalog save setting, or an effective catalog mode of
+              `prefer` or `strict`.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"
+        pointers:
+          docs:
+            - "https://pnpm.io/"
+            - "https://pnpm.io/settings"
+            - "https://pnpm.io/settings/cli"
+            - "https://pnpm.io/package_json"
+            - "https://pnpm.io/catalogs"
+            - "https://viteplus.dev/"
+            - "https://viteplus.dev/guide/env"
+            - "https://viteplus.dev/guide/local-cli"
+            - "https://viteplus.dev/guide/package-management/package-manager-selection"
+            - "https://viteplus.dev/guide/migrate-rules"
+            - "https://voidzero.dev/"
+          llms_txt: "https://viteplus.dev/llms.txt"
+        recheck_when: >-
+          Bun workspaces + Turborepo only for Bun-runtime repos (CLIs, OpenTUI). Nx only where a repo
+          already has it (Nx cache can serve a stale pass).
+      - id: npm
+        name: "npm"
+        state: watchlist
+        when: "A repo already ships on npm, so moving its lockfile and CI installs is its own change."
+        why: >-
+          npm's flat node_modules lets code import packages it never declared, so a missing dependency passes
+          on one machine and breaks on another. It also lacks pnpm's catalogs, which keep one version of each
+          dependency across a workspace.
+        signal:
+          source: "Layer 7 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://docs.npmjs.com/"
+        recheck_when: "Not stated in the catalogue."
+      - id: yarn
+        name: "yarn"
+        state: watchlist
+        when: "A repo already ships on Yarn, so moving its lockfile and CI installs is its own change."
+        why: >-
+          Yarn covers the same ground as pnpm, so picking it splits repos across two lockfile formats and
+          install models. Not enough evidence yet that it beats pnpm on anything this standard needs.
+        signal:
+          source: "Layer 7 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://yarnpkg.com/getting-started"
+        recheck_when: "Not stated in the catalogue."
+      - id: bun
+        name: "Bun"
+        state: watchlist
+        when: "A Bun-runtime repo (CLIs, OpenTUI)."
+        why: >-
+          Bun is a runtime as well as a package manager, so a repo that already runs on Bun, such as a CLI or
+          an OpenTUI app, stays on one toolchain with Bun workspaces and Turborepo. On a Node repo it is not
+          the default, because Vite+ already runs and caches workspace tasks.
+        signal:
+          source: "Layer 7 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://bun.sh/docs"
+        recheck_when: "Not stated in the catalogue."
+
+  install_shape:
+    question: "How should this repo install the engineering standard?"
+    options:
+      - id: one-standard-machine-tool
+        name: "One standard, not two packs. eng is a machine tool, never a repo dependency."
+        state: adopted
+        when: "Any repo adopting the standard."
+        why: >-
+          If eng were a repo dependency, every repo would have to pin and upgrade it, and a bad eng release
+          could break builds. As a machine tool it reads the repo and its eng.config.yml record from outside,
+          so the repo builds and checks without it. Each machine keeps one install and always runs its newest
+          installed release: eng.config.yml records decisions, never a runtime pin, so no repo holds a machine to an
+          older catalogue. The machine's owner keeps it current with eng-machine-install latest.
+        signal:
+          source: "Decisions 6 Nov 2026 (one standard, one contextual init), 27 Nov 2026 (eng is a machine tool) and 10 Dec 2026 (always run the newest release)"
+        pointers:
+          docs: "https://docs.npmjs.com/cli/v12/configuring-npm/package-json"
+          tooling: "https://pnpm.io/"
+        recheck_when: "After the two-repo proof."
+
+  app_config:
+    question: "How should this app load its configuration?"
+    options:
+      - id: effect-config-schema
+        name: "One schema-parsed startup config module."
+        state: adopted
+        when: Any JS/TS app or service.
+        why: >-
+          Scattered `process.env` reads fail late, at the first code path that touches a missing or malformed
+          value. One startup module parses every setting into typed values with Effect Config, so a bad deploy
+          fails at boot and names the setting, and tests supply config through a test `Layer` instead of
+          mutating `process.env`.
+        signal:
+          source: "Matt, 7 Dec 2026 (0.31.0 blind dogfood)"
+        pointers:
+          docs: "https://effect.website/docs/v4/configuration/"
+        recheck_when: "Not stated in the catalogue."
+
+  secrets:
+    question: "How does this repo store credentials, deliver them to trusted workloads, and give agents scoped access?"
+    multi: true
+    options:
+      - id: platform-native-secrets
+        name: "The host platform's own variables and secrets (Railway variables, Cloudflare Workers secrets, GitHub Environments)."
+        state: adopted
+        when: "One platform hosts the deployable service and delivers its runtime credentials."
+        why: >-
+          The platform that runs the service already stores its variables and secrets and hands them to the
+          workload, so runtime credentials stay out of the repo and no extra store sits in the request path.
+          Railway variables reach builds, runtime and an authorized local CLI; Workers secrets are encrypted
+          bindings that only Worker code reads; GitHub Environments gate which jobs see which secrets. A deploy
+          from external CI still needs a platform token (`RAILWAY_TOKEN`, `CLOUDFLARE_API_TOKEN`) unless the
+          platform's own Git build deploys it.
+        signal:
+          source: "Research 11 Dec 2026: Railway variables, Cloudflare Workers secrets and GitHub Environments docs"
+        pointers:
+          docs:
+            - "https://docs.railway.com/variables"
+            - "https://developers.cloudflare.com/workers/configuration/secrets/"
+            - "https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments"
+        recheck_when: >-
+          A second deploy target needs the same credential rotated in step, or a build sees credentials the
+          workload does not need.
+      - id: ci-oidc
+        name: "CI OpenID Connect federation for short-lived job credentials."
+        state: adopted
+        when: "A CI job calls a cloud, registry or vault that accepts GitHub's OIDC token with claims bound to this repo, environment or ref."
+        why: >-
+          The job trades its signed identity token for a short-lived credential whose lifetime the recipient sets
+          (an AWS role session defaults to an hour and can run longer than the job), so the matching long-lived CI
+          secret is deleted instead of rotated. No static secret is a property of each job, not of
+          the repo: every recipient's trust policy must pin the repo, environment or ref and the audience, and a
+          recipient without federation keeps its token. eng scan counts a workflow only when a job grants
+          `id-token: write` and runs a recognised federation step in its federated mode, not with a static key; it
+          cannot see the recipient's trust policy.
+        signal:
+          source: "Research 11 Dec 2026: GitHub Actions OpenID Connect docs"
+        pointers:
+          docs: "https://docs.github.com/en/actions/concepts/security/openid-connect"
+        recheck_when: "The recipient, its trust policy, the deployment environment or the GitHub plan changes."
+      - id: bitwarden-secrets-manager
+        name: "Bitwarden Secrets Manager (`bws`) with project-scoped, read-only machine accounts."
+        state: adopted
+        when: >-
+          Local development, scripts and CI read credentials from one shared store via project-scoped machine
+          accounts.
+        why: >-
+          A machine account reads only the projects it is granted, so a leaked access token exposes one project
+          and is revoked on its own. `bws` 2.1.0 is the CLI. Free covers 2 users, 3 projects and 3 machine
+          accounts; Teams and Enterprise include 20 and 50, with each extra machine account at $1. `bws run`
+          injects real values into the child process, so it delivers credentials and contains nothing: the
+          child, and an agent driving it, can read them. The CLI docs warn of rate limits across many separate
+          sessions, and Enterprise self-hosting is advertised while the plan help still says it is coming.
+        signal:
+          source: "Research 11 Dec 2026 (bws 2.1.0, Secrets Manager plans)"
+        pointers:
+          docs:
+            - "https://bitwarden.com/help/secrets-manager-cli/"
+            - "https://bitwarden.com/help/secrets-manager-plans/"
+        recheck_when: "Token bootstrap, rate limits, self-host entitlement or a provider outage blocks a workflow."
+      - id: varlock
+        name: "Varlock: a committed `.env.schema` contract, resolved from the secret store at load."
+        state: adopted
+        when: >-
+          Env vars cross tools, languages or deploy targets, and one committed contract must say which are
+          required, typed and sensitive.
+        why: >-
+          `.env.schema` commits each variable's name, type, required flag, sensitivity and provider reference,
+          never its value, so every tool and language validates one contract and a missing or malformed value
+          fails at load instead of at first use. Provider plugins (Bitwarden, 1Password, AWS, Infisical, Google,
+          Azure) resolve values from the store the repo already uses, so Varlock is the contract and delivery
+          layer, not another vault. `varlock load --agent` prints JSON with sensitive values redacted, which an
+          agent can read to check the env. Plain `load` formats and `varlock run` hand real values to the caller
+          or child, `run` redacts only piped or redirected output, and by default it also injects the full
+          resolved graph as `__VARLOCK_ENV` (`--inject vars` drops it), so neither keeps a credential from the
+          process or an agent driving it. Credential-blind egress is the separate `varlock proxy`, the
+          `varlock-credential-proxy` option. Plugins and executable resolvers in the schema run as trusted code.
+          A JS/TS app still parses the delivered values at startup with Effect Config.
+        how:
+          guide: >-
+            `npx skills add dmno-dev/varlock` (or `gh skill install dmno-dev/varlock varlock`) installs the Varlock
+            agent skill.
+          contract: >-
+            Commit `.env.schema` with each key's type, `@required` and `@sensitive` decorators and provider reference
+            (such as `@varlock/bitwarden-plugin`); check it with `varlock load --agent`; start trusted commands with
+            `varlock run -- <command>`; and keep a general secret scanner beside `varlock scan`.
+          traps:
+            - >-
+              Header defaults such as `@defaultSensitive` and `@defaultRequired` apply only to the items in their own
+              file, not to imported files or higher-precedence files like `.env.local`.
+            - >-
+              `KEY=` sets no value, so in a higher-precedence file it does not override a lower one; write `KEY=""` to
+              override with an empty string.
+            - >-
+              `varlock run` gives the child real values, by default plus the resolved graph as `__VARLOCK_ENV`, and
+              redacts only piped or redirected output, never an interactive terminal. `varlock proxy` (the
+              `varlock-credential-proxy` option) gives the child placeholders instead, but scrubs only small
+              uncompressed response bodies, so a bound host that echoes a secret back can still leak it to the agent.
+            - >-
+              `varlock scan` looks only for the resolved values of the schema's `@sensitive` items, so it cannot find
+              a secret the schema does not resolve.
+          verified_on: "2026-12-11"
+        signal:
+          source: "Matt, 11 Dec 2026: adopted; research 11 Dec 2026 (varlock 1.26.0)"
+        pointers:
+          docs:
+            - "https://varlock.dev/env-spec/overview/"
+            - "https://varlock.dev/reference/cli/load-and-run/"
+          llms_txt: "https://varlock.dev/llms.txt"
+          skill: "https://varlock.dev/.well-known/agent-skills/varlock/SKILL.md"
+          tooling: "https://varlock.dev/plugins/bitwarden/"
+        recheck_when: >-
+          A pinned release fails the schema-failure, redaction, provider-outage, rotation or build-and-boot
+          journey on the repo's own deploy target.
+      - id: sops-age
+        name: "SOPS + age: encrypted structured files committed as desired state."
+        state: adopted
+        when: "A GitOps repo must review encrypted secrets as files, and someone owns recovery of the age keys."
+        why: >-
+          SOPS 3.13.3 encrypts the values in YAML, JSON and ENV files and leaves the keys readable, so a diff
+          shows which setting changed without exposing it. age 1.4.0 holds the recipient keys, and a cloud KMS
+          can stand in so federated CI needs no static key. The age private identity is still a bootstrap
+          secret, decryption belongs outside an agent's environment, and removing a recipient does not revoke
+          what it could already decrypt, so rotate the values too. eng scan counts a `.sops.yaml` only when a
+          creation rule names an age recipient.
+        signal:
+          source: "Research 11 Dec 2026 (sops 3.13.3, age 1.4.0)"
+        pointers:
+          docs: "https://getsops.io/docs/"
+          tooling: "https://github.com/FiloSottile/age"
+        recheck_when: "Recipient turnover, a revocation or CI key custody calls for KMS or a managed store."
+      - id: infisical
+        name: "Infisical: one control plane for sync, Kubernetes, dynamic secrets and self-hosting."
+        state: bake-off
+        when: >-
+          Secrets must sync to several targets, run in Kubernetes, rotate dynamically or stay self-hosted.
+        why: >-
+          One control plane covers secret sync, a Kubernetes operator, dynamic secrets and a documented
+          community self-host on an MIT core (server 0.167.23), with enterprise features under separate terms.
+          Free covers 5 identities, 3 environments and 10 syncs; Pro is $20 per identity a month billed
+          annually, and machine identities count. A sync writes copies into each target and can overwrite or
+          delete keys there, so it needs authority over the destination.
+        signal:
+          source: "Research 11 Dec 2026 (Infisical 0.167.23, pricing page)"
+        pointers:
+          docs:
+            - "https://infisical.com/docs/self-hosting/overview"
+            - "https://infisical.com/pricing"
+        recheck_when: "A trial prices the identities the repo needs and proves restore, rotation and downstream sync behaviour."
+      - id: doppler
+        name: "Doppler: a managed cross-platform store priced per human user."
+        state: bake-off
+        when: "A team wants a managed cross-platform store priced per human, with machine identities free."
+        why: >-
+          The CLI (3.77.1) is Apache-2.0. Developer is free for 3 users, then $8 per extra user; Team is $21 per
+          user; non-human identities are free. Scoped, read-only, expiring tokens limit blast radius, and OIDC
+          removes the bootstrap token where its identity flow fits. `doppler run` hands the launched process
+          real values. Exporting the keys is easy; moving config inheritance, syncs, identity policy and audit
+          history is the migration cost.
+        signal:
+          source: "Research 11 Dec 2026 (Doppler CLI 3.77.1, pricing page)"
+        pointers:
+          docs:
+            - "https://docs.doppler.com/docs/cli"
+            - "https://www.doppler.com/pricing"
+        recheck_when: >-
+          A trial measures export, restore, tokenless login and migration effort against Infisical or
+          Bitwarden Secrets Manager.
+      - id: onepassword-environments
+        name: "1Password Environments: `op run --environment`, a local mounted `.env` and a names-only MCP server."
+        state: bake-off
+        when: >-
+          A team already on 1Password needs controlled credential delivery to developer machines.
+        why: >-
+          `op run --environment` (CLI 2.43.0) loads an Environment's real values into the child and masks them
+          in stdout and stderr by default. The desktop app mounts a local `.env` on macOS and Linux (up to 25
+          per device) without writing plaintext to disk, and its Environments MCP server returns names and
+          metadata, never values. An authorized reader of the mount reads real values, the MCP server can
+          create mounts, so filesystem access is its own boundary, and service accounts stop at 100.
+        signal:
+          source: "Research 11 Dec 2026 (1Password CLI 2.43.0, Environments docs)"
+        pointers:
+          docs:
+            - "https://www.1password.dev/environments"
+            - "https://www.1password.dev/environments/mcp-server"
+          tooling: "https://www.1password.dev/cli/reference/commands/run"
+        recheck_when: "A test on the real host proves mount visibility, headless auth and quotas."
+      - id: dotenvx
+        name: "dotenvx: an encrypted `.env` committed to Git, with the key held apart."
+        state: bake-off
+        when: "An encrypted `.env` committed to Git is the intended artifact and someone holds the private key."
+        why: >-
+          dotenvx 2.38.2 (BSD-3-Clause) encrypts each value in place, so the env file travels with the repo
+          while the decryption key lives elsewhere. Its `Dotenv.toml` validation and redaction policy needs
+          3.0, still a release candidate. Git history keeps every old ciphertext, so the key unlocks all of it,
+          and a process launched with the decrypted env reads the values.
+        signal:
+          source: "Research 11 Dec 2026 (@dotenvx/dotenvx 2.38.2, 3.0.0-rc9)"
+        pointers:
+          docs: "https://dotenvx.com/docs/quickstart/"
+        recheck_when: "A trial proves rotation and recovery, and 3.0 ships stable with its schema policy."
+      - id: varlock-credential-proxy
+        name: "Varlock credential proxy: placeholders in the agent, real values injected on the wire."
+        state: bake-off
+        when: "A local agent must call one HTTPS API with a credential it never holds."
+        why: >-
+          `varlock proxy run`, an early preview in 1.26.0 whose flags may still change in a minor release, gives
+          the child placeholders and swaps in the real value only on connections to matching, publicly trusted
+          HTTPS hosts, narrowed by host, path and method rules. On its own it runs as the same user as the
+          agent, so it raises the bar rather than drawing a boundary. Default egress is permissive; the bare
+          `--sandbox` is macOS-only, with Docker or Podman as the container route. gRPC, WebSocket upgrades,
+          pinned TLS and proxy-unaware clients do not work through it, and response scrubbing does not contain
+          a credential an upstream echoes back. A boundary claim needs strict egress plus a sandbox that blocks
+          direct egress and the provider session.
+        signal:
+          source: "Research 11 Dec 2026 (varlock 1.26.0 proxy and sandboxing docs)"
+        pointers:
+          docs:
+            - "https://varlock.dev/guides/proxy/"
+            - "https://varlock.dev/guides/proxy/sandboxing/"
+        recheck_when: >-
+          A pinned version passes the credential-blind checks (the allowed request works; other hosts, paths,
+          methods, direct egress and an echoed credential fail) and the preview API stabilises.
+      - id: gondolin
+        name: "Gondolin: a local Linux micro-VM with host-side credential injection."
+        state: bake-off
+        when: "A local agent needs a VM boundary with programmable network policy."
+        why: >-
+          Gondolin 0.14.0 (Apache-2.0) runs the agent in a local Linux micro-VM: the guest holds placeholders
+          and host-side HTTP hooks inject the credential for configured destinations. It is the released
+          option closest to the Varlock proxy inside a sandbox, at the cost of VM images and a host backend.
+        signal:
+          source: "Research 11 Dec 2026 (gondolin 0.14.0)"
+        pointers:
+          docs: "https://github.com/earendil-works/gondolin"
+        recheck_when: "A trial on the repo's own hosts proves supported hosts, image provenance and policy behaviour."
+      - id: infisical-agent-vault
+        name: "Infisical Agent Vault: per-session proxies that keep credentials outside the agent."
+        state: bake-off
+        when: >-
+          A fleet of agents needs centrally governed, time-bound access to APIs, MCP, databases and SSH.
+        why: >-
+          Agent Vault runs a per-session proxy that injects the credential so the agent never holds it, with
+          Docker, Kubernetes and hosted sandbox recipes. Session credentials, proxy custody, logging and
+          destination policy remain design work, and the Secrets Management price list does not state Agent
+          Vault's price.
+        signal:
+          source: "Research 11 Dec 2026: Infisical Agent Vault docs"
+        pointers:
+          docs: "https://infisical.com/docs/documentation/platform/agent-vault/overview"
+        recheck_when: "A trial verifies plan cost, revocation, log access and sandbox egress control."
+      - id: onepassword-openshell
+        name: "1Password with NVIDIA OpenShell: gateway-injected credentials for sandboxed agents."
+        state: watchlist
+        when: "A 1Password team runs agents that NVIDIA OpenShell supports."
+        why: >-
+          The documented beta gives the sandbox placeholders while an external gateway holds the real values
+          for a set lifetime and injects them only for approved destinations: the credential-blind shape, still
+          in beta.
+        signal:
+          source: "Research 11 Dec 2026: 1Password OpenShell integration docs (beta)"
+        pointers:
+          docs: "https://www.1password.dev/environments/nvidia-openshell"
+        recheck_when: "The beta ships stable and the target harness passes the same credential-blind checks."
+      - id: plaintext-secret-files
+        name: "Real credentials in a committed or shared plaintext file."
+        state: rejected
+        when: "Real credentials would sit in a file committed to the repo or shared between developers."
+        why: >-
+          Git history, backups, forks and agent-readable paths keep a committed credential long after the file
+          is deleted, so exposure outlives the workload. Deleting the file is not enough: rotate every exposed
+          value and move delivery to one of the stores above.
+        signal:
+          source: "Research 11 Dec 2026: GitHub secret scanning docs"
+        pointers:
+          docs: "https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning"
+        recheck_when: "Not stated in the catalogue."
+
+  hosting:
+    question: "Where should this repo host its app?"
+    options:
+      - id: railway
+        name: "Railway"
+        state: adopted
+        when: "A hosted app that needs a long-lived server, worker, cron job or Postgres."
+        why: >-
+          Railway runs long-lived servers, workers, cron jobs and Postgres in one project, with an environment
+          per PR for previews. Vercel is built around serverless functions, which fit a long-running Effect
+          server or worker poorly.
+        how:
+          contract: >-
+            Host the app's long-lived servers, workers and cron jobs as Railway services.
+          traps:
+            - >-
+              `railway.json` and `railway.toml` (Config as Code) are deprecated: new services cannot opt in, and
+              existing files stop being read on 2027-01-01. Move them to `.railway/railway.ts` with `railway config
+              migrate`, following Railway's migration guide, before deleting them.
+            - >-
+              A server bound to `localhost`, or listening on a port other than the one its public domain targets, can
+              make the domain answer "Application failed to respond" (502).
+            - >-
+              The healthcheck runs only during a deploy, with a 300-second default timeout, from host
+              `healthcheck.railway.app`, which a host allow-list must accept; it never monitors a live service.
+            - >-
+              In a legacy IPv6-only private network, a client that looks up only IPv4 addresses cannot reach
+              `*.railway.internal`; Railway's Redis guide sets `family=0` for ioredis and BullMQ.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Layer 5 decision (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://docs.railway.com/"
+            - "https://docs.railway.com/infrastructure-as-code"
+            - "https://docs.railway.com/networking/troubleshooting/application-failed-to-respond"
+            - "https://docs.railway.com/integrations/api"
+          llms_txt: "https://docs.railway.com/llms.txt"
+          skill: "https://github.com/railwayapp/railway-skills/tree/main/plugins/railway/skills/use-railway"
+        recheck_when: >-
+          Cloudflare Workers + Alchemy 2 for an edge app; Convex previews for Convex apps;
+          stack/hosting/cloudflare-static for Astro marketing sites.
+      - id: cloudflare-static
+        name: "Cloudflare Workers static assets + Workers Builds"
+        state: adopted
+        when: "Static marketing site (such as Astro)."
+        why: >-
+          Cloudflare serves static files from its network without a separate origin server. With
+          non-production branch builds enabled, Workers Builds can give reviewers a preview URL. Workers
+          versions let you roll back to an earlier deployment. A separate marketing deployment lets the
+          team ship copy changes independently of the product app.
+        signal:
+          source: "Layer 5 hosting decision (27 Nov 2026): marketing/Astro on Cloudflare static assets"
+        pointers:
+          docs:
+            - "https://developers.cloudflare.com/workers/static-assets/"
+            - "https://developers.cloudflare.com/workers/ci-cd/builds/"
+          tooling:
+            - "https://developers.cloudflare.com/workers/wrangler/"
+            - "https://developers.cloudflare.com/cf/"
+        recheck_when: >-
+          The site needs server-side rendering or per-request personalisation, or Workers Builds stops
+          giving each branch a Preview URL.
+      - id: vercel
+        name: "Vercel"
+        state: watchlist
+        when: >-
+          A frontend already on Vercel, or a serverless app needing its managed queues and bounded functions.
+        why: >-
+          Vercel deploys frontends and serverless functions well. Vercel offers managed queues and bounded
+          functions. Vercel Daemons runs continuous background workers in production and is in public beta.
+        signal:
+          source: "Layer 5 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://vercel.com/docs"
+        recheck_when: "Not stated in the catalogue."
+
+  database:
+    question: "Which database should this repo run?"
+    options:
+      - id: postgres
+        name: "Postgres (see data)"
+        state: adopted
+        when: "A Postgres-backed app, as chosen in the data area."
+        why: >-
+          For apps routed to Postgres, SQL supports joins and reporting, constraints protect data integrity,
+          and PGlite runs Postgres in-process for tests.
+        signal:
+          source: "Layer 2 decision (27 Nov 2026)"
+        pointers:
+          docs: "https://www.postgresql.org/docs/"
+        recheck_when: "Convex when the app matches the `when` of stack/data/convex."
+
+  edge:
+    question: "What should this repo use for edge workloads?"
+    options:
+      - id: cloudflare-workers-alchemy
+        name: "Cloudflare Workers + Alchemy 2"
+        state: adopted
+        when: "The app is an edge workload."
+        why: >-
+          Cloudflare Workers run in V8 isolates close to users, so cold starts are short and latency-sensitive
+          code runs near the request. Alchemy declares the Workers and their bindings in TypeScript, so the
+          infrastructure is typed code in the same repo instead of hand-edited config. Alchemy 2 is still a
+          beta (npm `latest` is 2.0.0-beta.88 as of 10 Dec 2026), so pin it exactly. Cloudflare's own `cf` CLI
+          reached 1.0 on 8 Dec 2026 and is Cloudflare's recommended default CLI.
+        how:
+          contract: >-
+            Pin `alchemy` to an exact version, and declare each Worker and its bindings in the repo's Alchemy
+            TypeScript.
+          traps:
+            - >-
+              npm's `next` tag for `alchemy` (2.0.0-beta.72) is older than `latest` (2.0.0-beta.88), so install the
+              exact version, never `@next`.
+            - >-
+              In beta.88 a stack with no `state` layer stops with "missing a state store"; in CI an unprovisioned
+              store is created during the run only with `--yes`, or ahead of time with `alchemy state bootstrap`.
+            - >-
+              Deleting a hosted Durable Object class destroys any objects still stored under it, and Alchemy writes
+              those migrations itself; on a Worker with
+              `RemovalPolicy.protect()`, a deploy refuses a direct class deletion.
+            - >-
+              `@alchemy.run/cloudflare` beta.88 defaults to compatibility date `2026-11-17`, and Cloudflare's runtime
+              turns Node.js compatibility on by default from compatibility date `2026-08-04`.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Layer 5 decision (27 Nov 2026)"
+        pointers:
+          docs:
+            - "https://developers.cloudflare.com/workers/"
+            - "https://alchemy.run/"
+            - "https://alchemy.run/state-store/"
+            - "https://alchemy.run/cloudflare/compute/durable-objects/"
+            - "https://developers.cloudflare.com/cf/"
+          llms_txt:
+            - "https://alchemy.run/llms.txt"
+            - "https://developers.cloudflare.com/workers/llms.txt"
+          skill: "https://github.com/cloudflare/skills/tree/main/skills/workers-best-practices"
+        recheck_when: >-
+          The app is not an edge workload, Alchemy 2 ships a stable release, or `cf` with `cloudflare.config.ts`
+          covers the bindings the repo declares in Alchemy.
+      - id: voidzero-void
+        name: "Void (voidzero-dev/void, v1.13.1): a Vite full-stack framework with a self-hostable Cloudflare Workers platform."
+        state: bake-off
+        when: >-
+          An edge app wants Vite for the client and Workers for the backend, with routes, jobs and storage in
+          one framework.
+        why: >-
+          Void builds the client with Vite and deploys it with one CLI to Cloudflare Workers, with routes,
+          Drizzle, Durable Objects, jobs, queues, KV, auth, email, analytics and flags in the same framework,
+          and the platform it runs on is self-hostable. That would replace a separate infrastructure layer such
+          as Alchemy with one project that runs locally and deploys the same way. Not enough evidence yet to
+          make it a default: no app has built the same thing on Void and on Workers with Alchemy and
+          compared them.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (v1.13.1 on 4 Dec 2026, MIT)"
+        pointers:
+          docs:
+            - "https://github.com/voidzero-dev/void"
+            - "https://voidzero.dev/"
+          tooling: "https://developers.cloudflare.com/cf/"
+        recheck_when: "One app ships the same edge workload on Void and on Workers with Alchemy."
+
+  object_storage:
+    question: "Where should this repo store objects and files?"
+    options:
+      - id: cloudflare-r2
+        name: "Cloudflare R2: presigned uploads straight from the client, or a read Worker with the Cache API."
+        state: bake-off
+        when: >-
+          The product stores user files or build artefacts and already deploys on Cloudflare.
+        why: >-
+          R2 speaks the S3 API and charges no egress, so a client can PUT to a presigned URL and read back
+          through a Worker that serves byte ranges, conditional GETs and the Cache API. Uploads never pass
+          through the Worker, so a large file costs no Worker CPU or memory, and `forceDestroy` stays off in
+          production so a teardown cannot delete user objects. Not enough evidence yet to make it a default:
+          no app has measured stored bytes and egress against a second provider.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (R2 in every inspected production stack)"
+        pointers:
+          docs: "https://developers.cloudflare.com/r2/"
+        recheck_when: "One app's stored bytes, egress and restore path are measured against a second provider."
+
+  queues:
+    question: "How should this repo run background queues?"
+    options:
+      - id: cloudflare-queues
+        name: "Cloudflare Queues: one queue per job class, with its own batch, retry and dead-letter policy."
+        state: bake-off
+        when: >-
+          Work leaves the request and can be retried, and the app already runs on Cloudflare Workers.
+        why: >-
+          Queues hand a message from a Worker to a consumer and retry delivery on their own schedule, so a
+          failing send leaves the request path. Batch size and retry count are set per queue, which lets a
+          slow deployment queue retry a hundred times while a usage-events queue batches a hundred messages per
+          call, and a dead-letter queue keeps what never succeeds instead of losing it. Not enough evidence
+          yet to make it a default: no app has measured duplicate delivery and throughput under load.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (per-queue batch and retry policies in two frontier stacks)"
+        pointers:
+          docs: "https://developers.cloudflare.com/queues/"
+        recheck_when: "One app measures duplicate delivery and backlog drain time against its current queue."
+      - id: transactional-outbox-workflows
+        name: "A transactional outbox, or Cloudflare Workflows and a Durable Object scheduler, with no queue hop."
+        state: bake-off
+        when: "Work must be recorded atomically with a database commit and run at least once (idempotent by job id), and no worker-to-worker queue step is needed."
+        why: >-
+          Writing the job row in the same transaction as the state change means the work exists exactly when
+          the data does, so a crash cannot commit the data and lose the job. A poller, Cloudflare Workflows or a
+          Durable Object then runs it with retries and its own durable state, and no broker sits between the two
+          writes. A worker can crash after starting a job and before recording it done, so a retry runs it again:
+          each job must be idempotent by its job id. Not enough evidence yet to make it a default: the outbox and the Durable Object shapes have
+          not been compared on the same workload.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (outbox in an Effect worker; Workflows with Postgres leases)"
+        pointers:
+          docs:
+            - "https://effect.website/docs/v4/onboarding"
+            - "https://developers.cloudflare.com/workflows/"
+        recheck_when: "One app runs both shapes and measures missed work and recovery time."
+      - id: convex-workflow-workpool
+        name: "Convex Workflow and Workpool components: durable, retried and throttled background work inside Convex."
+        state: adopted
+        when: "The store is Convex and work must finish across invocations."
+        why: >-
+          Workflow runs a multi-step job whose progress is stored in the same Convex database as the app, so a
+          server restart resumes it at the step it reached instead of starting again or losing it. Its steps must
+          stay stable while a workflow is active: a deploy that adds, removes or reorders them fails the running
+          workflows with a determinism violation. Workpool caps how many jobs each pool runs at once. That cap
+          only limits the pool itself: its jobs compete with every other function of the same type for the
+          deployment's limit for that type (Node actions, for example), so a pool's cap must leave room for the
+          rest of the app. It retries failed actions with backoff and jitter
+          only when retries are turned on (`retryActionsByDefault` or per call), and the caller turns them on only
+          for idempotent actions, since a retry reruns an action that may already have taken effect. Both are
+          Convex components, so a Convex app needs no queue service or second store.
+        signal:
+          source: "Research 10 Dec 2026: Convex components (@convex-dev/workflow 0.5.1, @convex-dev/workpool 0.5.1)"
+        pointers:
+          docs:
+            - "https://www.convex.dev/components/workflow"
+            - "https://www.convex.dev/components/workpool"
+        recheck_when: "A Convex app measures a workflow that is lost or runs twice, or Convex folds either component into the core."
+
+  crons:
+    question: "How should this repo schedule recurring jobs?"
+    options:
+      - id: cloudflare-workers-crons
+        name: "One Cloudflare Workers `scheduled` handler, a switch per task, with its own timeout and span."
+        state: bake-off
+        when: >-
+          The app runs on Cloudflare Workers and needs platform-level prunes or periodic jobs.
+        why: >-
+          A `scheduled` handler runs on Cloudflare's cron triggers with no extra service, and a switch per task
+          keeps each job isolated, so one slow prune cannot delay the others and each gets its own timeout and
+          span. Idempotent platform prunes fit it; a per-tenant schedule does not, so that needs a Durable
+          Object plus a queue instead of an account-level trigger. Not enough evidence yet to make it a
+          default: no app has measured overlapping runs and a missed run's recovery.
+        signal:
+          source: "Research 8 Dec 2026: 5-org frontier forensics (every inspected production stack uses `scheduled` crons)"
+        pointers:
+          docs: "https://developers.cloudflare.com/workers/configuration/cron-triggers/"
+        recheck_when: "One app's cron overlap and missed-run recovery are measured."
+      - id: convex-scheduler
+        name: "Convex scheduled functions and cron jobs, with the Crons component for schedules users set."
+        state: adopted
+        when: "The store is Convex and a job runs on a fixed or user-set schedule."
+        why: >-
+          Convex runs cron jobs declared in `convex/crons.ts` and functions scheduled from a mutation, and a
+          function scheduled from a mutation is scheduled only if that mutation commits, so a rolled-back write
+          never leaves a stray job. The Crons component registers schedules at runtime, so a per-user schedule
+          needs no deploy. No extra service is needed beside the store.
+        signal:
+          source: "Research 10 Dec 2026: Convex scheduling docs and @convex-dev/crons 0.2.4"
+        pointers:
+          docs:
+            - "https://docs.convex.dev/scheduling/cron-jobs"
+            - "https://www.convex.dev/components/crons"
+        recheck_when: "A Convex app measures a missed or doubled scheduled run."
+
+  email:
+    question: "Which email service should this repo use?"
+    options:
+      - id: resend
+        name: "Resend (SDK and CLI)"
+        state: adopted
+        when: "The app sends transactional email."
+        why: >-
+          Resend sends transactional email through a typed TypeScript SDK and a CLI, and reports deliveries
+          and bounces through webhooks. It avoids running mail infrastructure, which a self-hosted service
+          such as Nightmail requires.
+        how:
+          contract: >-
+            Send transactional email through the Resend SDK or CLI.
+          traps:
+            - >-
+              `resend` 6.44.0 resolves an API failure as `{ data: null, error }` instead of throwing, so code that
+              only awaits the call records that failure as sent; check the returned `error`, and handle a rejected
+              call too, such as a React template that fails to render.
+            - >-
+              The `onboarding@resend.dev` sender reaches only the account's own address (and test addresses such as
+              `delivered@resend.dev`); other recipients get 403 until the `from` address uses a verified domain.
+            - >-
+              An idempotency key lasts 24 hours and goes in the second argument of `emails.send()`; reusing it with a
+              different payload fails with 409 `invalid_idempotent_request`.
+            - >-
+              Resend signs each webhook over its exact payload, so a framework that parses and re-serializes the JSON
+              can change those bytes and break verification; verify against the raw request body.
+          verified_on: "2026-12-12"
+        signal:
+          source: "Catalogue update approved by Matt (7 Dec 2026)"
+        pointers:
+          docs:
+            - "https://resend.com/docs/introduction"
+            - "https://resend.com/docs/send-with-nodejs"
+            - "https://resend.com/docs/dashboard/emails/idempotency-keys"
+            - "https://resend.com/docs/webhooks/verify-webhooks-requests"
+            - "https://resend.com/docs/knowledge-base/403-error-resend-dev-domain"
+          llms_txt: "https://resend.com/docs/llms.txt"
+          skill: "https://github.com/resend/resend-skills/blob/main/skills/resend/SKILL.md"
+        recheck_when: "Nightmail wins a head-to-head bake-off against Resend on a real app."
+      - id: nightmail
+        name: >-
+          Nightmail: transactional, marketing and inbound email over Amazon SES, self-hosted on Docker or
+          Cloudflare Workers, or hosted at nightmail.dev
+        state: watchlist
+        when: "Email, inbound included, must stay in the repo's own infrastructure and Amazon SES account."
+        why: >-
+          Nightmail sends, receives and replies over Amazon SES with an SDK, a REST API and MCP. Self-hosted on
+          Docker or on Cloudflare Workers, messages and logs stay in your own accounts; a hosted service also
+          exists. Not enough
+          evidence yet to make it a default: it has not been run head-to-head against Resend on a real app.
+        signal:
+          source: "Catalogue update approved by Matt (7 Dec 2026)"
+        pointers:
+          docs: "https://nightmail.dev/"
+          tooling: "https://github.com/anomalyco/nightmail"
+        recheck_when: "The first head-to-head bake-off against Resend on a real app."
+
+  research_tools:
+    question: "What tools power agent web search, docs extraction, monitoring, and authenticated browsing?"
+    options:
+      - id: firecrawl
+        name: >-
+          Firecrawl Local (the single Rust binary firecrawl-local, AGPL-3.0: local scrape, crawl and map, a
+          local v2 API, and an MCP that runs `firecrawl-mcp` through `npx`, so it needs Node 22+), with optional
+          Firecrawl Cloud (Search, Agent, the Interact browser sandbox, Monitor, the Alexandria data providers,
+          and a hosted MCP with keyless, API-key and OAuth access).
+        state: bake-off
+        when: "An agent reads docs, changelogs or sites into clean Markdown."
+        why: >-
+          Firecrawl Local turns pages into clean Markdown on your own machine with no per-call cost, and
+          Firecrawl Cloud adds search, monitors and an interactive browser. Not enough evidence yet to make it
+          a default: it has not been compared head-to-head with the other research tools.
+        signal:
+          source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+        pointers:
+          docs:
+            - "https://firecrawl.dev/"
+            - "https://docs.firecrawl.dev/"
+        recheck_when: "Not stated in the catalogue."
+      - id: exa
+        name: >-
+          Exa: semantic, code and docs search (lite to deep-reasoning), recurring webhook Monitors, async
+          research agents, Websets, an official MCP.
+        state: bake-off
+        when: "An agent searches the web or runs recurring web monitors."
+        why: >-
+          Exa gives an agent semantic, code and docs search. Exa offers search through its MCP and recurring
+          monitors through a separate API. Not enough evidence yet to make it a default: the head-to-head
+          bake-off against Parallel has not picked one.
+        signal:
+          source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+        pointers:
+          docs:
+            - "https://exa.ai/"
+            - "https://exa.ai/docs"
+        recheck_when: "The Exa and Parallel head-to-head bake-off picks one."
+      - id: parallel
+        name: >-
+          Parallel: Search (`/v1/search`, with a turbo mode) and Extract (`/v1/extract`), the Task and
+          Responses APIs, FindAll and Entity Search (beta), Monitor, Memory, a CLI, a free keyless Search MCP
+          and an OpenCode plugin.
+        state: bake-off
+        when: "An agent searches the web or runs recurring web monitors."
+        why: >-
+          Parallel gives an agent a free keyless search MCP, page extraction and a Monitor API for recurring
+          web checks. Not enough evidence yet to make it a default: the head-to-head bake-off against Exa has
+          not picked one.
+        signal:
+          source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+        pointers:
+          docs:
+            - "https://parallel.ai/"
+            - "https://docs.parallel.ai/"
+        recheck_when: "The Exa and Parallel head-to-head bake-off picks one."
+      - id: grok-bot
+        name: >-
+          Grok Bot: a cloud agent on a persistent shared computer (browser, filesystem, terminal), with
+          scheduled skills and routines, multi-bot handoffs, Vault logins, and Slack, Teams, X and MCP
+          connections (internal ops stack).
+        state: bake-off
+        when: >-
+          An agent runs recurring research or monitoring needing a real browser session and saved logins.
+        why: >-
+          Grok Bot runs on a persistent cloud computer with a browser, filesystem and terminal, so a task it
+          learns once can rerun as a scheduled routine with saved logins from Vault. Bots can hand work to each
+          other and then to a person. Not enough evidence yet to make it a default: it has not been compared
+          with the other research tools.
+        signal:
+          source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+        pointers:
+          docs: "https://docs.grok.com/grok-bot/overview"
+        recheck_when: "Not stated in the catalogue."
+      - id: aside
+        name: >-
+          Aside: a macOS and Windows desktop AI browser with Aside Vault (Secure Enclave logins), the aside
+          exec, repl and mcp commands, Routines, and bring-your-own-model.
+        state: bake-off
+        when: "An agent works on authenticated sites or dashboards from a laptop; not headless Linux."
+        why: >-
+          Aside keeps site logins in the Secure Enclave and never shows them to the model, so an agent can
+          work on authenticated dashboards without handling credentials. It runs only on macOS and Windows
+          desktops, so it cannot serve a headless Linux agent.
+        signal:
+          source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+        pointers:
+          docs: "https://aside.com/"
+        recheck_when: "Not stated in the catalogue."
+      - id: cloudflare-browser-run
+        name: "Cloudflare Workers Browser Run, and edge Accept: text/markdown negotiation on Cloudflare Pro and up."
+        state: watchlist
+        when: >-
+          An agent or app on Cloudflare Workers needs pages rendered, or negotiated to Markdown, at the edge.
+        why: >-
+          Browser Run renders pages in a browser on Cloudflare's edge, and Markdown negotiation returns a page
+          as Markdown to an agent that asks for it, which suits apps already on Cloudflare Workers. Not enough
+          evidence yet to make it a default: it has not been compared with the research tools in bake-off.
+        signal:
+          source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+        pointers:
+          docs: "https://developers.cloudflare.com/browser-run/"
+        recheck_when: "Not stated in the catalogue."

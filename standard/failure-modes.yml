@@ -1,0 +1,164 @@
+# The failure-mode registry: the ways coding agents degrade a repo, as observed in primary sources. Each entry names
+# the sensor that catches it mechanically, the prose guide to use until such a sensor exists (and how to promote it out
+# of prose), the catalogue options that cover it, and the sources that show it. `eng catalogue --failures` prints it;
+# lib/catalogue.mjs checks every covered_by id against the three graphs, and the maintainers' drift check watches every
+# source URL. An audit grades each entry for its repo: wall (a check catches it), prose-only, or uncovered.
+version: 1
+failure_modes:
+  - id: pattern-copying-debt
+    failure: "An agent copies patterns the repo already holds, uneven ones included, so a bad shape spreads over repeated changes."
+    sensor: "Boundary and syntax-tree lint rules that fail the copied shape, plus a scheduled sweep for deviations from the repo's written golden principles."
+    guide: "Name in AGENTS.md an old pattern new code must not copy; once a lint rule or sweep enforces it, delete the line."
+    covered_by:
+      - verification/codebase/repo-walls-ratchets
+      - verification/static_analysis/vp-check-fallow
+      - verification/garbage_collection/golden-principle-sweep
+    sources:
+      - "https://openai.com/index/harness-engineering/"
+      - "https://code.claude.com/docs/en/best-practices"
+    verified_on: "2026-12-11"
+  - id: defensive-slop
+    failure: "An agent meets a local failure with fallbacks, swallowed errors and repeated validation instead of making the bad state impossible."
+    sensor: "Anti-slop lint rules, failed at warn level on every file a change touches, over boundary schemas and typed errors."
+    guide: "Validate once at the boundary that owns a value and let typed errors propagate; promote each repeated review comment to a lint rule."
+    covered_by:
+      - verification/codebase/oxlint-anti-slop-rules
+      - verification/data_shape/effect-schema-contracts
+      - verification/errors/effect-tagged-errors
+    sources:
+      - "https://github.com/anomalyco/opencode/blob/dev/AGENTS.md"
+      - "https://github.com/anomalyco/opencode/blob/dev/script/lint-changed.ts"
+      - "https://github.com/cloudflare/oxlint-config"
+      - "https://github.com/dmmulroy/anti-slop"
+      - "https://lucumr.pocoo.org/2026/5/24/pi-oss/"
+      - "https://lucumr.pocoo.org/2025/9/29/90-percent/"
+    verified_on: "2026-12-11"
+  - id: vacuous-checks
+    failure: "A test, assertion or wall passes with the bug present as well as with it fixed, so it proves nothing."
+    sensor: "A planted bug or a mutation run that each check must fail on; mutation survivors show what coverage hides."
+    guide: "Record in the PR how each new or inherited check was seen to fail, until a planted-bug or mutation run does it."
+    covered_by:
+      - verification/codebase/repo-walls-ratchets
+      - verification/verification/tear
+    sources:
+      - "https://github.com/anomalyco/tear/blob/dev/PRINCIPLES.md"
+      - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
+    verified_on: "2026-12-11"
+  - id: test-bloat
+    failure: "Agents add tests by reflex, so the suite grows with cases that mirror the code, cost CI time and catch nothing the types do not."
+    sensor: "A CI count of the test declarations each pull request adds and removes, reported on the pull request at 8 net cases or 150 net lines, or when a new test or browser-test file appears, a renamed conversion to a browser test included."
+    guide: "Commit a test only when both hold: it catches a realistic regression that types, schemas, lint and existing tests miss; and either normal users would hit it and the team would drop work to hotfix it, or it guards a high-consequence area. Extend an existing case first."
+    covered_by:
+      - verification/test_policy/keep-bar-test-delta
+    sources:
+      - "https://github.com/pingdotgg/t3code/blob/main/docs/internals/15_testing.md"
+      - "https://github.com/pingdotgg/t3code/blob/main/.github/scripts/test-delta.cjs"
+    verified_on: "2026-12-11"
+  - id: ambient-authority
+    failure: "Code reads the process environment, the wall clock or the host platform directly, so tests and proof runs cannot control it."
+    sensor: "Lint rules that ban the ambient call and name, in the message, the injected service to use instead."
+    guide: "Pass environment, time and platform in through a service or config layer, and list each boundary allowed to read them."
+    covered_by:
+      - verification/codebase/repo-walls-ratchets
+      - stack/app_config/effect-config-schema
+    sources:
+      - "https://github.com/anomalyco/opencode-rune/blob/dev/clippy.toml"
+      - "https://github.com/pingdotgg/t3code/blob/main/oxlint-plugin-t3code/rules/no-global-process-runtime.ts"
+    verified_on: "2026-12-11"
+  - id: suppression-rot
+    failure: "An agent can get to green by adding suppressions, raising thresholds or growing exception lists, and the exceptions outlive their causes."
+    sensor: "A rule that every suppression states its reason, exception ceilings that only go down, and a failure on any entry whose finding is gone."
+    guide: "Review suppression, threshold and exception changes first in every diff, until a rule demands reasons and a ratchet rejects growth."
+    covered_by:
+      - verification/codebase/repo-walls-ratchets
+      - verification/static_analysis/vp-check-fallow
+    sources:
+      - "https://github.com/anomalyco/opencode-rune/blob/dev/scripts/file-size-exceptions.txt"
+      - "https://github.com/anomalyco/opencode-rune/blob/dev/scripts/guardrails/cursor-allow.mjs"
+      - "https://github.com/pingdotgg/t3code/blob/main/oxlint-plugin-t3code/rules/require-suppression-reason.ts"
+      - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
+    verified_on: "2026-12-11"
+  - id: stale-docs
+    failure: "Docs drift from the code and name error codes, versions or behaviour the code no longer has."
+    sensor: "A check that derives facts from the code and fails when the docs miss one or name one the code lacks."
+    guide: "Change the docs in the same pull request as the behaviour; a recurring sweep opens fix-up pull requests for what slips."
+    covered_by:
+      - verification/codebase/doc-code-bidirectional-check
+      - verification/garbage_collection/golden-principle-sweep
+    sources:
+      - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-error-codes.ts"
+      - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-docs-versions.ts"
+      - "https://openai.com/index/harness-engineering/"
+    verified_on: "2026-12-11"
+  - id: unbounded-context
+    failure: "Context files and agent-facing text grow without limit, adding cost to every session that loads them without a reliable gain in task success."
+    sensor: "A byte budget on agent-facing context checked in a test, and evals for changes to what a model sees."
+    guide: "Keep only observed traps in AGENTS.md, promote repeated rules to checks, and measure before adding context."
+    covered_by:
+      - verification/prose/short-agents-md
+    sources:
+      - "https://arxiv.org/abs/2602.11988"
+      - "https://aclanthology.org/2026.realm-1.5/"
+      - "https://github.com/pingdotgg/t3code/blob/main/apps/server/src/provider/agentContextBudget.json"
+      - "https://github.com/pingdotgg/t3code/blob/main/evals/README.md"
+    verified_on: "2026-12-11"
+  - id: unreviewed-ref-gets-privilege
+    failure: "Code nobody reviewed, from a fork pull request, a pushed branch or a stolen bot or developer token, runs in a workflow that can read secrets or obtain a publish token."
+    sensor: "zizmor on every workflow change, which flags risky triggers and permissions in workflow files."
+    guide: "List each workflow that can read a secret or request `id-token: write`, the events and people that can start it, and the control that limits each; keep the list current."
+    covered_by:
+      - delivery/ci_gate/sha-pinned-zizmor
+      - delivery/ci_gate/split-build-oidc-publish
+      - delivery/ci_gate/github-gate
+    sources:
+      - "https://tanstack.com/blog/npm-supply-chain-compromise-postmortem"
+      - "https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23"
+      - "https://blog.github.com/security/update-on-the-may-2026-github-security-incident/"
+      - "https://docs.litellm.ai/blog/security-incident-oct-21-2026-attack-chain"
+      - "https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution"
+    verified_on: "2026-12-12"
+  - id: poisoned-ci-cache
+    failure: "A workflow that runs unreviewed code writes a cache that a release job later restores, so the release runs attacker code with the release job's credentials."
+    sensor: "zizmor's `cache-poisoning` audit on every workflow change."
+    guide: "Name in the release workflow each cache its publish job restores, and why no workflow that runs unreviewed code can write it."
+    covered_by:
+      - delivery/ci_gate/split-build-oidc-publish
+      - delivery/ci_gate/sha-pinned-zizmor
+    sources:
+      - "https://tanstack.com/blog/npm-supply-chain-compromise-postmortem"
+      - "https://tanstack.com/blog/incident-followup"
+      - "https://docs.zizmor.sh/audits/"
+    verified_on: "2026-12-12"
+  - id: hidden-agent-instructions
+    failure: "Text an agent reads from outside the team, such as an issue, a pull request, a skill or a tool result, carries instructions that make it misuse the access it holds."
+    sensor: "A check that flags invisible and bidirectional-control characters in changed text an agent reads."
+    guide: "Give an agent that reads outside text only the access its task needs, through tool permissions set outside the model, and list the inputs each CI agent reads."
+    covered_by:
+      - verification/security/agent-trust-boundary
+      - verification/security/agent-skill-integrity
+    sources:
+      - "https://invariantlabs.ai/blog/mcp-github-vulnerability"
+      - "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/"
+    verified_on: "2026-12-12"
+  - id: compromised-dependency
+    failure: "A package or CI tool release ships malicious code that runs on install or update with the developer's or the runner's credentials."
+    sensor: "A release-age delay and an install-script allowlist for packages, pinned versions for CI actions, and a lockfile scan on each pull request for dependencies with known advisories."
+    guide: "Pin CI tools to reviewed versions, and record which installs bypass the package manager's own policy."
+    covered_by:
+      - verification/security/pnpm-supply-chain-defaults
+      - verification/security/install-firewall
+      - verification/security/osv-scanner
+      - delivery/ci_gate/sha-pinned-zizmor
+    sources:
+      - "https://github.com/TanStack/router/security/advisories/GHSA-g7cv-rxg3-hmpx"
+      - "https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23"
+    verified_on: "2026-12-12"
+  - id: vendor-default-widens-exposure
+    failure: "An SDK or platform upgrade changes a default, so the app collects or exposes more than the repo chose, with no change to the repo's own code."
+    sensor: "A test that asserts what the app sends or exposes, run on each major SDK upgrade."
+    guide: "On each major upgrade of a telemetry or platform SDK, read its migration guide for changed or removed settings and set what the repo chooses to send."
+    covered_by:
+      - delivery/observability/axiom-sentry
+    sources:
+      - "https://docs.sentry.io/platforms/javascript/migration/v10-to-v11/"
+    verified_on: "2026-12-12"
