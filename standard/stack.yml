@@ -672,14 +672,18 @@ areas:
           own work. That makes it a candidate for a desktop client that agents build and verify. It is not a
           default yet: the framework has no tagged crate, so adding it means a git revision plus
           `[patch.crates-io]` entries for its own forks, and the crates.io name `rune` belongs to a different
-          embeddable scripting language. Its proof client, the OpenCode (Rune) desktop app, already publishes
-          49 development releases with desktop binaries as of 8 Dec 2026.
+          embeddable scripting language. OpenCode has moved its desktop app to it: it removed its Electron and
+          SolidJS desktop packages on 13 Dec 2026, and on 14 Dec 2026 merged a release pipeline for OpenCode Desktop
+          (Rune) on its `dev` and `latest` channels. On 15 Dec 2026 the `dev` desktop feed served Rune for 20 macOS,
+          Windows and Linux targets, while `latest` still served Electron 2.5.1.
         signal:
-          source: "Research 8 Dec 2026: 5-org frontier forensics (rune at 8 Dec 2026, zero tags; OpenCode (Rune) at dev-553)"
+          source: "Research 8 Dec 2026: 5-org frontier forensics; live check 15 Dec 2026: anomalyco/opencode 29e0256 (13 Dec 2026) and PR 70758 (14 Dec 2026); opencode.ai/update desktop feeds: `dev` Rune, `latest` Electron 2.5.1; rune still has zero tags"
         pointers:
           docs: "https://github.com/anomalyco/rune"
-          muse: "https://github.com/anomalyco/opencode-rune"
-        recheck_when: "Rune tags a crate release or lands on crates.io, or a shipped app adopts it."
+          muse:
+            - "https://github.com/anomalyco/opencode-rune"
+            - "https://github.com/anomalyco/opencode/pull/70758"
+        recheck_when: "Rune tags a release or publishes its crate on crates.io, or a Slaytek desktop trial runs on it."
       - id: effect-ui-native-opentui
         name: "Effect UI hosts: @effect/ui-native (React Native, without React) and @effect/ui-opentui (OpenTUI)"
         state: bake-off

@@ -378,13 +378,19 @@ areas:
           at runtime. It reports through the type checker and linter the repo already runs, so the diagnostics
           arrive without a second toolchain. Not enough evidence yet to make it a default: it tracks exact
           TypeScript-Go, tsrs and oxlint versions, so pin it exactly, and its packaged builds do not support
-          Linux musl.
+          Linux musl. Through `effect-tsgo vp` the Effect diagnostics can run as `effecttsgo/*` Oxlint rules, with
+          `diagnostics: false` in the Effect tsconfig, so `oxlint-disable` replaces `@effect-diagnostics` comments
+          and Oxlint's unused-directive report, and any rule that requires a reason, cover Effect suppressions too.
         signal:
-          source: "Research 8 Dec 2026: 5-org frontier forensics; npm `latest` 0.76.2 (9 Dec 2026) is the newest release"
+          source: "Research 8 Dec 2026: 5-org frontier forensics; npm `latest` 0.78.0 (13 Dec 2026); pingdotgg/t3code configures all 156 Effect diagnostics as `effecttsgo/*` Oxlint rules, 122 errors and 34 off (PRs 53461 and 53486, 11 Dec 2026); recheck met 15 Dec 2026: t3code pins 0.76.2 exactly and runs them in its PR gate, so promotion is Matt's call"
         pointers:
           docs:
             - "https://github.com/Effect-TS/tsgo"
             - "https://www.npmjs.com/package/@effect/tsgo"
+            - "https://github.com/Effect-TS/tsgo/releases/tag/@effect/tsgo@0.78.0"
+          muse:
+            - "https://github.com/pingdotgg/t3code/pull/53461"
+            - "https://github.com/pingdotgg/t3code/pull/53486"
         recheck_when: "One repo pins it exactly and runs its diagnostics in the PR gate."
       - id: taste-engines
         name: >-
@@ -1094,13 +1100,19 @@ areas:
           `AGENTS.md` can steer an agent that holds private access and a way to publish. Three checks need no model:
           CI loads agent instructions, skills and MCP configuration from the base branch, not from the pull request; a
           check fails changed text files that contain invisible or bidirectional-control characters; and the agent's
-          tool permissions live in configuration the agent cannot edit. Not enough evidence yet to make it a default.
+          tool permissions live in configuration the agent cannot edit. A protected-path check must resolve symlinks
+          first: Zed's agent asked before editing `.zed/settings.json` but not before editing an in-repo symlink to it,
+          so a prompt-injected edit to `hello.txt` could change its MCP or LSP configuration and run code
+          (GHSA-v428-q8gr-cfpg); reject in-repo symlinks that resolve into agent or editor configuration, such as
+          `.zed/`, `.cursor/`, `.claude/`, `.codex/`, `.mcp.json` or `AGENTS.md`. Not enough evidence yet to make it a
+          default.
         signal:
-          source: "Research 12 Dec 2026: agentic-era security forensics (GitHub MCP prompt injection, malicious ClawHub skills)"
+          source: "Research 12 Dec 2026: agentic-era security forensics (GitHub MCP prompt injection, malicious ClawHub skills); Zed symlink advisory GHSA-v428-q8gr-cfpg (11 Dec 2026)"
         pointers:
           docs:
             - "https://invariantlabs.ai/blog/mcp-github-vulnerability"
             - "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/"
+            - "https://github.com/zed-industries/zed/security/advisories/GHSA-v428-q8gr-cfpg"
         recheck_when: "One repo runs all three checks on every pull request an agent reviews."
       - id: opengrep
         name: "Opengrep: self-hosted SAST that runs Semgrep-format rules."

@@ -691,3 +691,25 @@ test('stack/data/convex: a trap names all three local-dev advisories and the fix
   for (const fact of [/GHSA-x7w9-v9f4-288p/, /logged-in local deployment/, /1\.15\.0 to 1\.40\.x/, /1\.22\.0 to 1\.40\.x/, /1\.41\.0 to 1\.47\.x/, /GHSA-qw8j-4xj7-6f28/, /`convex` 1\.48\.0 or\s+later/, /[Cc]loud and self-hosted deployments are not affected/])
     assert.match(trap, fact);
 });
+
+// 0.53.2: four live-checked updates that change no state, add no option and bump no epoch.
+test('0.53.2: the OIDC tag-push trap, the symlink-to-config check, the effecttsgo Oxlint rules and OpenCode on Rune', () => {
+  const oidc = option('delivery', 'ci_gate', 'split-build-oidc-publish');
+  const trap = oidc.how.traps.find(t => t.includes('GHSA-997x-r2vh-w8r5'));
+  for (const fact of [/proves which workflow published, not that anyone reviewed/, /unsigned commits/, /no protection rules/, /every tag the publish workflow\s+accepts/, /required reviewers/])
+    assert.match(trap, fact);
+  const trust = option('verification', 'security', 'agent-trust-boundary');
+  assert.equal(trust.state, 'bake-off');
+  assert.match(trust.why, /resolve symlinks\s+first/);
+  assert.match(trust.why, /GHSA-v428-q8gr-cfpg/);
+  const tsgo = option('verification', 'static_analysis', 'effect-tsgo');
+  assert.equal(tsgo.state, 'bake-off');
+  assert.match(tsgo.why, /`effecttsgo\/\*` Oxlint rules/);
+  assert.match(tsgo.signal.source, /0\.78\.0 \(13 Dec 2026\)/);
+  assert.match(tsgo.signal.source, /recheck met 15 Dec 2026/);
+  const rune = option('stack', 'native_terminal', 'rune');
+  assert.equal(rune.state, 'watchlist');
+  assert.match(rune.why, /`dev` desktop feed served Rune for 20 macOS,\s+Windows and Linux targets/);
+  assert.match(rune.why, /`latest` still served Electron 2\.5\.1/);
+  assert.match(rune.recheck_when, /crates\.io, or a Slaytek desktop trial/);
+});

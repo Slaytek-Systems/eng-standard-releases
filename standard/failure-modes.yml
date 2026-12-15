@@ -116,7 +116,8 @@ failure_modes:
       - "https://blog.github.com/security/update-on-the-may-2026-github-security-incident/"
       - "https://docs.litellm.ai/blog/security-incident-oct-21-2026-attack-chain"
       - "https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution"
-    verified_on: "2026-12-12"
+      - "https://github.com/advisories/GHSA-997x-r2vh-w8r5"
+    verified_on: "2026-12-15"
   - id: poisoned-ci-cache
     failure: "A workflow that runs unreviewed code writes a cache that a release job later restores, so the release runs attacker code with the release job's credentials."
     sensor: "zizmor's `cache-poisoning` audit on every workflow change."
