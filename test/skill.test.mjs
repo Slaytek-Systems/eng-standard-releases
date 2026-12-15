@@ -11,7 +11,8 @@ import { loadCatalogue, DOMAINS } from '../lib/catalogue.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const DIR = path.join(ROOT, 'skills/eng-mechanic');
-const BUDGET = { 'SKILL.md': 120, 'greenfield.md': 150, 'brownfield.md': 185 };
+// 0.54.0 added the preflight, the two tiers and the ratchet grade: SKILL.md 120 to 127 lines, brownfield.md 185 to 202.
+const BUDGET = { 'SKILL.md': 127, 'greenfield.md': 150, 'brownfield.md': 202 };
 const names = fs.readdirSync(DIR).sort();
 const read = name => fs.readFileSync(path.join(DIR, name), 'utf8');
 const all = names.map(name => [name, read(name)]);
@@ -327,7 +328,7 @@ test('SKILL.md says up front to look an option up, check the installed version a
 test('brownfield audits in passes, records as-is only on a full match, and grades every failure mode in a table', () => {
   const brownfield = read('brownfield.md');
   for (const pass of [/\*\*Inventory\.\*\*/, /\*\*Domain sweeps\*\*, stack, then verification, then delivery/, /open every file its `how\.contract`\s+and each `how\.traps` entry touch \(config, workflows, the code that calls the tool\)/,
-    /grade every entry wall, prose-only or uncovered/, /reread it fresh and read-only: no \*Record as-is\*\s+line overclaims, every failure mode has a row, and every installed tool with `how:` has a \*Traps checked\* line/,
+    /grade every entry wall, ratchet, prose-only or uncovered/, /reread it fresh and read-only: no \*Record as-is\*\s+line overclaims, every failure mode has a row, and every installed tool with `how:` has a \*Traps checked\* line/,
     /never count by hand/])
     assert.match(brownfield, pass);
   assert.match(brownfield, /only when the\s+code, layout and enforcement already satisfy the adopted option's `name` and `how\.contract`, never because its `when`\s+fits/);
@@ -338,4 +339,28 @@ test('brownfield audits in passes, records as-is only on a full match, and grade
   assert.match(template, /## Failure modes\n\| id \| grade \| evidence \|/);
   assert.match(template, /One row per `eng catalogue --failures` entry, none skipped/);
   assert.match(template, /meet the adopted option's name and how\.contract/);
+});
+
+// 0.54.0 (Core task p576ee61): a large brownfield audit trusted a stale checkout, pitched multi-month rewrites at the
+// weight of a version-trap fix, and graded a shrinking suppression baseline as uncovered.
+test('the mechanic preflights the checkout, splits brownfield calls into two tiers, and credits a ratchet', () => {
+  const skill = read('SKILL.md'), brownfield = read('brownfield.md');
+  for (const text of [skill, brownfield]) {
+    assert.match(text, /\*\*Preflight\.\*\* Read the scan's `git:` line/);
+    assert.match(text, /HEAD differs from `origin\/<default>`/);
+    assert.match(text, /reinstall/, 'local install drift is a reinstall, never a call');
+    assert.match(text, /Tier 1, the safety floor/);
+    assert.match(text, /Tier 2, stack, layout and paradigm shifts/);
+    assert.match(text, /`migrate_when` trigger\s+fired/);
+    assert.match(text, /ratchet/);
+  }
+  assert.doesNotMatch(skill, /it never softens the call/);
+  assert.doesNotMatch(brownfield, /Blast radius never softens it/);
+  assert.match(brownfield, /Blast radius never excuses these/);
+  assert.match(brownfield, /Any other `rejected` option in use is a Tier 2 removal call, never a keep/);
+  assert.match(brownfield, /`baseline pass:` line, or an `undecided, files already show an option` block/);
+  const template = brownfield.split('```markdown')[1].split('```')[0];
+  assert.match(template, /## Call 1 \(Tier 1\)\./);
+  assert.match(template, /## Keep \(Tier 2\)\n<One line per working pick/);
+  assert.match(template, /wall, ratchet, prose-only or uncovered/);
 });

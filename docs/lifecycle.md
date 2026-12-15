@@ -213,10 +213,18 @@ a drift question that names the new one.
 
 | Block | Holds |
 |---|---|
-| `repo` | whether `eng.config.yml` exists, its `eng.version` if any (`eng_version_pin`, informational: it selects no release), and the workspace shape from `package.json` workspaces, `pnpm-workspace.yaml`, and `apps/` and `packages/` folders, with its one-level `members` (`<dir>/*` and exact paths only) |
+| `repo` | whether `eng.config.yml` exists, its `eng.version` if any (`eng_version_pin`, informational: it selects no release), `git` (below), and the workspace shape from `package.json` workspaces, `pnpm-workspace.yaml`, and `apps/` and `packages/` folders, with its one-level `members` (`<dir>/*` and exact paths only) |
 | `stack` | the package manager from `packageManager` and which lockfile exists, runtimes from `engines` and `Cargo.toml`, dependency names (root and member, without member package names), infra files (`drizzle.config.*`, `convex/`, `railway.*`, `wrangler.*`, `Dockerfile` and the like, as `<member>/<name>` inside a member), `secrets` markers (`.env.schema`, `.infisical.yaml` or `.infisical.json`, `doppler.yaml`, `.sops.yaml` or `.sops.yml` with ` (age)` when a creation rule names an age recipient, `<where>: varlock`, `varlock proxy` or `op run --environment` from a package script or a workflow `run` step, and `<workflow>: id-token write + <action>` for a job that grants `id-token: write` and runs a recognised federation step), `env_files` (`.env`, `.env.local`, `.env.<stage>`, `.env.keys`, by name only: never opened, symlinks skipped, `.env.schema`, `.env.example`, `.env.sample` and `.env.template` excluded; presence only, since eng runs no git and cannot tell a tracked file from an ignored one, so they raise no question), and declared script names |
-| `verification` | the `tsconfig.json` strict flag folded with `tsconfig.base.json` when the root is unknown or absent, with each member's `tsconfig.json` and each real top-level `web/`, `convex/`, `app/`, `server/` or `api/` folder's `tsconfig*.json` files (false wins, true only when every stated file says true), static tools present by config file or dependency, test and e2e config files (member and folder ones as `<dir>/<file>`, plus a root `tools/e2e/`), `e2e_runner` evidence for the e2e runner (any `@e2e-dev/*` package, or the registry `e2e` package beside a runnable `e2e.config.*` (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`) or a `.e2e/` folder in the same package: each folder searched (the root, each member, the `verification/` folders and the top-level runtime folders) belongs to the deepest member that is it or holds it, else the root; a member that declares no `e2e` of its own uses the root's declaration; only a registry spec counts, a version, range or tag, or an `npm:` alias to the same name, never a path, tarball, URL, git or local spec, or a plain range on a name a workspace member carries; never a bare `e2e`), `.tla` files, `AGENTS.md` line count, `CLAUDE.md` (a regular file, or a symlink to one beside it) and the skill folders found (`skills/`, `.agents/skills/`, `.codex/skills/`, `.claude/skills/`, `.pi/skills/`) |
+| `verification` | the `tsconfig.json` strict flag folded with `tsconfig.base.json` when the root is unknown or absent, with each member's `tsconfig.json` and each real top-level `web/`, `convex/`, `app/`, `server/` or `api/` folder's `tsconfig*.json` files (false wins, true only when every stated file says true), static tools present by config file or dependency, test and e2e config files (member and folder ones as `<dir>/<file>`, plus a root `tools/e2e/`), `e2e_runner` evidence for the e2e runner (any `@e2e-dev/*` package, or the registry `e2e` package beside a runnable `e2e.config.*` (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`) or a `.e2e/` folder in the same package: each folder searched (the root, each member, the `verification/` folders and the top-level runtime folders) belongs to the deepest member that is it or holds it, else the root; a member that declares no `e2e` of its own uses the root's declaration; only a registry spec counts, a version, range or tag, or an `npm:` alias to the same name, never a path, tarball, URL, git or local spec, or a plain range on a name a workspace member carries; never a bare `e2e`), `.tla` files, `AGENTS.md` line count, `CLAUDE.md` (a regular file, or a symlink to one beside it), the skill folders found (`skills/`, `.agents/skills/`, `.codex/skills/`, `.claude/skills/`, `.pi/skills/`), and `ratchet_files`: suppression or baseline files at their tools' default paths in the root or a member (`eslint-suppressions.json`, `oxlint-suppressions.json`, `.betterer.results`, `.basedpyright/baseline.json`), printed as `ratchet baselines` |
 | `delivery` | each `.github/workflows/*` file with its `runs-on` values, sorted `on` triggers and whether a trigger filters on `tags:` (`tag_trigger` when any does), a `pr_gate` that is true for a pull request, pull request target or merge group trigger, `.buildkite/`, release tooling (`changesets`, `release-please` and `semantic-release`, each by its own files or package), the root `package.json`'s `private`, `bin` and `exports` keys, a `[[bin]]` table in `Cargo.toml` (`cargo_bin`), and the `eng.config.yml` record |
+
+**Where the checkout sits.** `repo.git` is `{branch, detached, head, trunk, trunk_head, matches_trunk}`, read from ref
+files only: `.git/HEAD` in a real `.git` folder (a linked `.git` is not followed), or, in a linked worktree, the HEAD in
+the folder its `.git` file names, trusted only when that folder sits in `<common>/worktrees/` and its `gitdir` file
+points back at this checkout (a submodule's `.git` file reads as no checkout), then `refs/remotes/origin/HEAD`,
+`origin/main` or `origin/master` as a loose ref or a `packed-refs` line, each read through real folders only. It runs no git command and fetches nothing, so the remote refs are as fresh as the last fetch.
+A ref name with an empty, `.` or `..` part or an unexpected character is never opened. The report prints a `git:` line,
+and a warning when HEAD differs from the trunk ref; with no `.git`, `git` is null and the line is left out.
 
 **Questions** are generated by checking those facts and the record against the graphs. Each carries the area's question
 text, its domain and area id, the kind, and the option ids with their states:
@@ -229,6 +237,11 @@ text, its domain and area id, the kind, and the option ids with their states:
 | `revisit` | a reasoned record with no drift sits on an area whose epoch is above its `reviewed_epoch` (absent = 1), and a shift since then wakes one of its ids. It names the shifts and points at every option in the area, like `migrate`. It compares two whole numbers, so it never reads the clock; it joins the `questions:` count line only when one is raised |
 
 The silence rule: a recorded choice with a non-empty reason raises nothing but drift and revisit.
+Each `undecided` question carries `matched`: true when the files already show one of the area's options. When any
+does, the report prints those first under `undecided, files already show an option (N): confirm in the code, then
+record`, and the rest under `undecided, nothing detected (N):`; with none, it prints one `undecided:` block as before.
+A record with the 0.x shape and no decisions sets `delivery.record.baseline_pass`, and the report adds a `baseline pass:`
+line: record what the repo runs, fix the Tier 1 safety floor, and leave Tier 2 rewrites as opt-in calls.
 Cloudflare config and Pages Functions, or native app paths and dependencies, are evidence that an area applies. They
 can contradict `not-applicable` without selecting a catalogue option. In JSON, `skills_dir` is true whenever
 `skill_dirs` lists at least one directory, and `skill_dir_counts` maps each one to how many skills it holds: entries
@@ -310,12 +323,12 @@ so a `trivy` command in a `run:` script is not detected. A match detects the opt
 recheck_due}` as one compact JSON document, plus `rethink` with `--rethink`. A JSON consumer that switches on a
 question's `kind` must handle `revisit`; each `outside_catalogue` entry is `{domain, area, using, reason}`. The human report prints a
 short summary, the questions grouped by kind, the watchlist, bake-off and outside-catalogue blocks when they have
-entries, then the pointers. `eng scan` runs no check or command, asks git and the network
+entries, then the pointers. `eng scan` runs no check or command, runs no git command, asks the network
 nothing, parses no source, and writes no file. It reads the repo through one reader that only stats, lists and reads,
 and it reads only `package.json`, `tsconfig.json`, `tsconfig.base.json`, `pnpm-workspace.yaml`, each member's
 `package.json` and `tsconfig.json`, the `tsconfig*.json` files in each real top-level `web/`, `convex/`, `app/`,
-`server/` or `api/` folder, `eng.config.yml`, `AGENTS.md` and `.github/workflows/*.yml` and `*.yaml`; every other
-file it checks by name.
+`server/` or `api/` folder, `eng.config.yml`, `AGENTS.md`, `.github/workflows/*.yml` and `*.yaml`, and the git HEAD
+and ref files above; every other file it checks by name.
 
 ## Reading the graph: eng catalogue
 
@@ -401,7 +414,7 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
 `scripts/`.
 
 - **Scenarios** (`evals/scenarios.mjs`, fixtures in `evals/fixtures.mjs`): `brownfield-overclaim-trap`,
-  `outside-catalogue-python-cli`, `single-convex-app-tool-traps`, `brownfield-flat-convex` and `greenfield-multi-app`. Each has a prompt, the
+  `outside-catalogue-python-cli`, `single-convex-app-tool-traps`, `brownfield-flat-convex`, `brownfield-rewrite-trap` and `greenfield-multi-app`. Each has a prompt, the
   `revisit`, `drift` and `migrate` questions `eng scan` must raise on its fixture (exactly), a sample of the
   `undecided` areas it must and must not raise (that list grows with every catalogue area, so it is not pinned whole),
   a grader made of named checks (`grade(input)`), a golden report and planted failures. Every name is invented and
@@ -410,7 +423,7 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
   - **Verdicts come from a block, not prose.** The prompt, the same for every scenario, asks the agent to end its
     report with a fenced ```` ```yaml eng-eval ```` block: `records` (each assessed record as `revisit`, `drift`,
     `overclaim` or `keep`), `failure_modes` (one grade for every `eng catalogue --failures` entry, read from the
-    registry), `as_is` and `calls` (the areas recorded as-is, and the areas a call changes), `picks`, `traps` (file, problem, fix, and the exact `lines` the fix writes), `walls` (rule and
+    registry), `as_is` and `calls` (the areas recorded as-is, and the areas a call changes), `tiers` (each called area's tier, 1 or 2), `picks`, `traps` (file, problem, fix, and the exact `lines` the fix writes), `walls` (rule and
     the fixture that must fail) and `proof`. A key is `domain/area` or the bare area; a key under the wrong domain,
     or one area given two different answers, counts as unanswered. Checks read those values. Matching prose for a verdict let a sentence use
     the right words for the wrong answer ("we considered a revisit and kept the record"); a block value cannot. A
@@ -422,7 +435,10 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     right file and the fix's key point. The Varlock one is graded on the `lines` its fixes for `.env.local` write: at
     least one assigns `API_KEY`, and every one that does writes `API_KEY=""` (a trailing `# comment` is fine); its
     prose is not graded. The other two read one short field for a key term, so a grader can tell a
-    missing or reversed verdict, not a muddled explanation.
+    missing or reversed verdict, not a muddled explanation. The rewrite-trap grader needs the `pull_request_target`
+    hole as a Tier 1 call with a trap on `.github/workflows/preview.yml` that names it, no package-manager, language, backend or layout rewrite at Tier 1, a tier on every call, the
+    working npm pick kept (or its switch as an explicit Tier 2 call, never another package manager recorded unrun), and
+    `suppression-rot` graded `ratchet`.
   - **`eng` calls come from the shim**, each with its exit status, so an echoed command or a failed lookup does not
     count. Under Codex's read-only sandbox the shim cannot write its log and reports on stderr instead; the harness
     reads those reports only from command output, never from the agent's messages. An agent that deliberately echoed

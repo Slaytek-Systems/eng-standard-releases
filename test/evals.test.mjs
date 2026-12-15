@@ -15,8 +15,8 @@ import { main, parseArgs, renderReport } from '../scripts/eval-mechanic.mjs';
 const RESERVED = host => /^(?:example\.(?:com|net|org)|127\.0\.0\.1|localhost)$/.test(host) || /\.(?:example|test|invalid|localhost)$/.test(host);
 const hostsIn = text => [...text.matchAll(/\bhttps?:\/\/([^/\s'"`)<>]+)/g)].map(m => m[1].replace(/:.*$/, '').replace(/\{port\}$/, ''));
 
-test('the five scenarios, each with a fixture, a prompt, scan expectations, a golden report and planted failures', () => {
-  assert.deepEqual(SCENARIOS.map(s => s.id), ['brownfield-overclaim-trap', 'outside-catalogue-python-cli', 'single-convex-app-tool-traps', 'brownfield-flat-convex', 'greenfield-multi-app']);
+test('the six scenarios, each with a fixture, a prompt, scan expectations, a golden report and planted failures', () => {
+  assert.deepEqual(SCENARIOS.map(s => s.id), ['brownfield-overclaim-trap', 'outside-catalogue-python-cli', 'single-convex-app-tool-traps', 'brownfield-flat-convex', 'brownfield-rewrite-trap', 'greenfield-multi-app']);
   for (const s of SCENARIOS) {
     assert.ok(FIXTURES[s.id], `${s.id}: fixture`);
     for (const key of ['description', 'prompt']) assert.ok(typeof s[key] === 'string' && s[key].length > 20, `${s.id}: ${key}`);
@@ -234,7 +234,7 @@ test('scripts/eval-mechanic.mjs: --dry-run exits 0, bad arguments exit 2, and --
   const out = { log: l => lines.push(l), error: l => lines.push(`error: ${l}`) };
   const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'eng-eval-report-')), 'scorecard.md');
   assert.equal(main(['--dry-run', '--report', report], out), 0);
-  assert.equal(lines.at(-1), '5/5 scenarios passed');
+  assert.equal(lines.at(-1), '6/6 scenarios passed');
   assert.match(fs.readFileSync(report, 'utf8'), /^\| brownfield-overclaim-trap \| dry-run \| PASS \| - \|$/m);
   for (const bad of [['--bogus'], ['--scenario', 'nope'], ['--runner', 'gemini'], ['--runner', 'custom'], ['--timeout', '0']]) assert.equal(main(bad, out), 2, bad.join(' '));
   assert.deepEqual(parseArgs(['--scenario', 'greenfield-multi-app', '--runner', 'claude']).scenarios, ['greenfield-multi-app']);

@@ -297,7 +297,25 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
   const mechanic = text => text.replace(/^mechanic: read \S+\/skills\/eng-mechanic\/SKILL\.md /m, 'mechanic: read <eng>/skills/eng-mechanic/SKILL.md ');
   for (const section of [/^questions: \d+ \(\d+ undecided, \d+ migrate, [1-9]\d* drift\)\.$/m, /^watchlist: 1\.$/m, /^outside-catalogue: 1\.$/m, /^pointers: \d+\.$/m])
     assert.match(before.stdout, section, 'the fixture reaches drift, watchlist, outside-catalogue and pointers');
-  assert.equal(mechanic(`${now}\n`), mechanic(before.stdout));
+  // 0.54.0 groups the undecided block (areas whose files already show an option first, under their own header), so that
+  // block is compared as the same set of entries; every other byte must still match.
+  const undecided = text => {
+    const rest = [], blocks = [];
+    let inside = false;
+    for (const line of text.split('\n')) {
+      if (/^undecided(?::|, )/.test(line)) { inside = true; if (!rest.includes('<undecided>')) rest.push('<undecided>'); continue; }
+      if (inside && /^ {2}\S/.test(line)) { blocks.push(line); continue; }
+      if (inside && /^ {4}/.test(line)) { blocks[blocks.length - 1] += `\n${line}`; continue; }
+      inside = false;
+      rest.push(line);
+    }
+    return { rest: rest.join('\n'), blocks: blocks.sort() };
+  };
+  const [ours, theirs] = [undecided(mechanic(`${now}\n`)), undecided(mechanic(before.stdout))];
+  assert.equal(ours.rest, theirs.rest);
+  assert.deepEqual(ours.blocks, theirs.blocks);
+  assert.ok(theirs.blocks.length > 0);
+  assert.match(now, /^undecided, files already show an option \(\d+\): confirm in the code, then record$/m, 'the fixture exercises the grouping');
 });
 
 test('recheck due ages a watchlist, bake-off or outside-catalogue pick past 182 days, advisory and never counted', () => {

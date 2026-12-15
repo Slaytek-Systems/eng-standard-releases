@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.54.0 (15 Dec 2026)
+
+Brownfield audits get clearer first passes. `eng scan` prints a `git:` line that warns when HEAD differs from
+`origin/main` (read from ref files only, no git command), lists suppression and baseline files such as
+`oxlint-suppressions.json` as `ratchet baselines`, prints undecided areas whose files already show an option in their
+own block (`matched` in `--json`), and adds a `baseline pass:` line for a pre-0.30 record with no decisions. The
+eng-mechanic skill adds a preflight step, splits brownfield calls into Tier 1 (the safety floor, fixed now) and Tier 2
+(stack, layout and paradigm rewrites, an opt-in bet), and grades a baselined, shrinking wall as `ratchet`. A sixth
+eval, `brownfield-rewrite-trap`, checks all three. No catalogue option changes state.
+
 ## 0.53.2 (15 Dec 2026)
 
 Four catalogue updates, checked live on 15 Dec 2026; no option changes state and no epoch moves.
