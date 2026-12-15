@@ -12,7 +12,15 @@ decisive end state backed by numbers you measured, in landing order. A plan some
   areas under one architectural call is expected, so the verdict stays 3 to 7 calls and under about 3,000 words.
 - **Decisive.** Each call states one end state. "They are bets, not options." No menus, no "consider".
 - **Measured.** Every claim has a count, a `path:line` or a `git log` figure you re-measured yourself; an earlier number is a lead.
-- **Full strength.** The adopted pick whose `when` fits is the target unless evidence says stay. Blast radius never softens it.
+- **Two tiers.** Never pitch a stack rewrite at the weight of a security fix.
+  - **Tier 1, the safety floor: fix now.** Exploitable advisories and version traps, missing secrets scanning, broken
+    CI gates, unguarded data-loss or auth holes, and a `rejected` option whose `why` is a security or data-loss hazard.
+    Blast radius never excuses these.
+  - **Tier 2, stack, layout and paradigm shifts: an opt-in bet.** A package-manager, monorepo-layout or paradigm rewrite
+    across working code. Default to a *Keep* line: record the working pick (its option id, or `choice: outside-catalogue`
+    with `using:` and `reason:`) with the trigger that reopens it. Make it a call only when a `migrate_when` trigger
+    fired, measured pain argues for it, or the owner asks. Any other `rejected` option in use is a Tier 2 removal call, never a keep.
+  - Greenfield repos and net-new modules take the adopted pick at full strength.
 
 ## Diagnostic instincts
 
@@ -28,12 +36,16 @@ decisive end state backed by numbers you measured, in landing order. A plan some
 
 ## 1. Work in four passes, and read the graph
 
+0. **Preflight.** Read the scan's `git:` line. When HEAD differs from `origin/<default>`, say so at the top and check
+   each gap against trunk (`git log HEAD..origin/<default>`, the file on trunk) so a fix trunk already holds is not a
+   current gap. Keep local install drift (stale `node_modules` against the lockfile) out of the calls: it is a reinstall.
+   A `baseline pass:` line, or an `undecided, files already show an option` block, marks confirm-and-record areas, not gaps.
 1. **Inventory.** `eng scan`, `eng catalogue --summary`, then step 2. Take each count the scan prints; never count by hand.
 2. **Domain sweeps**, stack, then verification, then delivery: `eng catalogue <domain>`. For each adopted tool the repo
    runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
    and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call.
    Where the harness can delegate, the sweeps may run as parallel read-only helpers.
-3. **Failure modes.** `eng catalogue --failures`; grade every entry wall, prose-only or uncovered, with evidence.
+3. **Failure modes.** `eng catalogue --failures`; grade every entry wall, ratchet, prose-only or uncovered, with evidence.
 4. **Synthesis, then a second read.** Write the document (step 5), then reread it fresh and read-only: no *Record as-is*
    line overclaims, every failure mode has a row, and every installed tool with `how:` has a *Traps checked* line.
 
@@ -59,7 +71,7 @@ measured at; pin that commit and say so if the product moves faster than you can
 | Domain shape | Flat folders by file count, largest modules by lines, exported functions with no caller, status flags patched from many places |
 | Process bloat | Files under `docs/`, agent and harness folders, `AGENTS.md` lines with no observed failure behind them or that a check could enforce, its commit count, the most-changed files in `git log` |
 | Verification wiring | Which tests and e2e suites CI actually runs; checks that pin a count instead of a behaviour; for each repo-owned wall, the fixture or test that shows it fail, or none (then its call's first proof step plants a violation and watches the wall fail) |
-| Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. Every uncovered one lands in a call or under **Stop now** |
+| Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), ratchet (a wall on every new line beside a tracked legacy baseline that only shrinks, such as the scan's `ratchet baselines`, with the check that rejects growth seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. Every uncovered one lands in a call or under **Stop now** |
 | Dead references | Commands, scripts or tools the docs name that no longer exist |
 | Verification loop | The scan's `pstack:` line: repo `verify-*` and formal verify skills, and whether a schedule runs them and `maintain-verification-skill`. Open each skill and check its feature map against the app's current routes and commands |
 
@@ -97,9 +109,10 @@ recheck trigger), or here is what the standard suggests for this kind of app and
 Never block on X or invent a rule for it. A kept X goes in catalogue gaps with that reason and trigger, never as `choice: X` (drift).
 
 List every area where the repo's current choice differs from the adopted option its `when` fits. Each one lands as a
-call or as a named step in the sequence, last where the port should be last. Never drop one silently.
+call, a named step in the sequence (last where the port should be last), or a Tier 2 *Keep* line. Never drop one silently.
 
 Every call has:
+- **Tier.** 1 or 2, per the altitude bar. Tier 1 calls come first.
 - **End state.** What is true when it is done. Concrete enough that a builder knows when to stop.
 - **Why.** The measured evidence. Lead with the number that would surprise the owner.
 - **Kills.** What gets deleted: services, tables, scripts, folders, findings from any earlier review it resolves.
@@ -110,6 +123,7 @@ Every call has:
 
 ## 4. Sequence: order by what makes the next call cheaper
 
+0. **Tier 1 floor first,** in-place, before any Tier 2 call.
 1. **Subtract and instrument first.** Delete process bloat, dead code and uncalled functions; wire observability.
 2. **Ownership next.** One system of record, then logic into versioned domain code with its data, one flow at a time.
 3. **Models with ownership.** Error, effect and domain models convert in the change that moves each module, once.
@@ -128,7 +142,7 @@ Read-only review of <repo> on branch `<branch>`, at `<sha>` (`<behind>` commits 
 <One paragraph. What the product is, what is structurally wrong, the two or three numbers that prove it, the one
 thing that is good. End with: "My calls are below. They are bets, not options.">
 
-## Call 1. <The end state, as one sentence.>
+## Call 1 (Tier 1). <The end state, as one sentence.>
 <**End state.**, **Why.** (counts, `path:line`), **Kills.** and **Blast radius & mode.**, each as step 3 defines it.>
 
 ## The sequence
@@ -137,13 +151,16 @@ thing that is good. End with: "My calls are below. They are bets, not options.">
 ## Record as-is in `eng.config.yml`
 <One line per undecided area whose code, layout and enforcement meet the adopted option's name and how.contract, with the evidence.>
 
+## Keep (Tier 2)
+<One line per working pick that differs from the adopted option with no trigger fired: the record, the measured reason, the reopening trigger.>
+
 ## Traps checked
 <One line per installed tool with `how:`: its option, then each trap hit (`path:line`) or clear, with the files read.>
 
 ## Failure modes
 | id | grade | evidence |
 |---|---|---|
-<One row per `eng catalogue --failures` entry, none skipped: wall, prose-only or uncovered, with `path:line` or the check.>
+<One row per `eng catalogue --failures` entry, none skipped: wall, ratchet, prose-only or uncovered, with `path:line` or the check.>
 
 ## Not applicable
 <One line per undecided area this repo has no use for, with the measured reason.>
@@ -171,7 +188,7 @@ settled picks only on contrary measurements.
 
 ## Example call (synthetic: the repo, paths and numbers are invented; keep client data out of shared examples)
 
-> ## Call 2. Postgres owns every invoice. The search index becomes a copy that one writer rebuilds.
+> ## Call 2 (Tier 2). Postgres owns every invoice. The search index becomes a copy that one writer rebuilds.
 >
 > **End state.** An invoice is one Postgres row. One worker writes the search index from it and nothing else writes
 > the index. You can drop the index and rebuild it. `billing-sync` and both reconciliation crons are gone.

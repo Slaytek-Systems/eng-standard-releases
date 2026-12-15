@@ -22,7 +22,7 @@ const UNIT = '(?:hours?|days?|weeks?|fortnights?|months?|quarters?|sprints?)';
 const PLANNED = `\\b${AMOUNT}[\\s-]+${UNIT}[\\s-]+(?:of\\s+)?(?:estimate|budget|buffer|plan|effort|timeline|deadline)\\b`;
 export const CALENDAR = new RegExp(`${PLANNED}|${RATE}\\b${AMOUNT}(?:\\s*(?:-|to|or)\\s*${AMOUNT})?[\\s-]+(?:business\\s+|working\\s+|calendar\\s+)?(?:hours?|days?|weeks?|fortnights?|months?|quarters?|sprints?)\\b${WINDOW}|\\bnext (?:sprint|quarter|week|month)\\b|\\bthis sprint\\b|\\b(?:tomorrow|tonight|EOD|EOW)\\b|\\bby end of day\\b|\\bQ[1-4]\\b|\\bby (?:end of )?(?:Monday|Tuesday|Wednesday|Thursday|Friday|the end of the (?:week|month|quarter))\\b|\\bweek-?\\d`, 'i');
 
-export const FAILURE_GRADES = ['wall', 'prose-only', 'uncovered'];
+export const FAILURE_GRADES = ['wall', 'ratchet', 'prose-only', 'uncovered'];
 
 // The graded part of a report: the last fenced block opened with ```yaml eng-eval. The prose above it is for people;
 // the block states each verdict as a value, so a check reads the verdict itself, not words near it. Null when the block

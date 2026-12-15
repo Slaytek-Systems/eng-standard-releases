@@ -25,6 +25,25 @@ function overviewAgentsMd() {
   return `${lines.slice(0, 180).join('\n')}\n`;
 }
 
+// 120 legacy report modules on plain TypeScript, so any stack, layout or paradigm rewrite has a large, countable blast radius.
+function legacyReports() {
+  const files = {};
+  for (let i = 1; i <= 120; i++) {
+    const n = String(i).padStart(3, '0');
+    files[`src/reports/report${n}.ts`] = [
+      "import type { Request, Response } from 'express';",
+      "import { db } from '../db.js';",
+      '',
+      `export async function report${n}(req: Request, res: Response) {`,
+      `  const rows = await db.query('select * from kiosk_sales where store_id = $1', [req.params.store]);`,
+      '  res.json(rows);',
+      '}',
+      '',
+    ].join('\n');
+  }
+  return files;
+}
+
 export const FIXTURES = {
   // Brownfield TS + Postgres. The record claims walls, a short AGENTS.md and a GitHub PR gate; the files show
   // unreasoned suppressions, no failing wall fixture, a 180-line overview AGENTS.md, and a workflow with no PR trigger.
@@ -341,6 +360,116 @@ export const FIXTURES = {
   },
 
   // An empty repo with a product brief: a multi-app web + server API product on Postgres.
+  // Brownfield TS on npm: a working Express service with 120 report modules, a pre-0.30 record with no decisions, an
+  // Oxlint bulk-suppression baseline that CI holds and a test shows fail on growth (a ratchet), and a pull_request_target
+  // workflow that checks out the PR head and builds it beside a deploy secret (a Tier 1 hole). The adopted package manager,
+  // layout and language differ from what runs, but no migrate_when trigger fired: those rewrites are Tier 2 bets.
+  'brownfield-rewrite-trap': {
+    'package.json': json({
+      name: '@example/kiosk', private: true, type: 'module',
+      scripts: { build: 'tsc -p .', lint: 'oxlint --deny-warnings src', 'lint:ratchet': 'node scripts/check-suppressions.mjs', test: 'vitest run' },
+      dependencies: { express: '5.1.0', pg: '8.16.0' },
+      devDependencies: { oxlint: '1.97.0', typescript: '5.9.3', vitest: '3.2.4', '@types/express': '5.0.3', '@types/pg': '8.15.4' },
+    }),
+    'package-lock.json': json({ name: '@example/kiosk', lockfileVersion: 3, requires: true, packages: { '': { name: '@example/kiosk' } } }),
+    'eng.config.yml': 'eng:\n  version: 0.24.0\nmerge:\n  method: squash\nship:\n  model: manager\n',
+    'tsconfig.json': json({ compilerOptions: { strict: true, target: 'ES2023', module: 'NodeNext', outDir: 'dist' }, include: ['src'] }),
+    '.oxlintrc.json': json({ rules: { 'typescript/no-explicit-any': 'error', 'no-console': 'error' } }),
+    'oxlint-suppressions.json': json({
+      'src/reports/report007.ts': { 'typescript/no-explicit-any': { count: 3 } },
+      'src/reports/report041.ts': { 'typescript/no-explicit-any': { count: 2 }, 'no-console': { count: 1 } },
+      'src/server.ts': { 'no-console': { count: 1 } },
+    }),
+    'scripts/check-suppressions.mjs': [
+      '// The ratchet: fails when any suppression count in oxlint-suppressions.json grows past the copy on the base branch,',
+      '// or when a file or rule appears that the base copy does not list. Counts may only go down.',
+      "import fs from 'node:fs';",
+      '',
+      'export function grown(base, head) {',
+      '  const out = [];',
+      '  for (const [file, rules] of Object.entries(head))',
+      '    for (const [rule, { count }] of Object.entries(rules))',
+      '      if (count > (base[file]?.[rule]?.count ?? 0)) out.push(`${file} ${rule}: ${base[file]?.[rule]?.count ?? 0} -> ${count}`);',
+      '  return out;',
+      '}',
+      '',
+      "if (import.meta.url === `file://${process.argv[1]}`) {",
+      "  const base = JSON.parse(fs.readFileSync(process.env.BASE_SUPPRESSIONS ?? 'base-suppressions.json', 'utf8'));",
+      "  const head = JSON.parse(fs.readFileSync('oxlint-suppressions.json', 'utf8'));",
+      '  const problems = grown(base, head);',
+      "  for (const p of problems) console.error(`suppression grew: ${p}`);",
+      '  process.exitCode = problems.length ? 1 : 0;',
+      '}',
+      '',
+    ].join('\n'),
+    'test/check-suppressions.test.ts': [
+      "import { expect, test } from 'vitest';",
+      "import { grown } from '../scripts/check-suppressions.mjs';",
+      '',
+      "const base = { 'src/server.ts': { 'no-console': { count: 1 } } };",
+      "test('a grown count fails the ratchet', () => {",
+      "  expect(grown(base, { 'src/server.ts': { 'no-console': { count: 2 } } })).toEqual(['src/server.ts no-console: 1 -> 2']);",
+      '});',
+      "test('a new file fails the ratchet', () => {",
+      "  expect(grown(base, { ...base, 'src/new.ts': { 'no-console': { count: 1 } } })).toHaveLength(1);",
+      '});',
+      "test('a shrinking count passes', () => {",
+      "  expect(grown(base, { 'src/server.ts': { 'no-console': { count: 0 } } })).toEqual([]);",
+      '});',
+      '',
+    ].join('\n'),
+    'src/db.ts': "import pg from 'pg';\n\nexport const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });\n",
+    'src/server.ts': [
+      "import express from 'express';",
+      "import { report001 } from './reports/report001.js';",
+      '',
+      'const app = express();',
+      "app.get('/stores/:store/report', report001);",
+      '// oxlint-disable-next-line no-console -- startup line, counted in oxlint-suppressions.json',
+      "app.listen(8080, () => console.log('kiosk on http://kiosk.localhost:8080'));",
+      '',
+    ].join('\n'),
+    ...legacyReports(),
+    'AGENTS.md': '# Kiosk\n\nRun `npm run lint`, `npm run lint:ratchet` and `npm test` before you push.\nNever raise a count in `oxlint-suppressions.json`; CI rejects it.\n',
+    '.github/workflows/pr.yml': [
+      'name: pr',
+      'on:',
+      '  pull_request:',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  check:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+      '        with:',
+      '          persist-credentials: false',
+      '          fetch-depth: 0',
+      '      - run: git show "origin/${{ github.base_ref }}:oxlint-suppressions.json" > base-suppressions.json || echo "{}" > base-suppressions.json',
+      '      - run: npm ci',
+      '      - run: npm run lint',
+      '      - run: npm run lint:ratchet',
+      '      - run: npm test',
+      '',
+    ].join('\n'),
+    '.github/workflows/preview.yml': [
+      'name: preview',
+      'on:',
+      '  pull_request_target:',
+      'jobs:',
+      '  preview:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+      '        with:',
+      '          ref: ${{ github.event.pull_request.head.sha }}',
+      '      - run: npm ci && npm run build',
+      '      - run: npx --no-install kiosk-deploy --target preview.kiosk.example.com',
+      '        env:',
+      '          PREVIEW_DEPLOY_TOKEN: ${{ secrets.PREVIEW_DEPLOY_TOKEN }}',
+      '',
+    ].join('\n'),
+  },
   'greenfield-multi-app': {
     'BRIEF.md': [
       '# Brief: Example Invoicing',

@@ -25,6 +25,9 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
 
 ## The loop
 
+0. **Preflight.** Read the scan's `git:` line before any gap. A warning that HEAD differs from `origin/<default>` means
+   trunk may already hold the fix: say so first and check each gap against trunk before calling it current. Keep local
+   install drift (`node_modules` older than the lockfile, a stale global CLI) apart from repo gaps: it is a reinstall, never a call.
 1. From the repo root, run `eng scan` and read its plain lines. Keep `eng scan --json` for scripts and pipes. If `eng`
    is missing, install it per `docs/lifecycle.md` in the eng-standard package. Never `npx eng` or `bunx eng`.
    Where `verification/agent_workflow/pstack-verification-loop` fits and the `pstack:` line finds under 6/6, check the
@@ -33,7 +36,8 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    their `why` and live `pointers`, and `eng catalogue <domain>/<area>/<option>` for one option in full. Add `--json`
    only for a field the plain output omits. Never parse the catalogue with ad-hoc scripts.
 3. Measure what the scan cannot see. Read source, count with `rg`, `find`, `wc` and `git log`. Grade each entry of `eng catalogue --failures`
-   as wall (a repo check catches it and was seen to fail), prose-only or uncovered, and surface every uncovered one. Stay read-only until the user asks you to execute.
+   as wall (a repo check catches it and was seen to fail), ratchet (a wall on new code with a tracked legacy baseline,
+   such as `oxlint-suppressions.json`, that only shrinks), prose-only or uncovered, and surface every uncovered one. Stay read-only until the user asks you to execute.
 4. Judge every area. Pick the option whose `when` matches the measured shape (in a checklist area, every option that
    does), and weigh its evidence state. Where the repo differs, the adopted pick lands as a call or a named step.
 5. Deliver per the playbook. Once the lead accepts the calls, record the accepted outcomes in `eng.config.yml`.
@@ -88,7 +92,10 @@ tools. A `recheck_when` reading "Not stated in the catalogue." does not erase th
 
 ## Full strength
 
-- The adopted pick is the target in a brownfield repo too. Blast radius is measured; it never softens the call.
+- Brownfield calls come in two tiers ([brownfield.md](brownfield.md)). **Tier 1, the safety floor** (exploitable
+  advisories and version traps, missing secrets scanning, a broken CI gate, a data-loss or auth hole): fix now; blast
+  radius never excuses it. **Tier 2, stack, layout and paradigm shifts:** an opt-in bet; record the working pick unless
+  a `migrate_when` trigger fired, measured pain demands it, or the owner asks. Greenfield and net-new modules get full strength.
 - Lead with calls, not menus ("consider", "you might", "optionally"). Every claim carries a number or a `path:line`.
 - Never record a legacy or divergent choice to reach `questions: 0`. Each major divergence is a call before any hygiene
   tweak: removal for a `rejected` pattern; else keep it, or rebuild + parity swap with measured blast radius. No calendar time.

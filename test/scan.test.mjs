@@ -81,7 +81,7 @@ test('facts on a bun + convex fixture', () => {
   assert.deepEqual(facts.delivery.workflows, [{ file: 'ci.yml', runs_on: ['ubuntu-latest'], on: ['pull_request', 'push'], tags: false }]);
   assert.equal(facts.delivery.buildkite, false);
   assert.deepEqual(facts.delivery.release_tooling, []);
-  assert.deepEqual(facts.delivery.record, { decisions: {}, old_shape: [] });
+  assert.deepEqual(facts.delivery.record, { decisions: {}, old_shape: [], baseline_pass: false });
 });
 
 test('CLAUDE.md counts as present as a regular file, or as a symlink to a regular file beside it', () => {
@@ -538,7 +538,8 @@ test('eng scan --json prints exactly nearest_config, machine, facts, questions, 
   assert.ok(Array.isArray(doc.questions) && doc.questions.length > 0);
   assert.ok(Array.isArray(doc.pointers) && doc.pointers.length > 0);
   for (const q of doc.questions) {
-    const optional = ['detected', 'multi'].filter(key => Object.hasOwn(q, key));
+    const optional = ['detected', 'multi', 'matched'].filter(key => Object.hasOwn(q, key));
+    assert.equal(Object.hasOwn(q, 'matched'), q.kind === 'undecided', `${q.area}: only an undecided question says matched`);
     assert.deepEqual(Object.keys(q).sort(), ['area', 'domain', 'kind', 'note', 'options', 'question', 'recorded', ...optional].sort());
     assert.equal(q.multi === true, ['secrets', 'verification', 'security', 'ci_gate'].includes(q.area), `${q.area}: only a checklist area says multi`);
     assert.ok(['undecided', 'migrate', 'drift'].includes(q.kind), 'the fixture records no pick a shift wakes, so nothing revisits');
@@ -547,7 +548,7 @@ test('eng scan --json prints exactly nearest_config, machine, facts, questions, 
   assert.equal(human.status, 0, human.stderr);
   assert.match(human.stdout, /^eng scan: /);
   assert.match(human.stdout, /^questions: \d+ \(/m);
-  assert.match(human.stdout, /^undecided:$/m);
+  assert.match(human.stdout, /^undecided(?::|, files already show an option \(\d+\): confirm in the code, then record)$/m);
   assert.match(human.stdout, /^pointers: \d+\.$/m);
 });
 
@@ -1798,4 +1799,141 @@ test('a private package with a recorded release_cutting choices list gets its dr
   assert.match(text, /delivery\/release_cutting: .*decisions\.release_cutting\.choices is for checklist areas/);
   assert.doesNotMatch(text, /^skipped: delivery\/release_cutting/m);
   assert.match(eng(scratch({ 'package.json': JSON.stringify({ name: 'demo', private: true }) }), 'scan').stdout, /^skipped: delivery\/release_cutting \(private package\)$/m, 'an unrecorded one is still skipped');
+});
+
+// 0.54.0: brownfield preflight facts. Every git layout below is synthetic: plain files, no git command, no network.
+const A = 'a'.repeat(40), B = 'b'.repeat(40), C = 'c'.repeat(40);
+test('eng scan reads HEAD against origin trunk from ref files, and warns when they differ', () => {
+  const ahead = scratch({ '.git/HEAD': 'ref: refs/heads/feature/kiosk\n', '.git/refs/heads/feature/kiosk': `${A}\n`,
+    '.git/refs/remotes/origin/main': `${B}\n` });
+  assert.deepEqual(collectFacts(ahead).repo.git,
+    { branch: 'feature/kiosk', detached: false, head: A, trunk: 'origin/main', trunk_head: B, matches_trunk: false });
+  assert.match(eng(ahead, 'scan').stdout,
+    /^git: branch feature\/kiosk at aaaaaaaaaaaa; warning: HEAD differs from origin\/main at bbbbbbbbbbbb \(as of the last fetch\): verify against trunk/m);
+  // packed-refs, and origin/HEAD naming master over main.
+  const packed = scratch({ '.git/HEAD': 'ref: refs/heads/master\n',
+    '.git/packed-refs': `# pack-refs with: peeled fully-peeled sorted\n${C} refs/heads/master\n${A} refs/remotes/origin/main\n${C} refs/remotes/origin/master\n`,
+    '.git/refs/remotes/origin/HEAD': 'ref: refs/remotes/origin/master\n' });
+  assert.deepEqual(collectFacts(packed).repo.git,
+    { branch: 'master', detached: false, head: C, trunk: 'origin/master', trunk_head: C, matches_trunk: true });
+  assert.match(eng(packed, 'scan').stdout, /^git: branch master at cccccccccccc; matches origin\/master as of the last fetch$/m);
+  // Detached, with no remote ref at all.
+  const lone = scratch({ '.git/HEAD': `${A}\n` });
+  assert.deepEqual(collectFacts(lone).repo.git,
+    { branch: null, detached: true, head: A, trunk: null, trunk_head: null, matches_trunk: null });
+  assert.match(eng(lone, 'scan').stdout, /^git: detached HEAD at aaaaaaaaaaaa; no origin\/main or origin\/master ref, so trunk is unchecked$/m);
+  // No .git: nothing, and the report has no git line.
+  const none = scratch({ 'package.json': json({ name: 'no-git-fixture' }) });
+  assert.equal(collectFacts(none).repo.git, null);
+  assert.doesNotMatch(eng(none, 'scan').stdout, /^git:/m);
+});
+
+test('a linked worktree reads HEAD from its gitdir and the refs from the common folder', () => {
+  const main = scratch({ '.git/refs/heads/topic': `${A}\n`, '.git/refs/remotes/origin/main': `${B}\n`,
+    '.git/worktrees/topic/HEAD': 'ref: refs/heads/topic\n', '.git/worktrees/topic/commondir': '../..\n' });
+  const tree = scratch({ '.git': `gitdir: ${path.join(main, '.git/worktrees/topic')}\n` });
+  // Without the back-pointer git writes in the worktree's folder, the pointer is not trusted.
+  assert.equal(collectFacts(tree).repo.git, null);
+  fs.writeFileSync(path.join(main, '.git/worktrees/topic/gitdir'), `${path.join(tree, '.git')}\n`);
+  assert.deepEqual(collectFacts(tree).repo.git,
+    { branch: 'topic', detached: false, head: A, trunk: 'origin/main', trunk_head: B, matches_trunk: false });
+  // A relative gitdir resolves from the worktree root.
+  const sibling = path.join(path.dirname(main), `${path.basename(main)}-wt`);
+  fs.mkdirSync(sibling);
+  TMP.push(sibling);
+  fs.writeFileSync(path.join(sibling, '.git'), `gitdir: ../${path.basename(main)}/.git/worktrees/topic\n`);
+  assert.equal(collectFacts(sibling).repo.git, null, 'the back-pointer names the other checkout');
+  fs.writeFileSync(path.join(main, '.git/worktrees/topic/gitdir'), `${path.join(sibling, '.git')}\n`);
+  assert.equal(collectFacts(sibling).repo.git.head, A);
+  // Review round 2: a linked worktree folder under worktrees/ is not followed, even with both pointers in place.
+  const decoy = scratch({ 'HEAD': `${C}\n`, 'commondir': `${path.join(main, '.git')}\n` });
+  fs.symlinkSync(decoy, path.join(main, '.git/worktrees/decoy'));
+  const viaLink = scratch({ '.git': `gitdir: ${path.join(main, '.git/worktrees/decoy')}\n` });
+  fs.writeFileSync(path.join(decoy, 'gitdir'), `${path.join(viaLink, '.git')}\n`);
+  const opened = [];
+  const spy = { ...fs, readFileSync: (file, ...rest) => { opened.push(String(file)); return fs.readFileSync(file, ...rest); } };
+  assert.equal(collectFacts(viaLink, spy).repo.git, null);
+  assert.deepEqual(opened.filter(file => file.includes('decoy') || file.startsWith(decoy)), [], 'nothing under the linked folder is opened');
+  // A link higher up the path is refused the same way: the worktree folder reached through a linked parent.
+  const alias = `${main}-alias`;
+  fs.symlinkSync(main, alias);
+  TMP.push(alias);
+  const viaParent = scratch({ '.git': `gitdir: ${path.join(alias, '.git/worktrees/topic')}\n` });
+  opened.length = 0;
+  assert.equal(collectFacts(viaParent, spy).repo.git, null);
+  assert.deepEqual(opened.filter(file => file.startsWith(alias)), [], 'nothing is read through the linked parent');
+  // A pointer outside a worktrees/ folder (a submodule, or anywhere else) reads as no checkout.
+  const elsewhere = scratch({ 'meta/HEAD': `${A}\n`, 'meta/commondir': '..\n' });
+  const pointed = scratch({ '.git': `gitdir: ${path.join(elsewhere, 'meta')}\n` });
+  fs.writeFileSync(path.join(elsewhere, 'meta/gitdir'), `${path.join(pointed, '.git')}\n`);
+  assert.equal(collectFacts(pointed).repo.git, null);
+  // A .git file with no gitdir line is no checkout.
+  assert.equal(collectFacts(scratch({ '.git': 'not a pointer\n' })).repo.git, null);
+  // Review round 4: two failed lookups are no match. The back-pointer names a missing path and the checkout's .git
+  // vanishes after it is read, so both real paths are unknown.
+  fs.writeFileSync(path.join(main, '.git/worktrees/topic/gitdir'), `${path.join(main, 'gone/.git')}\n`);
+  const vanished = { ...fs, realpathSync: (file, ...rest) => {
+    if (String(file) === path.join(tree, '.git')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    return fs.realpathSync(file, ...rest);
+  } };
+  assert.equal(collectFacts(tree, vanished).repo.git, null);
+});
+
+test('a linked .git folder or a linked refs folder is never followed', () => {
+  const real = scratch({ '.git/HEAD': `${A}\n`, '.git/refs/remotes/origin/main': `${B}\n` });
+  const linked = scratch({});
+  fs.symlinkSync(path.join(real, '.git'), path.join(linked, '.git'));
+  assert.equal(collectFacts(linked).repo.git, null);
+  const refs = scratch({ '.git/HEAD': `${A}\n` });
+  fs.mkdirSync(path.join(refs, '.git/refs'), { recursive: true });
+  fs.symlinkSync(path.join(real, '.git/refs/remotes'), path.join(refs, '.git/refs/remotes'));
+  assert.equal(collectFacts(refs).repo.git.trunk, null, 'the remote refs behind a linked folder are not read');
+});
+
+test('a ref name that climbs out of the git folder is never opened', () => {
+  const dir = scratch({ '.git/HEAD': 'ref: refs/heads/../../../outside\n', 'outside': `${A}\n`,
+    '.git/refs/remotes/origin/HEAD': 'ref: refs/remotes/origin/../../../../outside\n', '.git/refs/remotes/origin/main': `${B}\n` });
+  assert.deepEqual(collectFacts(dir).repo.git,
+    { branch: null, detached: false, head: null, trunk: 'origin/main', trunk_head: B, matches_trunk: null });
+  const reads = [];
+  const io = { ...fs, readFileSync: (file, ...rest) => { reads.push(String(file)); return fs.readFileSync(file, ...rest); } };
+  collectFacts(dir, io);
+  assert.ok(!reads.some(file => file === path.join(dir, 'outside')), 'the climbing ref is not read');
+});
+
+test('eng scan lists ratchet baselines in the root and in members', () => {
+  const dir = scratch({ 'package.json': json({ name: 'ratchet-fixture', workspaces: ['packages/*'] }),
+    'oxlint-suppressions.json': '{}\n', 'packages/api/package.json': json({ name: 'api' }),
+    'packages/api/eslint-suppressions.json': '{}\n', 'packages/api/.basedpyright/baseline.json': '{}\n',
+    'packages/api/.betterer.results.bak': '', 'suppressions.json': '{}\n' });
+  assert.deepEqual(collectFacts(dir).verification.ratchet_files,
+    ['oxlint-suppressions.json', 'packages/api/eslint-suppressions.json', 'packages/api/.basedpyright/baseline.json']);
+  assert.match(eng(dir, 'scan').stdout,
+    /; ratchet baselines oxlint-suppressions\.json, packages\/api\/eslint-suppressions\.json, packages\/api\/\.basedpyright\/baseline\.json$/m);
+  const plain = scratch({ 'package.json': json({ name: 'plain-fixture' }) });
+  assert.deepEqual(collectFacts(plain).verification.ratchet_files, []);
+  assert.doesNotMatch(eng(plain, 'scan').stdout, /ratchet baselines/);
+});
+
+test('a first scan groups undecided areas the files already answer, and a pre-0.30 record gets a baseline-pass note', () => {
+  const files = { 'package.json': json({ name: 'baseline-fixture', packageManager: 'pnpm@10.0.0' }), 'pnpm-lock.yaml': '' };
+  const old = scratch({ ...files, 'eng.config.yml': 'ship:\n  model: manager\nmerge:\n  squash: true\nstack:\n  defaults:\n    language: typescript-effect\n' });
+  const doc = JSON.parse(eng(old, 'scan', '--json').stdout);
+  assert.equal(doc.facts.delivery.record.baseline_pass, true);
+  assert.match(doc.questions.find(q => q.domain === 'legacy').note, /top-level keys merge, ship are no longer read/);
+  const undecided = doc.questions.filter(q => q.kind === 'undecided');
+  assert.deepEqual(undecided.filter(q => q.matched).map(q => q.area), ['package_manager']);
+  assert.ok(undecided.filter(q => !q.matched).length > 10);
+  const human = eng(old, 'scan').stdout;
+  assert.match(human, /^baseline pass: this record has the pre-0\.30 shape and no decisions\. .*Tier 1 safety floor.*Tier 2/m);
+  const matchedHeader = human.indexOf('undecided, files already show an option (1): confirm in the code, then record\n  stack/package_manager:');
+  const rest = human.indexOf(`undecided, nothing detected (${undecided.length - 1}):`);
+  assert.ok(matchedHeader > 0 && rest > matchedHeader, 'the matched block prints first');
+  assert.doesNotMatch(human, /^undecided:$/m);
+  // A recorded decision ends the baseline pass, and nothing matched keeps the old single block.
+  const settled = scratch({ ...files, 'eng.config.yml': 'merge:\n  squash: true\ndecisions:\n  package_manager:\n    choice: pnpm-viteplus\n    reason: "synthetic"\n' });
+  assert.equal(collectFacts(settled).delivery.record.baseline_pass, false);
+  const settledHuman = eng(settled, 'scan').stdout;
+  assert.doesNotMatch(settledHuman, /^baseline pass:/m);
+  assert.match(settledHuman, /^undecided:$/m);
 });
