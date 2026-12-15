@@ -1,0 +1,25 @@
+# eng-standard
+
+> Slaytek Systems’ engineering standard for coding agents. Scan a repo, check decisions against source and upstream guidance, and explain what needs attention.
+
+## Start here
+
+- [README](README.md) — Save, inspect and run the machine installer. The npm package named `eng` is unrelated.
+- [Lifecycle](docs/lifecycle.md) — Installation, updates, scan output and the repo’s decision record.
+- [Mechanic skill](skills/eng-mechanic/SKILL.md) — How to assess an existing repo or plan a new one.
+
+## Review a repo
+
+1. From the target repo root, run `eng scan` and `eng catalogue --summary`. Read the skill named on the `mechanic:` line when present.
+2. For each relevant choice, run `eng catalogue <domain>/<area>/<option>`. Check the installed release, read its guide and follow the upstream links. If the docs disagree with the installed release, follow the installed release and report the gap.
+3. Inspect source and tests. Use `eng catalogue --failures` to identify missing checks. A quiet scan proves nothing about runtime behavior.
+4. Cite files and lines, explain the consequence and propose a way to verify each recommendation. Keep the repo read-only until the owner approves changes.
+
+## Catalogue sources
+
+- [Stack](standard/stack.yml) — What to build with.
+- [Verification](standard/verification.yml) — How to catch regressions.
+- [Delivery](standard/delivery.yml) — How changes reach production.
+- [Failure modes](standard/failure-modes.yml) — Common agent mistakes and what catches them.
+
+Published by [Slaytek Systems](https://github.com/Slaytek-Systems) under the [MIT license](LICENSE).

@@ -9,7 +9,8 @@ import { spawnSync } from 'node:child_process';
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n').filter(f => f && fs.existsSync(path.join(ROOT, f)));
-const OWN_DOCS = files.filter(f => f.endsWith('.md') && !f.startsWith('test/') && f !== 'CHANGELOG.md');
+// llms.txt, the agents' entry point, is Markdown under another name and is checked the same way.
+const OWN_DOCS = files.filter(f => (f.endsWith('.md') || f === 'llms.txt') && !f.startsWith('test/') && f !== 'CHANGELOG.md');
 const HALLWAY = ['scan', 'catalogue'];
 const help = spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), '--help'], { encoding: 'utf8' }).stdout;
 const COMMANDS = [...help.matchAll(/^ {2}eng ([a-z][a-z0-9-]*)/gm)].map(m => m[1]);
@@ -39,12 +40,16 @@ test('every `eng <command>` a doc names exists', () => {
   assert.deepEqual(bad, [], 'a command the 0.14.0 cut removed, or a typo');
 });
 
+// The public snapshot adds LICENSE (scripts/export-public.mjs); this private repo (package.json private) has none, so
+// here a link to it resolves in the snapshot. A public checkout must have its own.
+const EXPORT_ADDS = JSON.parse(read('package.json')).private === true ? ['LICENSE'] : [];
+
 test('relative links in this repo\'s docs resolve', () => {
   const bad = [];
   for (const f of OWN_DOCS) for (const m of read(f).matchAll(/\]\(([^)\s]+)\)/g)) {
     const t = m[1].split('#')[0];
     if (!t || /^[a-z]+:/i.test(t)) continue;
-    if (!fs.existsSync(path.resolve(ROOT, path.dirname(f), t))) bad.push(`${f}: ${m[1]}`);
+    if (!fs.existsSync(path.resolve(ROOT, path.dirname(f), t)) && !EXPORT_ADDS.includes(path.join(path.dirname(f), t))) bad.push(`${f}: ${m[1]}`);
   }
   assert.deepEqual(bad, []);
 });

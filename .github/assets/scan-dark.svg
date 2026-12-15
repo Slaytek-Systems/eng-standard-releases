@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390" role="img" aria-label="Animated eng scan output catching drift and a Convex security revisit">
+  <style>
+    .f { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; }
+    .dim { fill: #848B83; }
+    .txt { fill: #E6E3DA; }
+    .green { fill: #4CC38A; }
+    .amber { fill: #E2A336; }
+    .red { fill: #E5484D; }
+    .orange { fill: #FF5A1F; }
+    /* Start on the full hero frame (0-35%) so static renders and first glance show the payoff immediately, then replay cleanly */
+    @keyframes r1 { 0%, 36% { opacity: 1; } 38%, 44% { opacity: 0; } 46%, 100% { opacity: 1; } }
+    @keyframes r2 { 0%, 36% { opacity: 1; } 38%, 52% { opacity: 0; } 54%, 100% { opacity: 1; } }
+    @keyframes r3 { 0%, 36% { opacity: 1; } 38%, 60% { opacity: 0; } 63%, 100% { opacity: 1; } }
+    @keyframes r4 { 0%, 36% { opacity: 1; } 38%, 70% { opacity: 0; } 74%, 100% { opacity: 1; } }
+    @keyframes r5 { 0%, 36% { opacity: 1; } 38%, 82% { opacity: 0; } 86%, 100% { opacity: 1; } }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    .s1 { animation: r1 14s infinite; }
+    .s2 { animation: r2 14s infinite; }
+    .s3 { animation: r3 14s infinite; }
+    .s4 { animation: r4 14s infinite; }
+    .s5 { animation: r5 14s infinite; }
+    .cur { animation: blink 1s step-end infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .s1, .s2, .s3, .s4, .s5 { animation: none; opacity: 1; }
+      .cur { animation: none; opacity: 0; }
+    }
+  </style>
+
+  <rect width="880" height="390" rx="12" fill="#0F1110" stroke="#262B28" stroke-width="1"/>
+
+  <text x="28" y="38" class="f dim">$</text>
+  <text x="44" y="38" class="f txt" font-weight="600">eng scan</text>
+  <rect x="114" y="25" width="8" height="16" fill="#FF5A1F" class="cur"/>
+  <text x="852" y="38" class="f dim" text-anchor="end" font-size="11.5">synthetic repo · read-only</text>
+  <line x1="28" y1="54" x2="852" y2="54" stroke="#1E2320" stroke-width="1"/>
+
+  <g class="s1">
+    <text x="28" y="82" class="f dim">repo: eng.config.yml yes; workspace single; pm bun; deps convex, react, vite</text>
+  </g>
+
+  <g class="s2">
+    <text x="28" y="112" class="f txt">questions: <tspan font-weight="700" fill="#F5F2EA">45</tspan> <tspan class="dim">(42 undecided, 0 migrate, </tspan><tspan class="red">2 drift</tspan><tspan class="dim">, </tspan><tspan class="orange">1 revisit</tspan><tspan class="dim">)</tspan></text>
+  </g>
+
+  <g class="s3">
+    <text x="28" y="146" class="f red" font-weight="600">drift:</text>
+    <text x="44" y="170" class="f txt">stack/business_logic: <tspan class="dim">recorded n8n-business-logic is </tspan><tspan class="red">rejected by the standard</tspan></text>
+    <text x="44" y="192" class="f txt">stack/package_manager: <tspan class="dim">recorded pnpm-viteplus </tspan><tspan class="amber">disagrees with the files: bun</tspan></text>
+  </g>
+
+  <g class="s4">
+    <rect x="28" y="214" width="3" height="84" rx="1.5" fill="#FF5A1F"/>
+    <text x="42" y="228" class="f orange" font-weight="600">revisit:</text>
+    <text x="42" y="250" class="f txt">stack/data: <tspan class="dim">recorded convex; guidance changed since the last review</tspan></text>
+    <text x="42" y="272" class="f dim">Check the installed Convex release against these advisories for local</text>
+    <text x="42" y="294" class="f dim">anonymous deployments (<tspan class="orange">GHSA-p8mc-r577-q897</tspan>, <tspan class="orange">GHSA-qw8j-4xj7-6f28</tspan>)</text>
+  </g>
+
+  <g class="s5">
+    <line x1="28" y1="324" x2="852" y2="324" stroke="#1E2320" stroke-width="1"/>
+    <text x="28" y="354" class="f green" font-weight="600">mechanic:</text>
+    <text x="112" y="354" class="f txt">read ~/.local/lib/eng-standard/current/skills/eng-mechanic/SKILL.md</text>
+  </g>
+</svg>

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Tags a release. Run by .github/workflows/ci.yml (job release-tag) on main after `test` passes, from main's code, with
-// GH_TOKEN = the job's GITHUB_TOKEN. Rule: lib/release.mjs. Never moves or deletes a tag. The repo is private, so the
-// remote tag is read through gh api with that token, not git ls-remote over https (27 Nov 2026: no credentials, red main).
+// GH_TOKEN = the job's GITHUB_TOKEN. Rule: lib/release.mjs. Never moves or deletes a tag. The remote tag is read through
+// gh api with that token, not git ls-remote over https, which needs credentials for a private repo (27 Nov 2026: a
+// private repo's main went red without them).
 //   node scripts/release-tag.mjs [--sha <commit>] [--dry-run]
 import { spawnSync } from 'node:child_process';
 import { releaseTag, tagCommit } from '../lib/release.mjs';

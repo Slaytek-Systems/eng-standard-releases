@@ -1,3 +1,6 @@
+Start with [llms.txt](llms.txt) for the agent workflow and [README.md](README.md#quick-start) for installation.
+Run `eng scan` in the target repo, then follow the [mechanic skill](skills/eng-mechanic/SKILL.md) before proposing changes.
+
 # eng-standard: agent rules for this repo
 
 This repo is the package that ships the standard's three domain graphs and its `scan` and `catalogue` CLI. It does not
