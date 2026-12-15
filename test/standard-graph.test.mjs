@@ -685,8 +685,9 @@ test('stack/language/blood: watchlist, grounded in the live site, and dated with
 });
 
 // 0.48.0: two HIGH advisories let a website run code through an anonymous-mode `convex dev` before 1.48.0.
-test('stack/data/convex: a trap names both local-dev advisories and the fixed release', () => {
+// 0.53.1: a third (GHSA-x7w9-v9f4-288p) covers logged-in local deployments on 1.15.0 to 1.40.x; 1.48.0 still fixes all three.
+test('stack/data/convex: a trap names all three local-dev advisories and the fixed release', () => {
   const trap = option('stack', 'data', 'convex').how.traps.find(t => t.includes('GHSA-p8mc-r577-q897'));
-  for (const fact of [/1\.22\.0 to 1\.40\.x/, /1\.41\.0 to 1\.47\.x/, /GHSA-qw8j-4xj7-6f28/, /`convex` 1\.48\.0 or\s+later/, /cloud and self-hosted deployments are not affected/])
+  for (const fact of [/GHSA-x7w9-v9f4-288p/, /logged-in local deployment/, /1\.15\.0 to 1\.40\.x/, /1\.22\.0 to 1\.40\.x/, /1\.41\.0 to 1\.47\.x/, /GHSA-qw8j-4xj7-6f28/, /`convex` 1\.48\.0 or\s+later/, /[Cc]loud and self-hosted deployments are not affected/])
     assert.match(trap, fact);
 });

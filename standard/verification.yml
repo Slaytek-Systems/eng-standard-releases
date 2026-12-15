@@ -783,7 +783,7 @@ areas:
             - >-
               In `.vue`, `.svelte` and `.astro` files Oxlint checks only the JS/TS sections (`<script>` blocks, and
               Astro frontmatter too), never the template markup.
-          verified_on: "2026-12-11"
+          verified_on: "2026-12-15"
         signal:
           source: "tsrs note; Vite+ docs (viteplus.dev)"
         pointers:

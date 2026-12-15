@@ -46,7 +46,7 @@ what could go wrong, and tell me how to prove the fix. Wait for approval to edit
 
 ## Quick start
 
-You need Node.js 18 or later with npm, curl and a POSIX shell. No GitHub login required.
+You need Node.js 18 or later with npm, curl, and macOS, Linux, or Windows (WSL). No GitHub login required.
 Install once per machine. The npm package named `eng` is unrelated.
 
 **1. Save the installer and read it.** Use a fresh directory outside your repo.

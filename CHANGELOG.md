@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.53.1 (15 Dec 2026)
+
+The `convex` trap now also covers logged-in local deployments last started by `convex` 1.15.0 to 1.40.x
+(GHSA-x7w9-v9f4-288p). The fix for all three local-deployment advisories is the same: update to `convex` 1.48.0 or
+later, then rerun `npx convex dev` in each project before using its local deployment again. For a logged-in
+deployment still on the old hardcoded secret, that rerun also replaces its credentials. The README's Quick start
+names the systems the installer runs on: macOS, Linux, or Windows (WSL).
+
 ## 0.53.0 (15 Dec 2026)
 
 A new README: what the scan and the catalogue are for, a prompt to hand a coding agent, a Quick start that saves

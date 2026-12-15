@@ -342,12 +342,17 @@ areas:
               A successful `npx convex logs` keeps polling after it prints `--history <n>` and never exits by itself, so
               an agent must bound it with a process timeout.
             - >-
-              `convex` 1.22.0 to 1.47.x let any website a developer visits read the admin key of a local deployment
-              that `npx convex dev` runs in anonymous mode, which agent mode uses, and run code on that machine:
-              1.22.0 to 1.40.x serve it to every origin on `127.0.0.1:6791` (GHSA-p8mc-r577-q897), and 1.41.0 to 1.47.x
-              answer DNS rebinding on the `127.0.0.1:6790` dashboard (GHSA-qw8j-4xj7-6f28). Pin `convex` 1.48.0 or
-              later and restart `npx convex dev`; cloud and self-hosted deployments are not affected.
-          verified_on: "2026-12-12"
+              Three advisories affect different versions and modes of `convex` local development; each lets any
+              website a developer visits take over the local deployment and run code on that machine. A logged-in
+              local deployment (`npx convex dev --local`, `npx convex deployment create local`) last started by
+              1.15.0 to 1.40.x has a hardcoded instance secret, so any page can make an admin key for its backend
+              (port 3210 by default; GHSA-x7w9-v9f4-288p). In anonymous mode, which agent mode uses, 1.22.0 to 1.40.x
+              serve the admin key to every origin (port 6791 by default; GHSA-p8mc-r577-q897), and 1.41.0 to 1.47.x
+              answer DNS rebinding on the dashboard that a running `npx convex dev` serves (port 6790 by default;
+              GHSA-qw8j-4xj7-6f28). Pin `convex` 1.48.0 or later and rerun `npx convex dev` in each project before
+              using its local deployment again; for a logged-in deployment still on the old hardcoded secret, that
+              rerun also replaces its credentials. Cloud and self-hosted deployments are not affected.
+          verified_on: "2026-12-15"
         signal:
           source: "Layer 2 decision (27 Nov 2026); limits and components checked 10 Dec 2026 (convex 1.51.2)"
         pointers:
