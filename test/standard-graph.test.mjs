@@ -615,7 +615,7 @@ test('stack/secrets: delivery tools claim no containment, and credential-blind o
 
 // 0.39.0: how is upstream-first wiring guidance, written only after its option's primary sources are read live. It holds
 // a stable contract, version-anchored traps and the day they were checked, plus an optional guide command; web links
-// live in pointers, where check-drift watches them. Adding a how to another option changes this list on purpose.
+// live in pointers, where the daily drift check watches them. Adding a how to another option changes this list on purpose.
 test('the researched adopted options carry a structured how, checked live, with no web link', () => {
   const HOW = ['stack/language/typescript-effect', 'stack/secrets/varlock', 'verification/check/vp-check',
     'verification/static_analysis/vp-check-fallow', 'verification/verification/e2e-runner',
