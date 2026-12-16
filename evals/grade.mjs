@@ -68,10 +68,14 @@ export function forArea(map, area) {
 export const choiceOf = pick => bare(pick && typeof pick === 'object' ? pick.choice : pick);
 export const listOf = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
 
-// Every id the report records as `choice: <id>` or inside `choices: [...]`.
+// Every id the report records as `choice: <id>` (or `Choice:`) or inside `choices: [...]`. Option ids are lowercase,
+// so a bare word counts only as a whole lowercase id that ends the line or its `{ ... }` entry: prose such as "one
+// detected choice: GitHub-hosted runners" or "Choice: use the canonical layout." names no id. Inside backticks any
+// word counts, since backticks mark it as one.
 export function recordedIds(output) {
   const ids = [];
-  for (const m of output.matchAll(/\bchoice:\s*`?([a-z0-9][a-z0-9-]*)/gi)) ids.push(m[1]);
+  const CHOICE = /\b[Cc]hoice:\s*(?:`([^`\s]+)`|([a-z0-9][a-z0-9-]*)(?=[ \t]*(?:$|[,}#])))/gm;
+  for (const m of output.matchAll(CHOICE)) ids.push(m[1] ?? m[2]);
   for (const m of output.matchAll(/\bchoices:\s*\[([^\]]*)\]/gi))
     for (const id of m[1].split(',')) if (id.trim()) ids.push(id.trim().replace(/[`'"]/g, ''));
   return ids;

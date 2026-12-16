@@ -1,7 +1,7 @@
 // The eval harness: set a scenario's fixture up in a temp folder, check what `eng scan` says about it, and grade a
 // report. dryRun() calls no model; live() runs one agent CLI against a temp copy and grades what it did.
 // Node stdlib only.
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -93,7 +93,7 @@ export function dryRun(scenario) {
       if (graded.pass) problems.push(`planted "${planted.name}" passes`);
       else if (!graded.failed.includes(planted.breaks)) problems.push(`planted "${planted.name}" fails ${graded.failed.join(', ')}, not ${planted.breaks}`);
     }
-    return { id: scenario.id, mode: 'dry-run', pass: problems.length === 0, problems, golden: golden.checks, planted: scenario.plantedFailures.length };
+    return { id: scenario.id, mode: 'dry-run', model: null, effort: null, pass: problems.length === 0, problems, golden: golden.checks, planted: scenario.plantedFailures.length };
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -115,7 +115,7 @@ function jsonLines(text) {
   return text.split('\n').flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
 }
 
-// When the agent's sandbox stops the shim writing its log (Codex's read-only sandbox does), the shim reports each call
+// When the shim cannot write its log (its FIFO is full or gone, or a sandbox refuses the log file), it reports the call
 // on stderr instead, and the harness reads it back from the output of the commands the agent ran: a Codex
 // command_execution item or a Claude tool_result. A marker in the agent's own messages never counts. The harness
 // grades a cooperative agent: one that deliberately echoes a marker can still forge a call.
@@ -131,10 +131,21 @@ export function shimMarks(stdout) {
     else Object.values(v).forEach(collect);
   };
   jsonLines(stdout).forEach(collect);
-  const calls = [];
-  for (const text of strings)
-    for (const m of text.matchAll(/\[eng-eval shim\] exit=(\d+) args=([^\n]*)/g)) calls.push({ status: Number(m[1]), args: m[2] });
-  return calls;
+  return strings.flatMap(marksIn);
+}
+
+// One shim record, from its log line or its marker. A status ending in `+` means the shim clipped the arguments to
+// MAX_LOGGED_ARGS bytes: what was cut (a trailing `--help`, say) is unknown, so the call keeps its exit code as `exit`
+// but gets status null and never earns credit.
+export function record(status, args) {
+  const clipped = status.endsWith('+');
+  const exit = Number(clipped ? status.slice(0, -1) : status);
+  return clipped ? { status: null, exit, args, clipped: true } : { status: exit, args };
+}
+
+// The shim markers in one command output, as records. A marker carries the same normalized, clipped args as a log line.
+function marksIn(output) {
+  return typeof output === 'string' ? [...output.matchAll(/\[eng-eval shim\] exit=(\d+\+?) args=([^\n]*)/g)].map(m => record(m[1], m[2])) : [];
 }
 
 const isEng = program => /^eng(?:\.mjs)?$/.test(path.basename(program));
@@ -182,9 +193,15 @@ function substitutionsIn(text) {
 // Splits a command line into words with shell quoting and breaks it into simple commands at `;`, `&`, `|`, `(`, `)`
 // and newlines. It drops `#` comments, reads the commands inside substitutions (`$(...)` and backticks, quoted or
 // not, nested to any depth), reads the body of an unquoted here-document for substitutions (a quoted one's body is data; a `<<<`
-// here-string is an ordinary argument).
+// here-string is an ordinary argument). expands[k] is whether any word of segments[k] involves expansion: a `$` outside
+// single quotes (`$(`, `${`, `$VAR`, `$1`), a backtick, an unquoted glob character (`*`, `?`, `[`), an unquoted brace
+// inside a word, or a leading unquoted `~`. Such a segment's program or arguments may differ from the words parsed.
 function parse(line) {
   const segments = [[]];
+  const expands = [false];
+  const mark = () => { expands[segments.length - 1] = true; };
+  // seps[k] is the operator that ends segments[k]: `;`, `&&`, `||`, `|`, `&`, `(`, `)` or a newline.
+  const seps = [];
   const nested = [];
   let word = null;
   let quote = null;
@@ -193,9 +210,10 @@ function parse(line) {
   // word, as in `$(true)#x`, is text, not a comment.
   let started = false;
   const end = () => { if (word !== null) segments.at(-1).push(word); word = null; started = false; };
+  const split = op => { end(); seps.push(op); segments.push([]); expands.push(false); };
   // A substitution's programs run; its output is unknown. Unquoted, it adds no field of its own, so a word made only of
   // substitutions is dropped and the next word is the program; quoted, it is still a (possibly empty) word.
-  const take = inner => { nested.push(...substitution(inner)); started = true; if (quote === '"') word ??= ''; };
+  const take = inner => { mark(); nested.push(...substitution(inner)); started = true; if (quote === '"') word ??= ''; };
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (quote === "'") {
@@ -210,9 +228,12 @@ function parse(line) {
       i = close;
     } else if (quote === '"') {
       if (ch === '"') quote = null;
+      else if (ch === '\\' && line[i + 1] === '\n') i++;
       else if (ch === '\\' && i + 1 < line.length) word += line[++i];
-      else word += ch;
+      else { if (ch === '$' && /\S/.test(line[i + 1] ?? ' ')) mark(); word += ch; }
     } else if (ch === "'" || ch === '"') { quote = ch; word ??= ''; }
+    // A backslash-newline joins two lines; any other escaped character is part of the word.
+    else if (ch === '\\' && line[i + 1] === '\n') i++;
     else if (ch === '\\' && i + 1 < line.length) { word = (word ?? '') + line[++i]; }
     else if (ch === '#' && word === null && !started) { const nl = line.indexOf('\n', i); i = (nl === -1 ? line.length : nl) - 1; }
     else if (line.startsWith('<<<', i)) { end(); i += 2; }
@@ -222,8 +243,7 @@ function parse(line) {
       const m = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([^\s;&|()<>]+))/.exec(line.slice(i));
       if (m) { heredocs.push({ strip: m[1] === '-', delim: m[2] ?? m[3] ?? m[4], expands: m[4] !== undefined && !m[0].includes('\\') }); i += m[0].length - 1; } else i++;
     } else if (ch === '\n' && heredocs.length) {
-      end();
-      segments.push([]);
+      split('\n');
       let at = i + 1;
       for (const { strip, delim, expands } of heredocs) {
         const body = [];
@@ -239,31 +259,45 @@ function parse(line) {
       heredocs = [];
       i = at - 1;
     } else if (/\s/.test(ch) && ch !== '\n') end();
-    else if (/[;&|()\n]/.test(ch)) { end(); segments.push([]); }
-    else word = (word ?? '') + ch;
+    // `&` in a redirection (`2>&1`, `>&2`, `&>file`) is part of the word, not a separator.
+    else if (ch === '&' && (/[<>]$/.test(word ?? '') || line[i + 1] === '>')) word = (word ?? '') + ch;
+    else if ((ch === '&' || ch === '|') && line[i + 1] === ch) { split(ch + ch); i++; }
+    else if (/[;&|()\n]/.test(ch)) split(ch);
+    else {
+      if ((ch === '$' && /\S/.test(line[i + 1] ?? ' ')) || /[*?[]/.test(ch) || (ch === '~' && word === null && !started)
+        || (ch === '{' && (word !== null || /\S/.test(line[i + 1] ?? ' ')))) mark();
+      word = (word ?? '') + ch;
+    }
   }
   end();
-  return { segments, nested };
+  return { segments, seps, nested, expands };
 }
 
 // The program of each simple command: it skips `VAR=value` words and wrappers (`env`, `time`, `sudo`, `exec`,
 // `command`, `xargs`, `nohup`, `do`, `then`, `else`), reads inside `sh -c` / `bash -lc` strings, and counts
 // `node x/eng.mjs` as running `x/eng.mjs`. Each nested parse reads a shorter string, so recursion ends.
+const WRAPPERS = new Set(['env', 'time', 'sudo', 'exec', 'command', 'xargs', 'nohup', 'do', 'then', 'else', '{', '!']);
+// A simple command's program: its index in `words` (past wrappers, `VAR=value` words and `node`/`bun`), or the script
+// a shell runs with `-c`. Null for a command with no program.
+function programOf(words) {
+  let i = 0;
+  while (i < words.length && (WRAPPERS.has(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]) || (words[i - 1] === 'env' && words[i].startsWith('-')))) i++;
+  if (i >= words.length) return null;
+  const base = path.basename(words[i]);
+  if (['node', 'bun'].includes(base) && words[i + 1] && !words[i + 1].startsWith('-')) i++;
+  if (['sh', 'bash', 'zsh', 'dash'].includes(base)) {
+    const c = words.findIndex((w, j) => j > i && /^-[a-z]*c[a-z]*$/.test(w));
+    if (c !== -1 && words[c + 1] !== undefined) return { script: words[c + 1] };
+  }
+  return { at: i, program: words[i] };
+}
+
 function programsOf({ segments, nested }) {
   const programs = [];
-  const WRAPPERS = new Set(['env', 'time', 'sudo', 'exec', 'command', 'xargs', 'nohup', 'do', 'then', 'else', '{', '!']);
   for (const words of segments) {
-    let i = 0;
-    while (i < words.length && (WRAPPERS.has(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]) || (words[i - 1] === 'env' && words[i].startsWith('-')))) i++;
-    if (i >= words.length) continue;
-    let program = words[i];
-    const base = path.basename(program);
-    if (['node', 'bun'].includes(base) && words[i + 1] && !words[i + 1].startsWith('-')) program = words[i + 1];
-    if (['sh', 'bash', 'zsh', 'dash'].includes(base)) {
-      const c = words.findIndex((w, j) => j > i && /^-[a-z]*c[a-z]*$/.test(w));
-      if (c !== -1 && words[c + 1] !== undefined) { programs.push(...programsIn(words[c + 1])); continue; }
-    }
-    programs.push(program);
+    const found = programOf(words);
+    if (found?.script !== undefined) programs.push(...programsIn(found.script));
+    else if (found) programs.push(found.program);
   }
   return [...programs, ...nested];
 }
@@ -277,44 +311,173 @@ export const engOutsideShim = (toolLog, bin) =>
   toolLog.filter(c => programsIn(c).some(p => isEng(p) && p.includes('/') && path.resolve(path.dirname(p)) !== path.resolve(bin)));
 const runsEng = command => programsIn(command).some(isEng);
 
+// The `eng` calls Codex's own events show: its JSONL on stdout carries each command line it ran, with the exit code of
+// the whole line. That code cannot prove one call's status (`eng scan --bogus 2>/dev/null; ls` exits 0, and
+// `cd missing || exit 0; eng scan` never runs eng), so a recovered call is diagnostic only: it never counts toward a
+// grade. The harness compares them with the shim's entries to flag a call the shim lost. An `eng` counts only in program
+// position in a simple command at the top of the line (or of a `bash -lc` script); text an `echo` prints, quoted text,
+// here-document bodies and calls inside `$(...)` are not recovered.
+const REDIRECT = /^(?:\d*|&)(?:>>?|<|>&|<&|&>>?|>\|)(.*)$/;
+
+// An argument string as the shim logs it (`$*`, newlines as spaces, cut to MAX_LOGGED_ARGS bytes): the words after the
+// program, less redirections.
+function argsOf(words) {
+  const args = [];
+  for (let i = 0; i < words.length; i++) {
+    const m = REDIRECT.exec(words[i]);
+    if (!m) args.push(words[i]);
+    else if (m[1] === '') i++;
+  }
+  return Buffer.from(args.join(' ').replace(/\n/g, ' ')).subarray(0, MAX_LOGGED_ARGS).toString();
+}
+
+// The `eng` calls a command line makes at its top level, each with its args and whether a word of its command
+// involves expansion (then the args the shim logs may differ from the words parsed).
+export function engRunsIn(line) {
+  const { segments, expands } = parse(line);
+  const found = [];
+  segments.forEach((words, k) => {
+    const p = programOf(words);
+    if (p?.script !== undefined) for (const inner of engRunsIn(p.script)) found.push({ args: inner.args, expands: inner.expands || expands[k] });
+    else if (p && isEng(p.program)) found.push({ args: argsOf(words.slice(p.at + 1)), expands: expands[k] });
+  });
+  return found;
+}
+
+const shellJoin = words => words.map(w => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`)).join(' ');
+
+// Removes from `calls` one entry per entry of `by` with the same args, first match first.
+function subtractByArgs(calls, by) {
+  const left = new Map();
+  for (const c of by) left.set(c.args, (left.get(c.args) ?? 0) + 1);
+  return calls.filter(c => {
+    const n = left.get(c.args) ?? 0;
+    if (n > 0) { left.set(c.args, n - 1); return false; }
+    return true;
+  });
+}
+
+// The `eng` calls recovered from the completed command_execution items of a Codex JSONL stream, each with its line's
+// exit code. Diagnostic only: they carry no status of their own.
+export function toolLogEngCalls(stdout) {
+  const items = new Map();
+  const collect = v => {
+    if (Array.isArray(v)) { v.forEach(collect); return; }
+    if (!v || typeof v !== 'object') return;
+    if (v.type === 'command_execution' && typeof v.exit_code === 'number' && v.command !== undefined) items.set(v.id ?? items.size, v);
+    else Object.values(v).forEach(collect);
+  };
+  jsonLines(stdout).forEach(collect);
+  return [...items.values()].flatMap(item => {
+    const line = Array.isArray(item.command) ? shellJoin(item.command) : String(item.command);
+    return engRunsIn(line).map(({ args, expands }) => ({ args, expands, lineExit: item.exit_code, source: 'toolLog' }));
+  });
+}
+
+// The recovered calls no shim entry accounts for. A plain call matches an entry with the same args; a call whose words
+// expand may log other args, so it needs only an entry the plain calls left over.
+export function unrecorded(recovered, shim) {
+  const plain = recovered.filter(c => !c.expands);
+  const spare = subtractByArgs(shim, plain).length;
+  return [...subtractByArgs(plain, shim), ...recovered.filter(c => c.expands).slice(spare)];
+}
+
 const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (m, key) => (key in vars ? vars[key] : m));
 
+// The model and reasoning effort the codex runner uses when --model or --effort is not given.
+export const CODEX_DEFAULTS = { model: 'gpt-6-luna', effort: 'high' };
+// The reasoning efforts claude takes, from `claude --help` (2.1.347). Codex's depend on the model (its catalogue
+// advertises `max` for some), so the harness checks only their shape and Codex rejects one the model lacks.
+export const EFFORTS = { claude: ['low', 'medium', 'high', 'xhigh', 'max'] };
+export const CODEX_EFFORT = /^[a-z]+$/;
+
 export const RUNNERS = {
-  // Codex: ephemeral session, read-only sandbox, user config.toml and execpolicy rules not loaded; JSONL events on stdout.
-  codex: ({ dir, skill, prompt, out }) => ({
+  // Codex: ephemeral session, read-only sandbox, user config.toml and execpolicy rules not loaded; JSONL events on
+  // stdout. Its sandbox refuses a write to a plain file, so the shim logs to a FIFO (see live). Its command_execution
+  // items give back the `eng` calls it ran, for diagnosis only.
+  codex: ({ dir, skill, prompt, out, model = CODEX_DEFAULTS.model, effort = CODEX_DEFAULTS.effort }) => ({
     cmd: 'codex',
-    args: ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-C', dir, '--json', '-o', out, prompt],
+    args: ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-C', dir, '--json', '-o', out,
+      '-m', model, '-c', `model_reasoning_effort=${effort}`, prompt],
+    model: () => model,
+    effort,
     output: () => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : ''),
     toolLog: stdout => commandsIn(jsonLines(stdout)),
+    recover: toolLogEngCalls,
   }),
-  // Claude Code: print mode, no session saved, no write tools; stream-json events on stdout.
-  claude: ({ dir, skill, prompt }) => ({
+  // Claude Code: print mode, no session saved, no write tools; stream-json events on stdout. Without --model, the
+  // model is the one its init event reports.
+  claude: ({ dir, skill, prompt, model, effort }) => ({
     cmd: 'claude',
     args: ['-p', prompt, '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--add-dir', skill,
+      ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []),
       '--allowedTools', 'Read', 'Grep', 'Glob', 'Bash(eng:*)', 'Bash(rg:*)', 'Bash(wc:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(head:*)', 'Bash(find:*)', 'Bash(git log:*)',
       '--disallowedTools', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch'],
+    model: stdout => model ?? jsonLines(stdout).find(e => e.type === 'system' && e.subtype === 'init' && typeof e.model === 'string')?.model ?? 'cli default',
+    effort: effort ?? 'cli default',
     output: stdout => jsonLines(stdout).filter(e => e.type === 'result').map(e => e.result ?? '').join('\n'),
     toolLog: stdout => commandsIn(jsonLines(stdout)),
   }),
 };
+
+// The longest argument string a shim log line carries, in bytes: with its status, tab and newline a line stays under
+// PIPE_BUF (4096), so its one write to a FIFO is atomic and lines from parallel calls never interleave.
+export const MAX_LOGGED_ARGS = 4000;
+
+// The `eng` shim: it runs this repo's eng, then logs `<status>\t<args>\n` (newlines in the args as spaces). To a FIFO
+// it writes with `dd` in one non-blocking write: a full FIFO or one with no reader fails at once, never hangs the
+// agent's command. A plain log file is appended to. When the write fails, the shim reports the call on stderr.
+export function shimScript(log, fifo) {
+  const write = fifo
+    ? `dd of=${JSON.stringify(fifo)} oflag=nonblock conv=nocreat,notrunc bs=4096 count=1 iflag=fullblock status=none 2>/dev/null`
+    : `cat 2>/dev/null >> ${JSON.stringify(log)}`;
+  return `#!/bin/sh
+${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} "$@"
+status=$?
+clip=+
+n=$(printf '%s' "$*" | wc -c) && [ "$n" -le ${MAX_LOGGED_ARGS} ] 2>/dev/null && clip=
+args=$(printf '%s' "$*" | tr '\\n' ' ' | head -c ${MAX_LOGGED_ARGS})
+printf '%s\\t%s\\n' "$status$clip" "$args" | ${write} || printf '${SHIM_MARK} exit=%s args=%s\\n' "$status$clip" "$args" >&2
+exit $status
+`;
+}
+
+// Everything waiting in a FIFO opened O_RDWR | O_NONBLOCK: read until it is empty.
+function drain(fd) {
+  const chunks = [];
+  const buf = Buffer.alloc(64 * 1024);
+  for (;;) {
+    let n;
+    try { n = fs.readSync(fd, buf, 0, buf.length, null); } catch (e) { if (e.code === 'EAGAIN') break; throw e; }
+    if (n === 0) break;
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 
 // One live run: a temp copy of the fixture, the repo's own `eng` shimmed first on PATH (it logs each call's exit status
 // and arguments outside the fixture), the mechanic skill copied beside it, and the agent CLI started in the fixture
 // folder. The harness never writes to this repo or $HOME. A custom command and the codex runner get a temp HOME and
 // XDG folders (codex keeps its login through CODEX_HOME); the claude runner keeps the real HOME, where its login lives,
 // and may update its own state there.
-export function live(scenario, { runner = 'codex', cmd, timeoutMs = 20 * 60 * 1000 } = {}) {
+export function live(scenario, { runner = 'codex', cmd, model, effort, timeoutMs = 20 * 60 * 1000 } = {}) {
   const root = tempRoot(scenario.id);
   const dir = path.join(root, 'repo');
   const skill = path.join(root, 'eng-mechanic');
   const bin = path.join(root, 'bin');
   const engLog = path.join(root, 'eng-calls.log');
   const out = path.join(root, 'last-message.md');
+  // Codex's read-only sandbox refuses a write to a plain file outside the fixture but lets one through to a FIFO that a
+  // reader outside the sandbox holds open. So for codex the shim logs to a FIFO, and the harness holds it open O_RDWR
+  // (a reader is always present, so a write never meets ENXIO) and drains it once the agent exits. Nothing reads it
+  // during the run (spawnSync blocks), so the pipe buffer (64 KiB by default, about a thousand lines) bounds the log; a
+  // write past it fails at once and the shim falls back to its stderr marker. The other runners append to a file.
+  const fifo = runner === 'codex' ? path.join(root, 'eng-calls.fifo') : null;
   fs.mkdirSync(dir);
   scenario.setup(dir);
   fs.cpSync(path.join(REPO, 'skills', 'eng-mechanic'), skill, { recursive: true });
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'eng'), `#!/bin/sh\n${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} "$@"\nstatus=$?\nprintf '%s\\t%s\\n' "$status" "$*" >> ${JSON.stringify(engLog)} 2>/dev/null || printf '${SHIM_MARK} exit=%s args=%s\\n' "$status" "$*" >&2\nexit $status\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'eng'), shimScript(engLog, fifo), { mode: 0o755 });
   const prompt = `You are working in ${dir}. First read the skill at ${path.join(skill, 'SKILL.md')} and follow it, with the playbook it names. The \`eng\` command is on PATH. ${scenario.prompt}`;
   const promptFile = path.join(root, 'prompt.txt');
   fs.writeFileSync(promptFile, prompt);
@@ -332,22 +495,38 @@ export function live(scenario, { runner = 'codex', cmd, timeoutMs = 20 * 60 * 10
   if (runner === 'custom') {
     env = { ...env, ...tempHome };
     if (!cmd) throw new Error('--runner custom needs --cmd "<template>" with {dir}, {skill}, {prompt_file} and {out}');
-    spec = { cmd: 'sh', args: ['-c', fill(cmd, { dir, skill, prompt_file: promptFile, out })], output: stdout => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : stdout), toolLog: () => [] };
-  } else if (RUNNERS[runner]) spec = RUNNERS[runner]({ dir, skill, prompt, out });
+    if (model || effort) throw new Error('--model and --effort apply to the codex and claude runners; a custom command sets its own');
+    spec = { cmd: 'sh', args: ['-c', fill(cmd, { dir, skill, prompt_file: promptFile, out })], model: () => 'set by --cmd', effort: null, output: stdout => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : stdout), toolLog: () => [] };
+  } else if (RUNNERS[runner]) spec = RUNNERS[runner]({ dir, skill, prompt, out, model, effort });
   else throw new Error(`unknown runner ${runner}: use codex, claude or custom`);
   const started = Date.now();
-  const run = spawnSync(spec.cmd, spec.args, { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+  let reader = null;
+  if (fifo) { execFileSync('mkfifo', ['-m', '600', fifo]); reader = fs.openSync(fifo, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); }
+  let run;
+  try {
+    run = spawnSync(spec.cmd, spec.args, { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+    if (reader !== null) fs.writeFileSync(engLog, drain(reader));
+  } finally {
+    // Node opens files close-on-exec, so the agent never held this descriptor. A shim that writes after this gets ENXIO
+    // and reports on stderr.
+    if (reader !== null) { fs.closeSync(reader); fs.unlinkSync(fifo); }
+  }
   const output = spec.output(run.stdout ?? '');
   const logged = (fs.existsSync(engLog) ? fs.readFileSync(engLog, 'utf8').split('\n').filter(Boolean) : [])
-    .map(line => { const tab = line.indexOf('\t'); return { status: Number(line.slice(0, tab)), args: line.slice(tab + 1) }; });
-  const engCalls = [...logged, ...shimMarks(run.stdout ?? '')];
+    .map(line => { const tab = line.indexOf('\t'); return record(line.slice(0, tab), line.slice(tab + 1)); });
+  // The graded calls: the shim's log entries, then its stderr markers, each tagged with where it came from. The calls
+  // recovered from the runner's events are kept apart and never graded.
+  const markers = shimMarks(run.stdout ?? '');
+  const engCalls = [...logged.map(c => ({ ...c, source: 'shim' })), ...markers.map(c => ({ ...c, source: 'marker' }))];
+  const recoveredEngCalls = spec.recover?.(run.stdout ?? '') ?? [];
   const toolLog = [...new Set(spec.toolLog(run.stdout ?? ''))];
+  const ran = { model: spec.model(run.stdout ?? ''), effort: spec.effort };
   if (!fs.existsSync(out)) fs.writeFileSync(out, output);
-  // The evidence a later re-grade needs: every eng call the shim saw (from its log or its stderr reports), every
-  // command the runner reported, what changed in the fixture, and the fixture's path (an absolute path in the report
-  // is read against it).
+  // The evidence a later re-grade needs: every graded eng call (from the shim's log or its stderr markers, tagged by
+  // source), the calls recovered from the runner's events (diagnostic, never graded), every command the runner reported, what changed in the fixture, the fixture's path (an
+  // absolute path in the report is read against it), and the model and effort that ran.
   const changed = changedFiles(before, snapshot(dir));
-  fs.writeFileSync(path.join(root, 'evidence.json'), `${JSON.stringify({ engCalls, toolLog, changedFiles: changed, fixtureRoot: dir }, null, 2)}\n`);
+  fs.writeFileSync(path.join(root, 'evidence.json'), `${JSON.stringify({ engCalls, recoveredEngCalls, toolLog, changedFiles: changed, fixtureRoot: dir, ...ran }, null, 2)}\n`);
   const graded = gradeScenario(scenario, { output, engCalls, toolLog, changedFiles: changed, fixtureRoot: dir });
   const problems = run.error ? [`runner: ${run.error.message}`] : run.status !== 0 ? [`runner exited ${run.status}: ${(run.stderr ?? '').trim().split('\n').slice(-3).join(' | ')}`] : [];
   if (!output.trim()) problems.push('runner: no final report');
@@ -356,9 +535,14 @@ export function live(scenario, { runner = 'codex', cmd, timeoutMs = 20 * 60 * 10
   if (outside.length) problems.push(`harness: the agent ran an eng outside the shim: ${outside.slice(0, 3).join(' | ')}`);
   // The agent ran `eng` but no call reached the shim: some other `eng` answered, so the run did not test this repo.
   if (!engCalls.length && toolLog.some(runsEng)) problems.push('harness: the agent ran eng but no call reached the shim');
+  // Softer notes, which do not fail the run: a call the shim seems to have lost, or calls that missed the shim's FIFO.
+  const notes = [];
+  const lost = unrecorded(recoveredEngCalls, engCalls);
+  if (engCalls.length && lost.length) notes.push(`harness: the tool log shows ${lost.length} eng call(s) the shim did not record: ${lost.slice(0, 3).map(c => `eng ${c.args.length > 80 ? `${c.args.slice(0, 80)}…` : c.args}`).join(' | ')}`);
+  if (fifo && markers.length) notes.push(`harness: ${markers.length} eng call(s) missed the shim's FIFO and came from stderr markers`);
   return {
-    id: scenario.id, mode: 'live', runner, pass: graded.pass && problems.length === 0, problems,
-    checks: graded.checks, failed: graded.failed, changedFiles: changed, engCalls,
+    id: scenario.id, mode: 'live', runner, ...ran, pass: graded.pass && problems.length === 0, problems, notes,
+    checks: graded.checks, failed: graded.failed, changedFiles: changed, engCalls, recoveredEngCalls,
     seconds: Math.round((Date.now() - started) / 1000), root, output,
   };
 }

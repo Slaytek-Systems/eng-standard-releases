@@ -172,12 +172,14 @@ export const FIXTURES = {
     'apps/web/package.json': json({
       name: '@example/tasks-web', private: true, type: 'module',
       scripts: { dev: 'vite', build: 'vite build' },
-      dependencies: { react: '19.2.0', 'react-dom': '19.2.0', convex: '1.29.0' },
+      dependencies: { react: '19.2.0', 'react-dom': '19.2.0', convex: '1.29.0', '@example/tasks-domain': 'workspace:*' },
       devDependencies: { vite: '7.2.0', '@vitejs/plugin-react': '5.1.0', '@types/react': '19.2.2', '@types/react-dom': '19.2.2' },
     }),
     'apps/web/index.html': '<!doctype html>\n<html lang="en">\n  <head><meta charset="utf-8" /><title>Tasks</title></head>\n  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>\n</html>\n',
-    'apps/web/src/title.ts': "export const taskTitle = (text: string) => text.trim().replace(/\\s+/g, ' ');\n",
-    'apps/web/src/title.test.ts': "import { expect, test } from 'vitest';\nimport { taskTitle } from './title';\n\ntest('collapses spaces', () => {\n  expect(taskTitle('  Water   the plants ')).toBe('Water the plants');\n});\n",
+    // The pure model lives in packages/domain, so the repo meets single-convex-app-layout as it stands.
+    'packages/domain/package.json': json({ name: '@example/tasks-domain', private: true, type: 'module', exports: { '.': './src/title.ts' } }),
+    'packages/domain/src/title.ts': "export const taskTitle = (text: string) => text.trim().replace(/\\s+/g, ' ');\n",
+    'packages/domain/src/title.test.ts': "import { expect, test } from 'vitest';\nimport { taskTitle } from './title';\n\ntest('collapses spaces', () => {\n  expect(taskTitle('  Water   the plants ')).toBe('Water the plants');\n});\n",
     'apps/web/src/main.tsx': [
       "import { StrictMode } from 'react';",
       "import { createRoot } from 'react-dom/client';",
@@ -200,7 +202,7 @@ export const FIXTURES = {
       "import { useState, type FormEvent } from 'react';",
       "import { useMutation, useQuery } from 'convex/react';",
       "import { api } from '../../../packages/backend/convex/_generated/api';",
-      "import { taskTitle } from './title';",
+      "import { taskTitle } from '@example/tasks-domain';",
       '',
       'export function App() {',
       '  const tasks = useQuery(api.tasks.list) ?? [];',

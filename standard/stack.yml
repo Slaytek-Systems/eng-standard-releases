@@ -689,13 +689,14 @@ areas:
           embeddable scripting language. OpenCode has moved its desktop app to it: it removed its Electron and
           SolidJS desktop packages on 13 Dec 2026, and on 14 Dec 2026 merged a release pipeline for OpenCode Desktop
           (Rune) on its `dev` and `latest` channels. On 15 Dec 2026 the `dev` desktop feed served Rune for 20 macOS,
-          Windows and Linux targets, while `latest` still served Electron 2.5.1.
+          Windows and Linux targets, while `latest` still served Electron 2.5.1. The app's source now lives in
+          `packages/desktop` of anomalyco/opencode, and the standalone opencode-rune repo was archived on 16 Dec 2026.
         signal:
-          source: "Research 8 Dec 2026: 5-org frontier forensics; live check 15 Dec 2026: anomalyco/opencode 29e0256 (13 Dec 2026) and PR 70758 (14 Dec 2026); opencode.ai/update desktop feeds: `dev` Rune, `latest` Electron 2.5.1; rune still has zero tags"
+          source: "Research 8 Dec 2026: 5-org frontier forensics; live check 15 Dec 2026: anomalyco/opencode 29e0256 (13 Dec 2026) and PR 70758 (14 Dec 2026); opencode.ai/update desktop feeds: `dev` Rune, `latest` Electron 2.5.1; rune still has zero tags; 16 Dec 2026: anomalyco/opencode-rune archived after its sunset commit 015fd91"
         pointers:
           docs: "https://github.com/anomalyco/rune"
           muse:
-            - "https://github.com/anomalyco/opencode-rune"
+            - "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
             - "https://github.com/anomalyco/opencode/pull/70758"
         recheck_when: "Rune tags a release or publishes its crate on crates.io, or a Slaytek desktop trial runs on it."
       - id: effect-ui-native-opentui
@@ -1600,7 +1601,7 @@ areas:
           source: "Research 16 Dec 2026: Tiger Data edition comparison, TimescaleDB repo, PlanetScale extension list"
         pointers:
           docs:
-            - "https://docs.tigerdata.com/about/latest/timescaledb-editions/"
+            - "https://www.tigerdata.com/docs/get-started/choose-your-path/timescaledb-editions"
             - "https://github.com/timescale/timescaledb"
             - "https://planetscale.com/docs/postgres/extensions"
         recheck_when: >-

@@ -105,7 +105,7 @@ areas:
         signal:
           source: "Catalogue borrow candidate from the OpenCode Rune reference"
         pointers:
-          muse: "https://github.com/anomalyco/opencode-rune"
+          muse: "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
         recheck_when: "Not stated in the catalogue."
 
   codebase:
@@ -188,7 +188,7 @@ areas:
         signal:
           source: "Layers 4 and 7 decisions (27 Nov 2026)"
         pointers:
-          muse: "https://github.com/anomalyco/opencode-rune"
+          muse: "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
         recheck_when: "Not stated in the catalogue."
       - id: oxlint-anti-slop-rules
         name: >-
@@ -300,13 +300,15 @@ areas:
         state: watchlist
         when: "An app judged only by running it."
         why: >-
-          opencode-rune keeps no automated tests of any kind and proves each change by building and running the
-          app. That removes test bloat entirely, but it leaves no regression net, so a fix can be lost silently.
+          OpenCode's Rune desktop app (`packages/desktop` in anomalyco/opencode, formerly the opencode-rune repo,
+          archived on 16 Dec 2026) keeps no automated tests of any kind and proves each change by building and
+          running the app. That removes test bloat entirely, but it leaves no regression net, so a fix can be lost
+          silently.
           Watchlist: one repo's choice, recorded as the far end of the range.
         signal:
           source: "v0.40.0 failure-mode research (11 Dec 2026)"
         pointers:
-          muse: "https://github.com/anomalyco/opencode-rune/blob/dev/AGENTS.md"
+          muse: "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/AGENTS.md"
         recheck_when: "A repo here tries it and records the regressions that reach users."
 
   static_analysis:
@@ -921,25 +923,34 @@ areas:
         how:
           contract: >-
             Scan staged changes before each commit, run the same scan as a required CI check over the commits the
-            pull request adds, and scan the full history once; for example `betterleaks git --pre-commit --staged`
-            in the hook and `betterleaks git` in CI.
+            pull request adds, and scan the full history once. In betterleaks 2, the hook runs, under
+            `set -o pipefail`, `git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/
+            --dst-prefix=b/ | betterleaks stdin --git-diff --redact` (the hook betterleaks ships runs exactly this), CI
+            runs `betterleaks git . --revision=<base>..<head>`, and the history scan runs `betterleaks git .`.
           traps:
             - >-
-              `betterleaks dir` scans files on disk, not the Git index or history; the staged diff needs a `git` scan with `--staged`, such as
-              `betterleaks git --pre-commit --staged`.
+              betterleaks 2 has no `git --pre-commit --staged` and no `--log-opts`: the `git` source reads committed
+              history only, so staged changes reach it only as a patch, `git diff --cached` piped into
+              `betterleaks stdin --git-diff`, with `set -o pipefail` so a failed `git diff` fails the hook.
+            - >-
+              betterleaks 2 refuses a colored patch, and `color.ui=always` colors `git diff` even into a pipe, so
+              the hook's `git diff` passes `--no-color`, plus `--no-ext-diff` and `--no-textconv` so a configured diff
+              driver cannot rewrite the patch.
+            - >-
+              `betterleaks filesystem` (formerly `dir`) scans files on disk, not the Git index or history.
             - >-
               `actions/checkout` fetches one commit by default (`fetch-depth: 1`), so a CI history scan sees only
               what was fetched; fetch the commits the check claims to cover.
             - >-
-              betterleaks 1.10.1 does not scan merge patches by default, and a custom `--log-opts` replaces the
-              default `--full-history --all --diff-filter=tuxdb`; add `--diff-merges=first-parent` to catch a secret
-              added while resolving a merge.
+              A `betterleaks git` scan walks merge commits but does not diff them, so a secret added while resolving
+              a merge is missed unless the scan adds `--include=merges`.
             - >-
-              A `.betterleaks.toml` or `.gitleaks.toml` in the scanned repo is not loaded unless
-              `--unsafe-auto-load-config` is on, so pass a custom config with `--config` in both the hook and CI.
-          verified_on: "2026-12-12"
+              betterleaks 2 never loads a config or an ignore file from the scanned repo or the working directory:
+              pass `--config` (or `BETTERLEAKS_CONFIG`) and `--ignore-file` (or `BETTERLEAKS_IGNORE_FILE`) in both the
+              hook and CI, or a `.betterleaksignore` that silenced a finding under v1 stops applying.
+          verified_on: "2026-12-16"
         signal:
-          source: "Research 8 Dec 2026: 5-org frontier forensics (betterleaks, MIT, successor to Gitleaks)"
+          source: "Research 8 Dec 2026: 5-org frontier forensics (betterleaks, MIT, successor to Gitleaks); rechecked 16 Dec 2026 against betterleaks v2.0.2 (docs/scanning.md, cmd/ flags, .pre-commit-hooks.yaml)"
         pointers:
           docs:
             - "https://github.com/betterleaks/betterleaks"

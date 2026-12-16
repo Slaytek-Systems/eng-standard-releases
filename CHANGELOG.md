@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.55.1 (16 Dec 2026)
+
+A patch for betterleaks 2 and moved sources. `verification/security/secrets-history-scan` now scans
+staged changes by piping an uncolored `git diff --cached` into `betterleaks stdin --git-diff --redact`, as the hook
+betterleaks ships does (v2 has no `git --pre-commit --staged`), adds `--include=merges` for merge patches, and
+passes `--config` and `--ignore-file` explicitly, since v2 loads neither from the repo. Rune references follow the archived
+opencode-rune repo to `packages/desktop` in anomalyco/opencode, and the TimescaleDB editions pointer follows Tiger
+Data's new docs URL. No option changes state. Under Codex's read-only sandbox, the eval shim now logs each `eng`
+call and its exit status to a FIFO the harness holds open, so a call recorded there survives Codex's cut of long
+output. The FIFO's capacity varies by host; calls past it fall back to a stderr report, which counts only when it is
+captured in command output, and the run notes those. A call whose arguments are clipped at 4,000 bytes never earns
+credit. The codex runner defaults to `gpt-6-luna` at `high` effort, `--model` and `--effort` override it, and
+the scorecard records both. The brownfield playbook now says an option the repo does not meet yet is never recorded,
+a trap names the file that causes it, an `.env*` trap is checked by a line count that prints no line, a kept
+working pick is recorded by its own option id, and each area the repo's shape rules out is recorded as not
+applicable on its own line. The eval's verdict block maps the report's Record as-is, Keep and Not applicable lines to
+picks, one entry per area, and each trap hit to a trap under the file that causes it. The single Convex app eval
+fixture now has `packages/domain`, so it meets the layout it is graded on.
+
 ## 0.55.0 (16 Dec 2026)
 
 The catalogue reads widest first. `eng catalogue --areas` prints one line per area with its question and

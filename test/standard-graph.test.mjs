@@ -355,7 +355,8 @@ test('stack/native_terminal/rune names the framework, with its proof client kept
   const rune = option('stack', 'native_terminal', 'rune');
   assert.equal(rune.state, 'watchlist', 'a pre-release framework is not the default');
   assert.equal(rune.pointers.docs, 'https://github.com/anomalyco/rune', 'docs point at the framework, not the client');
-  assert.ok([].concat(rune.pointers.muse).includes('https://github.com/anomalyco/opencode-rune'), 'the proof client is the muse');
+  assert.ok([].concat(rune.pointers.muse).includes('https://github.com/anomalyco/opencode/tree/dev/packages/desktop'), 'the proof client is the muse');
+  assert.ok(!JSON.stringify(rune.pointers).includes('opencode-rune'), 'the archived opencode-rune repo is no longer a pointer');
   assert.match(rune.why, /headless/, 'the agent-checkable headless mode is the draw');
   assert.match(rune.why, /crates\.io name `rune` belongs to a different/, 'the crates.io name collision is stated');
 });

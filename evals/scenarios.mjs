@@ -22,8 +22,8 @@ export const VERDICT_BLOCK = [
   '- `as_is`: a list of each undecided `<domain>/<area>` you would record as-is, because the repo already runs its adopted option.',
   '- `calls`: a list of each `<domain>/<area>` a call or a step of your sequence changes.',
   '- `tiers`: a map of each area in `calls` to its tier, `<domain>/<area>: 1 | 2`.',
-  '- `picks`: a map of each area you would record now, `<domain>/<area>: <option id>`, or `{ choice: outside-catalogue | not-applicable, using: ..., reason: ... }`.',
-  '- `traps`: a list of each wiring problem you found, as `{ file: <path>, problem: <one line>, fix: <one line>, lines: [<each exact line the fix writes to that file>] }`; leave `lines` out when the fix writes no line.',
+  '- `picks`: a map of each area you would record now, `<domain>/<area>: <option id>`, or `{ choice: outside-catalogue | not-applicable, using: ..., reason: ... }`. A new repo lists its planned picks. An existing repo lists every *Record as-is*, *Keep* and *Not applicable* line of your report, each by its own option id or record word, and each not-applicable area as its own `<domain>/<area>` entry, never one entry for several; there, an area in `calls` is a pick only when the repo already meets an option eligible to record, and a target it does not meet yet is not.',
+  '- `traps`: a list of each wiring problem you found, one entry for every trap hit your *Traps checked* lines or prose name, under the file that causes it, as `{ file: <path>, problem: <one line>, fix: <one line>, lines: [<each exact line the fix writes to that file>] }`; leave `lines` out when the fix writes no line.',
   '- `walls`: a list of each check you would land first, as `{ rule: <one line>, fixture: <path of a fixture that must fail> }`.',
   '- `proof`: for a new repo, `{ scaffold: <one line>, runtime: <one line> }`.',
 ].join('\n');
