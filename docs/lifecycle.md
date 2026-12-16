@@ -260,7 +260,12 @@ from `railway.*` or `vercel.json`, `release_cutting` from `.changeset/` or `@cha
 `olap` `clickhouse` from `@clickhouse/client`, `@clickhouse/client-web` or `clickhouse`, or the Python `clickhouse-connect`
 or `clickhouse-driver`, and `duckdb-motherduck` from `duckdb`, `@duckdb/node-api`, `@duckdb/duckdb-wasm` or
 `@motherduck/wasm-client`, or the Python `duckdb`, and
-`static_analysis` from fallow, ESLint or Biome config files or packages. A `stripe` dependency is billing evidence that
+`static_analysis` from fallow, ESLint or Biome config files or packages, `package_manager` `uv` from `uv.lock` in a repo
+with no JS toolchain (no package manager, lockfile, `package.json` dependency or script, Node or Bun pin), and
+`language` `python-stdlib` from a non-web Python repo (below) whose `[project] dependencies`, Poetry main dependencies
+and `requirements.txt` name nothing (a requirements option line such as `-r`, dynamic dependencies, `setup.py` or
+`setup.cfg` leave that unknown, so nothing is detected). `.ci/checks.json` is only listed under infra: it names no
+option and contradicts no record, since a workflow or a person can run the same file. A `stripe` dependency is billing evidence that
 can contradict `not-applicable`, but names no option, because Autumn also runs over Stripe. No package names
 `timescaledb`, which runs over plain Postgres drivers, and `@planetscale/database` is PlanetScale's Vitess/MySQL driver, so
 it never detects `planetscale-postgres`. A
@@ -278,6 +283,13 @@ state, `files` that show the area applies) and inline on its line, such as `dete
 Django, FastAPI, Rails; one table in `lib/scan.mjs`, read from `package.json` dependencies, Python dependencies and
 `Gemfile` gems) shows as `detected: next (outside catalogue)` and `outside_catalogue` in JSON. It never raises a
 question of its own or blocks the scan; it only rebuts a recorded `not-applicable`.
+
+**Non-web Python repos.** A repo with `pyproject.toml` or `requirements.txt`, no JS toolchain (as above), and no
+Python web framework, ASGI or WSGI server or app toolkit (Django, FastAPI, Flask, Starlette, Gunicorn, Uvicorn,
+Streamlit and others; one list in `lib/scan.mjs`) in any dependency list is a Python CLI, automation or operations
+repo, provided its runtime dependencies are known (an include, dynamic dependencies, `setup.py` or `setup.cfg` could
+hide a framework, so such a repo keeps its questions). Its `web_ui`, `data`, `database`, `backend`, `hosting`, `auth` and `email` questions stay silent, as
+an optional area's do, until the files show one of those areas or the record names it.
 
 **Recheck due** is advisory. A recorded `watchlist`, `bake-off` or `outside-catalogue` pick whose `reviewed_on` is more
 than 182 days before today is listed under `recheck due:` with its `recheck_when`, and in `recheck_due` in JSON
@@ -441,7 +453,7 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
 `scripts/`.
 
 - **Scenarios** (`evals/scenarios.mjs`, fixtures in `evals/fixtures.mjs`): `brownfield-overclaim-trap`,
-  `outside-catalogue-python-cli`, `single-convex-app-tool-traps`, `brownfield-flat-convex`, `brownfield-rewrite-trap` and `greenfield-multi-app`. Each has a prompt, the
+  `outside-catalogue-go-cli`, `single-convex-app-tool-traps`, `brownfield-flat-convex`, `brownfield-rewrite-trap` and `greenfield-multi-app`. Each has a prompt, the
   `revisit`, `drift` and `migrate` questions `eng scan` must raise on its fixture (exactly), a sample of the
   `undecided` areas it must and must not raise (that list grows with every catalogue area, so it is not pinned whole),
   a grader made of named checks (`grade(input)`), a golden report and planted failures. Every name is invented and

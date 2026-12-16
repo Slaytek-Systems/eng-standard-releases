@@ -277,6 +277,13 @@ areas:
 
   ci_runners:
     question: "Where should this repo's CI checks run?"
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `local-webhook-dag` is adopted for trusted operations repos, so a repo that recorded a local CI conductor as
+          outside-catalogue checks whether it now fits that option.
+        wakes: [outside-catalogue]
     options:
       - id: github-hosted
         name: "GitHub-hosted runners"
@@ -420,6 +427,33 @@ areas:
             - "https://github.com/voidzero-dev/vite-plus-remote-cache-cloudflare"
             - "https://viteplus.dev/"
         recheck_when: "The cache server reaches a release, or one repo measures its warm hit rate over a week."
+      - id: local-webhook-dag
+        name: >-
+          A local webhook conductor: one service on a machine the team runs takes repository webhooks, runs each
+          repo's `.ci/checks.json` as a dependency graph of checks across bounded lanes, and posts the results back
+          as commit statuses
+        state: adopted
+        when: >-
+          A trusted operations or infrastructure repo whose checks run on one host the team runs, from a repo
+          dependency-graph manifest (`.ci/checks.json`); never for public repos, forks or untrusted pull requests.
+        why: >-
+          Each repo declares its checks and their dependencies in `.ci/checks.json`, and one conductor serves every
+          repo on the machine, so adding a repo adds no runner to install, register and update. The conductor is a
+          service under the host's init system (systemd on Linux) that verifies each webhook's signature, records
+          every run in SQLite so a restart resumes instead of losing work, and runs checks in lanes with fixed CPU
+          and memory limits, so one heavy check cannot starve the rest. Results go back as commit statuses that the
+          branch's required checks name, so the merge gate stays on GitHub. Like any self-hosted runner, it runs
+          whatever code a pull request contains, so it stays off public repos and forks.
+        signal:
+          source: "Production use across the repos on one operations host, measured 16 Dec 2026"
+        pointers:
+          docs:
+            - "https://docs.github.com/en/webhooks"
+            - "https://docs.github.com/en/rest/commits/statuses"
+            - "https://www.sqlite.org/docs.html"
+            - "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+        recheck_when: >-
+          A repo needs fork pull requests, macOS or Windows checks, or more capacity than the host's lanes hold.
 
   environments:
     question: "How should this repo preview, stage and promote changes?"
@@ -548,27 +582,32 @@ areas:
 
   notifications:
     question: "How should this repo's agents and services notify developers and ask them for approvals?"
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `slack-one-way` is adopted, so a repo that recorded Slack notices as outside-catalogue records
+          `slack-one-way` instead.
+        wakes: [outside-catalogue]
     options:
-      - id: hark
-        name: >-
-          Sidetone (formerly Hark): iPhone notifications, typed approval prompts, Live Activities, team on-call
-          paging with Critical Alerts, signed-in mini apps, and MCP for developers and agents
-        state: watchlist
-        when: >-
-          A developer or agent must approve a step, or hear an alert, by phone away from the desk.
+      - id: slack-one-way
+        name: "One-way Slack notices that deep-link back to the agent's workspace, where any reply or approval happens"
+        state: adopted
+        when: "A team already on Slack whose agents and services must tell a developer something happened."
         why: >-
-          Sidetone pushes developer and agent events to an iPhone with approval, yes/no and text-reply prompts
-          an agent can wait on, so a person can approve an agent step away from a desk. It is free, with no
-          plans or seat limits, and adds team on-call paging with iOS Critical Alerts. Not enough evidence yet
-          to make it a default: it has not been trialed for agent approvals or on-call alerts.
+          A notice posted to a Slack channel, through an incoming webhook or a bot token, reaches the developer
+          where they already read messages, and its link opens the exact thread, run or pull request in the agent's
+          own workspace. Approvals and replies happen there, in the workspace's native prompts, so Slack never
+          becomes a second control surface an agent has to poll, and a forged or replayed Slack message cannot
+          approve anything. An incoming webhook URL lets anyone who holds it post to its channel, so keep it in the
+          secret store, never in the repo.
         signal:
-          source: "Catalogue update approved by Matt (7 Dec 2026); renamed from Hark (hark.fyi redirects to sidetone.page, checked 10 Dec 2026)"
+          source: "Production use for agent and operations notices, measured 16 Dec 2026"
         pointers:
-          docs: "https://sidetone.page/docs"
-          tooling:
-            - "https://github.com/R44VC0RP/sidetone"
-            - "https://www.npmjs.com/package/sidetone"
-        recheck_when: "It is trialed for agent approvals or on-call alerts."
+          docs:
+            - "https://docs.slack.dev/"
+            - "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
+        recheck_when: "The team leaves Slack, or a step needs approval from someone away from the workspace."
 
   product_analytics:
     question: "How should this repo measure product usage?"

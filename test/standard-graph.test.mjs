@@ -112,7 +112,7 @@ test('no area id appears in two domains', () => {
 
 // The adopted option ids each area carries. These are the house picks the graph must keep.
 const ADOPTED = {
-  language: ['typescript-effect'],
+  language: ['python-stdlib', 'typescript-effect'],
   web_ui: ['astro', 'react-vite-tanstack'],
   data: ['convex', 'postgres-drizzle'],
   backend: ['convex-effect-adapter', 'effect-better-auth'],
@@ -124,18 +124,19 @@ const ADOPTED = {
   auth: ['better-auth', 'clerk', 'convex-auth', 'workos-authkit'],
   billing: ['stripe-billing-entitlements'],
   codebase: ['repo-walls-ratchets'],
-  static_analysis: ['vp-check-fallow'],
-  verification: ['e2e-runner', 'effect-vitest-e2e'],
+  static_analysis: ['ruff-ty-shellcheck', 'vp-check-fallow'],
+  verification: ['e2e-runner', 'effect-vitest-e2e', 'pytest-hypothesis'],
   errors: ['effect-tagged-errors'],
   app_config: ['effect-config-schema'],
   secrets: ['bitwarden-secrets-manager', 'ci-oidc', 'platform-native-secrets', 'sops-age', 'varlock'],
   prose: ['short-agents-md'],
   human_review: ['human-review-lightest'],
-  package_manager: ['pnpm-viteplus'],
-  check: ['vp-check'],
+  package_manager: ['pnpm-viteplus', 'uv'],
+  check: ['python-bash-check', 'vp-check'],
   install_shape: ['one-standard-machine-tool'],
   ci_gate: ['github-gate', 'sha-pinned-zizmor', 'split-build-oidc-publish'],
-  ci_runners: ['blacksmith', 'github-hosted', 'namespace'],
+  ci_runners: ['blacksmith', 'github-hosted', 'local-webhook-dag', 'namespace'],
+  notifications: ['slack-one-way'],
   hosting: ['cloudflare-static', 'railway'],
   database: ['postgres'],
   edge: ['cloudflare-workers-alchemy'],
@@ -567,7 +568,7 @@ test('the calendar guard catches the wording the sweep removed', () => {
 });
 
 // The 0.35.5 accuracy sweep: each correction is pinned to what its primary source says, so a stale copy-back fails.
-test('catalogue facts match their sources: Effect v4 docs, pnpm defaults, lockfiles, Sidetone and the moved repos', () => {
+test('catalogue facts match their sources: Effect v4 docs, pnpm defaults, lockfiles and the moved repos', () => {
   assert.equal(option('stack', 'app_config', 'effect-config-schema').pointers.docs, 'https://effect.website/docs/v4/configuration/');
   assert.equal(option('verification', 'data_shape', 'effect-schema-contracts').pointers.docs, 'https://effect.website/docs/v4/schema/introduction');
   assert.equal(option('verification', 'errors', 'effect-tagged-errors').pointers.docs, 'https://effect.website/docs/v4/error-management/expected-errors');
@@ -595,9 +596,6 @@ test('catalogue facts match their sources: Effect v4 docs, pnpm defaults, lockfi
   assert.match(lock.why, /called workflow itself must be onboarded to the lockfile in its own repository, or the caller's run is\s+blocked, whatever its pins/);
   assert.doesNotMatch(lock.why, /own repository must be onboarded too/, 'the called workflow is onboarded, not just its repository');
   assert.match(lock.why, /stays outside Require lockfile and pins every action by full SHA/, 'SHA-only is the route outside the policy');
-  const sidetone = option('delivery', 'notifications', 'hark');
-  assert.match(sidetone.name, /^Sidetone \(formerly Hark\)/, 'the id stays hark so existing records keep working');
-  assert.deepEqual(sidetone.pointers, { docs: 'https://sidetone.page/docs', tooling: ['https://github.com/R44VC0RP/sidetone', 'https://www.npmjs.com/package/sidetone'] });
   assert.doesNotMatch(option('delivery', 'observability', 'axiom-sentry').recheck_when, /Cloudflare observability billing/, 'no copy-pasted trigger');
   assert.equal(option('delivery', 'ci_runners', 'boat').pointers.docs, 'https://docs.boat.dev/ci');
   for (const id of ['stack/web_ui/react-vite-tanstack', 'stack/web_ui/sveltekit', 'stack/data/zero', 'stack/edge/cloudflare-workers-alchemy',
@@ -730,4 +728,28 @@ test('0.53.2: the OIDC tag-push trap, the symlink-to-config check, the effecttsg
   assert.match(rune.why, /`dev` desktop feed served Rune for 20 macOS,\s+Windows and Linux targets/);
   assert.match(rune.why, /`latest` still served Electron 2\.5\.1/);
   assert.match(rune.recheck_when, /crates\.io, or a Slaytek desktop trial/);
+});
+
+// 0.56.0: Python and shell operations repos get adopted picks, a local CI conductor and one-way Slack notices join
+// delivery, and Sidetone (hark) leaves the catalogue.
+test('0.56.0: Python ops picks, the local CI conductor scoped to trusted repos, Slack notices and Sidetone removed', () => {
+  assert.match(option('stack', 'language', 'python-stdlib').when, /no web UI/);
+  assert.match(option('stack', 'language', 'typescript-effect').when, /JS\/TS app/, 'TypeScript stays the app default');
+  assert.equal(option('stack', 'package_manager', 'uv').pointers.docs, 'https://docs.astral.sh/uv/');
+  const lint = option('verification', 'static_analysis', 'ruff-ty-shellcheck');
+  for (const fact of [/`shellcheck -S error`/, /3\.43 GiB/, /100\s+KiB/, /suppressions are counted in a committed JSON/])
+    assert.match(lint.why, fact);
+  const proof = option('verification', 'verification', 'pytest-hypothesis');
+  assert.match(proof.why, /capped at 4 \(`-n auto --maxprocesses 4`/);
+  assert.match(option('stack', 'package_manager', 'uv').why, /`--no-dev`/, 'uv syncs the dev group by default');
+  const karva = option('verification', 'verification', 'karva');
+  assert.equal(karva.state, 'watchlist');
+  assert.match(karva.why, /alpha/);
+  const dag = option('delivery', 'ci_runners', 'local-webhook-dag');
+  assert.match(dag.when, /never for public repos, forks or untrusted pull requests/);
+  assert.match(dag.why, /verifies each webhook's signature/);
+  assert.deepEqual(graphs.delivery.areas.notifications.options.map(o => o.id), ['slack-one-way'], 'hark is removed');
+  assert.doesNotMatch(JSON.stringify(graphs), /sidetone/i, 'no Sidetone pointer or mention is left');
+  assert.match(option('delivery', 'notifications', 'slack-one-way').why, /secret store, never in the repo/);
+  assert.match(option('stack', 'language', 'blood').why, /only `bdu` runs in production/);
 });

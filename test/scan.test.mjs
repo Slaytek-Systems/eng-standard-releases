@@ -258,7 +258,8 @@ test('pointers are compact by default and --all-pointers restores the whole cata
   const doc = JSON.parse(compact.stdout);
   assert.deepEqual(doc.pointers, [], 'no detected, recorded or migrate option points anywhere');
   // 18 KB since 0.37.0: the stack/secrets checklist adds one undecided question with 14 option ids to every fresh repo.
-  assert.ok(Buffer.byteLength(compact.stdout) < 18 * 1024, `default --json is ${Buffer.byteLength(compact.stdout)} bytes`);
+  // 19 KB since 0.56.0: the Python, uv, local CI runner and Slack options add their ids to six undecided questions.
+  assert.ok(Buffer.byteLength(compact.stdout) < 19 * 1024, `default --json is ${Buffer.byteLength(compact.stdout)} bytes`);
   const all = eng(fresh, 'scan', '--json', '--all-pointers');
   assert.equal(all.status, 0, all.stderr);
   assert.ok(JSON.parse(all.stdout).pointers.length > 0);
@@ -831,6 +832,9 @@ test('Python manifests and pytest configs report as facts, separately from JS de
   assert.equal(facts.stack.python.declared, true);
   assert.equal(facts.stack.python.pyproject, true);
   assert.deepEqual(facts.stack.python.dependencies, ['pydantic', 'pyyaml', 'requests', 'ruff']);
+  assert.equal(facts.stack.python.runtime_dependencies, null, 'a -r include leaves the runtime dependencies unknown');
+  const noInclude = scratch({ 'pyproject.toml': fs.readFileSync(path.join(dir, 'pyproject.toml'), 'utf8') });
+  assert.deepEqual(collectFacts(noInclude).stack.python.runtime_dependencies, ['pydantic', 'requests'], 'the dev extra is not runtime');
   assert.deepEqual(facts.stack.dependencies, [], 'Python names stay out of the JS dependency list');
   assert.deepEqual(facts.verification.test_configs, ['pyproject.toml [tool.pytest.ini_options]']);
   const text = eng(dir, 'scan').stdout;
@@ -853,7 +857,7 @@ test('pytest.ini, a pytest dependency and [tool.pytest] each count as a test set
   assert.deepEqual(collectFacts(modern).verification.test_configs, ['pyproject.toml [tool.pytest]']);
 
   const empty = collectFacts(scratch());
-  assert.deepEqual(empty.stack.python, { declared: false, pyproject: false, dependencies: [] });
+  assert.deepEqual(empty.stack.python, { declared: false, pyproject: false, dependencies: [], runtime_dependencies: [], uv_lock: false });
   assert.deepEqual(empty.verification.test_configs, []);
 });
 
@@ -958,7 +962,7 @@ test('eng catalogue --summary prints adopted options in full and indexes the res
   assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 3 + empty, 'one line per option, a header, three domain lines and each empty area');
   assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[bake-off\] — /m);
   const area = eng(BUN, 'catalogue', 'language', '--summary');
-  assert.match(area.stdout, /^eng catalogue: 3 options in 1 areas\./);
+  assert.match(area.stdout, /^eng catalogue: 4 options in 1 areas\./);
   assert.match(area.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
   const both = eng(BUN, 'catalogue', '--summary', '--json');
   assert.equal(both.status, 2);
@@ -1284,7 +1288,7 @@ test('eng catalogue takes domain/area, the form eng scan prints, and refuses a w
   const pair = JSON.parse(eng(BUN, 'catalogue', 'stack/data', '--json').stdout);
   assert.deepEqual(pair, JSON.parse(eng(BUN, 'catalogue', 'data', '--json').stdout));
   assert.equal(eng(BUN, 'catalogue', 'stack/language').stdout, eng(BUN, 'catalogue', 'language').stdout);
-  assert.match(eng(BUN, 'catalogue', 'stack/language', '--summary').stdout, /^eng catalogue: 3 options in 1 areas\./);
+  assert.match(eng(BUN, 'catalogue', 'stack/language', '--summary').stdout, /^eng catalogue: 4 options in 1 areas\./);
   const collide = JSON.parse(eng(BUN, 'catalogue', 'verification/verification', '--json').stdout);
   assert.deepEqual(Object.keys(collide.domains.verification.areas), ['verification'], 'domain/area keeps the area');
   assert.match(eng(BUN, 'catalogue', 'verification/verification', '--summary').stdout, /^eng catalogue: \d+ options in 1 areas\./);
@@ -1817,6 +1821,9 @@ test('choice: outside-catalogue with using and reason is silent against detectio
       '    choice: outside-catalogue',
       '    using: "direct oxlint + oxfmt + fallow + tsc 7"',
       '    reason: "no Vite+ yet; reconsider when the app moves to Vite+"',
+      // 0.56.0 raised static_analysis and verification to epoch 2, waking outside-catalogue: a stamp at 2 keeps them silent.
+      '    reviewed_epoch: 2',
+      '    reviewed_on: "2026-12-16"',
       '  release_cutting:',
       '    choice: outside-catalogue',
       '    using: "a tag-triggered release.yml"',
@@ -1825,6 +1832,8 @@ test('choice: outside-catalogue with using and reason is silent against detectio
       '    choice: outside-catalogue',
       '    using: "hand-run smoke scripts"',
       '    reason: "no PStack loop yet"',
+      '    reviewed_epoch: 2',
+      '    reviewed_on: "2026-12-16"',
       '',
     ].join('\n'),
   });
@@ -2122,4 +2131,86 @@ test('a recorded optional area follows every normal rule: a watchlist pick, its 
   });
   const drift = JSON.parse(eng(contradicted, 'scan', '--json').stdout).questions.filter(q => q.area === 'olap');
   assert.deepEqual(drift.map(q => [q.kind, q.note]), [['drift', 'recorded timescaledb disagrees with the files: duckdb-motherduck']]);
+});
+
+// 0.56.0: a Python CLI, automation or operations repo names the stdlib language option, uv and the local CI conductor,
+// and its web and app areas stay quiet until the files or the record raise them.
+test('a non-web Python repo matches python-stdlib, uv and local-webhook-dag, and stays quiet on web and app areas', () => {
+  const WEB = ['web_ui', 'data', 'database', 'backend', 'hosting', 'auth', 'email'];
+  const asked = dir => questions(CATALOGUE, collectFacts(dir));
+  const byArea = (list, id) => list.find(q => q.area === id);
+  const ops = scratch({
+    'pyproject.toml': '[project]\nname = "host-tools"\nrequires-python = ">=3.12"\ndependencies = []\n\n'
+      + '[dependency-groups]\ndev = ["ruff", "ty", "pytest", "hypothesis"]\n',
+    'uv.lock': 'version = 1\n',
+    '.ci/checks.json': '{"checks": []}\n',
+    'tools/report.py': 'import json\n',
+  });
+  const facts = collectFacts(ops);
+  assert.deepEqual(facts.stack.python.runtime_dependencies, []);
+  assert.equal(facts.stack.python.uv_lock, true);
+  assert.ok(facts.stack.infra.includes('.ci/checks.json'));
+  const list = asked(ops);
+  for (const id of WEB) assert.equal(byArea(list, id), undefined, `${id} stays quiet`);
+  assert.deepEqual(byArea(list, 'language').detected.options, ['python-stdlib']);
+  assert.equal(byArea(list, 'language').matched, true);
+  assert.deepEqual(byArea(list, 'package_manager').detected.options, ['uv']);
+  assert.equal(byArea(list, 'ci_runners').detected, undefined, 'a fact under infra, never an option or evidence');
+
+  // Review r2: a check graph run by hand never rebuts a recorded not-applicable.
+  const manual = asked(scratch({
+    '.ci/checks.json': '{}\n',
+    'eng.config.yml': 'decisions:\n  ci_runners:\n    choice: not-applicable\n    reason: "checks run by hand from the graph; no CI service"\n',
+  }));
+  assert.equal(byArea(manual, 'ci_runners'), undefined, 'no drift on not-applicable');
+  // Review r2: Flask only in an included requirements file still keeps the web questions.
+  const includedFlask = asked(scratch({ 'requirements.txt': '-r requirements/base.txt\n', 'requirements/base.txt': 'flask\n' }));
+  for (const id of WEB) assert.ok(byArea(includedFlask, id), `${id} is asked when the dependencies are unknown`);
+
+  // Review r1: a check graph read by a reusable workflow never contradicts a recorded runner.
+  const reusable = asked(scratch({
+    '.ci/checks.json': '{}\n',
+    '.github/workflows/ci.yml': 'on: pull_request\njobs:\n  ci:\n    uses: example/ci/.github/workflows/run.yml@v1\n',
+    'eng.config.yml': 'decisions:\n  ci_runners:\n    choice: github-hosted\n    reason: "the reusable workflow runs on GitHub-hosted runners"\n',
+  }));
+  assert.equal(byArea(reusable, 'ci_runners'), undefined, 'no drift from the file name alone');
+  // Review r1: uv.lock beside a JS toolchain is tooling, so a recorded npm stays quiet.
+  const npmTools = asked(scratch({
+    'package.json': '{"packageManager": "npm@11.0.0", "scripts": {"test": "node --test"}}',
+    'pyproject.toml': '[tool.ruff]\nline-length = 120\n',
+    'uv.lock': 'version = 1\n',
+    'eng.config.yml': 'decisions:\n  package_manager:\n    choice: npm\n    reason: "npm runs the scripts; uv only pins Python lint tools"\n',
+  }));
+  assert.equal(byArea(npmTools, 'package_manager'), undefined, 'no drift against uv');
+  assert.ok(byArea(npmTools, 'web_ui'), 'a repo with JS scripts keeps its web questions');
+  // Review r1: a dependency-free Node service with a tooling-only pyproject keeps its web questions.
+  const node = asked(scratch({ 'pyproject.toml': '[tool.ruff]\n', '.nvmrc': '24\n' }));
+  for (const id of WEB) assert.ok(byArea(node, id), `${id} is asked of a repo pinning Node`);
+  // Review r1: an included requirements file may hold runtime dependencies, so stdlib-only is not claimed.
+  const include = asked(scratch({ 'requirements.txt': '-r requirements/base.txt\n', 'requirements/base.txt': 'requests\n' }));
+  assert.equal(byArea(include, 'language').detected, undefined);
+
+  // A runtime dependency is not stdlib-only, but the repo is still not a web app.
+  const withDeps = asked(scratch({ 'pyproject.toml': '[project]\nname = "x"\ndependencies = ["requests"]\n' }));
+  assert.equal(byArea(withDeps, 'language').detected, undefined);
+  assert.equal(byArea(withDeps, 'web_ui'), undefined);
+
+  // A Python web framework, a JS manifest dependency or a record brings the areas back.
+  const fastapi = asked(scratch({ 'pyproject.toml': '[project]\nname = "x"\ndependencies = ["fastapi"]\n' }));
+  for (const id of WEB) assert.ok(byArea(fastapi, id), `${id} is asked of a FastAPI repo`);
+  const flask = asked(scratch({ 'requirements.txt': 'Flask==3.1\n' }));
+  for (const id of WEB) assert.ok(byArea(flask, id), `${id} is asked of a Flask repo`);
+  const polyglot = asked(scratch({ 'pyproject.toml': '[project]\nname = "x"\n', 'package.json': '{"dependencies": {"react": "19.0.0"}}' }));
+  assert.ok(byArea(polyglot, 'web_ui'), 'a repo with JS dependencies keeps its web questions');
+  assert.equal(byArea(polyglot, 'language').detected, undefined, 'and names no Python language option');
+  const recorded = asked(scratch({
+    'pyproject.toml': '[project]\nname = "x"\n',
+    'eng.config.yml': 'decisions:\n  web_ui:\n    choice: astro\n',
+  }));
+  assert.ok(byArea(recorded, 'web_ui'), 'a record without a reason is still asked');
+
+  // A JS repo keeps every web question and never names uv without a uv.lock.
+  const js = asked(scratch({ 'package.json': '{"dependencies": {"react": "19.0.0"}}', 'pnpm-lock.yaml': '' }));
+  for (const id of WEB) assert.ok(byArea(js, id), `${id} is asked of a JS repo`);
+  assert.ok(!(byArea(js, 'package_manager')?.detected?.options ?? []).includes('uv'));
 });

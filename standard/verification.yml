@@ -313,6 +313,13 @@ areas:
 
   static_analysis:
     question: "Which static analysis should this repo run?"
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `ruff-ty-shellcheck` is adopted for Python and shell repos, so a repo that recorded Ruff, ty or ShellCheck as
+          outside-catalogue checks whether it now fits that option.
+        wakes: [outside-catalogue]
     options:
       - id: vp-check-fallow
         name: >-
@@ -369,6 +376,33 @@ areas:
             - "https://viteplus.dev/llms.txt"
           skill: "https://github.com/fallow-rs/fallow-skills"
         recheck_when: "Fallow's findings on this repo disagree with the type checker or a reviewer, or the pinned version lags a breaking release."
+      - id: ruff-ty-shellcheck
+        name: >-
+          Python and shell: Ruff (lint and format), ty (types) and `shellcheck -S error`, each behind a JSON
+          suppression ratchet
+        state: adopted
+        when: "A Python or shell repo, such as a CLI, automation or operations repo."
+        why: >-
+          Ruff lints and formats, and ty (stable since 1.0 on 1 Dec 2026) type-checks, both fast enough to run on
+          every change: on one operations repo, the static pass over 159 Python files took 359 ms and its structural
+          checks 1.4 s. `shellcheck -S error` fails only on error-level findings, so a large existing shell
+          estate can gate on real bugs first. Each tool's remaining suppressions are counted in a committed JSON
+          file that a check lets fall but never rise, so the baseline shrinks instead of growing. ShellCheck on a
+          large script has peaked at 3.43 GiB of RSS and been killed for running out of memory, so scripts over
+          100 KiB stay out of small (2 GiB) CI lanes: they run in a lane with more memory, or are split.
+        signal:
+          source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+        pointers:
+          docs:
+            - "https://docs.astral.sh/ruff/"
+            - "https://docs.astral.sh/ty/"
+            - "https://www.shellcheck.net/"
+          llms_txt:
+            - "https://docs.astral.sh/ruff/llms.txt"
+            - "https://docs.astral.sh/ty/llms.txt"
+        recheck_when: >-
+          A ty minor release adds type errors the ratchet cannot absorb, or ShellCheck's memory on large scripts
+          changes.
       - id: effect-tsgo
         name: "`@effect/tsgo` (Effect-TS/tsgo): Effect diagnostics and quick fixes over tsgo, tsrs and oxlint."
         state: bake-off
@@ -429,6 +463,13 @@ areas:
     # A checklist: in-process proof and end-to-end proof are separate lanes, so a repo records every one it runs as
     # choices: [...], not one choice.
     multi: true
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `pytest-hypothesis` is adopted for Python repos, so a repo that recorded pytest as outside-catalogue checks
+          whether it now fits that option.
+        wakes: [outside-catalogue]
     options:
       - id: effect-vitest-e2e
         name: >-
@@ -521,6 +562,40 @@ areas:
         recheck_when: >-
           e2e reaches 1.0 or breaks its engine contract, or measured model spend or flake rate on live agent
           assertions outweighs what deterministic locators catch.
+      - id: pytest-hypothesis
+        name: "Python proof: pytest, pytest-xdist with at most 4 workers, and Hypothesis property tests"
+        state: adopted
+        when: "A Python repo, such as a CLI, automation or operations repo."
+        why: >-
+          pytest runs plain `assert` tests with fixtures and no class boilerplate. pytest-xdist spreads them across
+          worker processes, but `-n auto` starts one worker per CPU core, which on a shared host competes with
+          everything else running there, so the worker count is capped at 4 (`-n auto --maxprocesses 4`, which
+          also uses fewer on a smaller host). Hypothesis generates inputs, including the edge cases a hand-written
+          example misses, and tries to shrink a failure to its smallest case, which suits the
+          parsers and the safety classifiers that decide whether a command may run.
+        signal:
+          source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+        pointers:
+          docs:
+            - "https://docs.pytest.org/"
+            - "https://pytest-xdist.readthedocs.io/"
+            - "https://hypothesis.readthedocs.io/"
+        recheck_when: "A faster runner such as karva covers the repo's fixtures and plugins."
+      - id: karva
+        name: "karva: a Python test framework written in Rust that runs tests in parallel"
+        state: watchlist
+        when: "A Python repo whose pytest suite is slow enough that the runner itself is the cost."
+        why: >-
+          karva aims to be a faster alternative to pytest and unittest, running tests in parallel from a Rust
+          core. As of 16 Dec 2026 it is alpha (0.0.1a14 on PyPI, 25 Nov 2026) and its docs list pytest behavior it
+          does not aim to support, so a suite moved onto it must be checked against that list first.
+        signal:
+          source: "Live check 16 Dec 2026: PyPI karva 0.0.1a14 and github.com/MatthewMckee4/karva"
+        pointers:
+          tooling:
+            - "https://github.com/MatthewMckee4/karva"
+            - "https://pypi.org/project/karva/"
+        recheck_when: "karva leaves alpha, or runs a real pytest suite here with the same results."
       - id: tanstack-oracles
         name: "TanStack Oracles: property, model and mutation testing, plus an `oracle-gaps` CLI."
         state: watchlist
@@ -758,6 +833,13 @@ areas:
 
   check:
     question: "Which check command should this repo use?"
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `python-bash-check` is adopted for Python and shell repos, so a repo that recorded its Python or shell check
+          as outside-catalogue checks whether it now fits that option.
+        wakes: [outside-catalogue]
     options:
       - id: vp-check
         name: "Vite+ check pipeline: oxfmt, oxlint and tsrs (the default type checker since Vite+ 1.7.0)"
@@ -806,6 +888,24 @@ areas:
             - "https://oxc.rs/llms.txt"
           skill: "https://github.com/oxc-project/oxc/tree/main/.agents/skills"
         recheck_when: "The repo is Bun-runtime: Bun's built-in check is in play instead."
+      - id: python-bash-check
+        name: >-
+          Python and shell check: one command runs the structural checks and the static ratchets, then the tests the
+          changed files select
+        state: adopted
+        when: "A Python or shell repo, such as a CLI, automation or operations repo."
+        why: >-
+          One entry point, run the same way by a developer, an agent and CI, first runs the fast structural checks
+          and the Ruff, ty and ShellCheck ratchets (`verification/static_analysis/ruff-ty-shellcheck`), which finish
+          in seconds, and then only the tests that the changed files map to. A change gets its answer quickly. Run the
+          full suite before merge as well, so a file that maps to the wrong tests cannot hide a failure.
+        signal:
+          source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+        pointers:
+          docs:
+            - "https://docs.astral.sh/ruff/"
+            - "https://docs.pytest.org/"
+        recheck_when: "The changed-file selection misses a failure that the full suite catches."
       - id: tanstack-intent
         name: "`@tanstack/intent`: a CLI that generates, validates and ships an Agent Skill beside an npm package."
         state: bake-off

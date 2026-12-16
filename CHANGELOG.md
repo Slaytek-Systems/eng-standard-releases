@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.56.0 (16 Dec 2026)
+
+A minor for Python and shell operations repos. New adopted options: `stack/language/python-stdlib`
+(Python 3.12+ standard library scripts for CLI, automation and operations repos with no web UI),
+`stack/package_manager/uv`, `verification/static_analysis/ruff-ty-shellcheck` (Ruff, ty and `shellcheck -S
+error` behind JSON suppression ratchets), `verification/verification/pytest-hypothesis` (pytest-xdist capped at 4
+workers on shared hosts), `verification/check/python-bash-check`, `delivery/ci_runners/local-webhook-dag` (a
+local webhook conductor running each repo's `.ci/checks.json`, for trusted operations repos only) and
+`delivery/notifications/slack-one-way`. `karva` joins the watchlist, and `hark` (Sidetone) leaves the
+catalogue, so a repo that recorded it gets a drift question and re-picks. Those seven areas move to epoch 2, waking only `outside-catalogue` records. `eng scan`
+detects `uv` from `uv.lock` in a repo with no JS toolchain, and a stdlib-only Python repo, and lists `.ci/checks.json`
+under infra without letting it contradict a record. It keeps a non-web Python repo's web and app questions silent until its files or record raise them. The outside-catalogue eval is now a Go CLI.
+
 ## 0.55.1 (16 Dec 2026)
 
 A patch for betterleaks 2 and moved sources. `verification/security/secrets-history-scan` now scans

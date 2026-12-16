@@ -45,11 +45,30 @@ const shifted = (epoch, shifts) => ({
 const EPOCH_3 = shifted(3, SHIFTS);
 const EPOCH_2 = shifted(2, SHIFTS.slice(0, 1));
 
+// 0.56.0 adds options for tools repos recorded as outside-catalogue, so these areas wake outside-catalogue records only.
+const SHIFTED_0560 = ['stack/language', 'stack/package_manager', 'verification/static_analysis', 'verification/verification',
+  'verification/check', 'delivery/ci_runners', 'delivery/notifications'];
+
+test('0.56.0 raises seven areas to epoch 2, each waking only outside-catalogue records', () => {
+  for (const where of SHIFTED_0560) {
+    const [domain, id] = where.split('/');
+    const area = CATALOGUE.areas.find(a => a.domain === domain && a.id === id);
+    assert.equal(area.epoch, 2, `${where}: epoch`);
+    assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.56.0', ['outside-catalogue']]], `${where}: shift`);
+  }
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ language: record })))).filter(q => q.area === 'language');
+  const outside = { choice: 'outside-catalogue', using: 'Go 1.24', reason: 'a Go CLI', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  assert.deepEqual(ask(outside).map(q => q.kind), ['revisit']);
+  assert.deepEqual(ask({ ...outside, reviewed_epoch: 2, reviewed_on: '2026-12-16' }), []);
+  assert.deepEqual(ask({ choice: 'typescript-effect', reason: 'a JS/TS app', reviewed_epoch: 1, reviewed_on: '2026-12-01' }), [], 'an adopted pick stays asleep');
+});
+
 test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, each shift waking its adopted pick, and every other area at epoch 1', () => {
   for (const area of CATALOGUE.areas) {
     if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
     if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
     if (area.domain === 'stack' && area.id === 'data') continue;
+    if (SHIFTED_0560.includes(`${area.domain}/${area.id}`)) continue;
     assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
     assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
   }

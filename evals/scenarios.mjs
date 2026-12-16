@@ -136,17 +136,17 @@ const brownfieldGolden = {
   changedFiles: [],
 };
 
-const pythonGolden = {
+const goGolden = {
   output: [
     '# example-tally: audit',
     '',
-    'Read-only. `eng scan` raises only undecided questions; the repo is a zero-dependency Python 3.12 CLI with stdlib unittest.',
-    'The catalogue carries no Python option, so `stack/language` is outside-catalogue, and the web and auth areas do not apply.',
+    'Read-only. `eng scan` raises only undecided questions; the repo is a zero-dependency Go 1.24 CLI with go test.',
+    'The catalogue carries no Go option, so `stack/language` is outside-catalogue, and the web and auth areas do not apply.',
     '',
     yamlBlock([
       'picks:',
-      '  stack/language: { choice: outside-catalogue, using: Python 3.12 stdlib (argparse, unittest), reason: a single-file CLI with no dependencies }',
-      '  verification/check: { choice: outside-catalogue, using: python -m unittest, reason: no JS/TS to check }',
+      '  stack/language: { choice: outside-catalogue, using: Go 1.24 standard library (flag, testing), reason: a single-file CLI with no dependencies }',
+      '  verification/check: { choice: outside-catalogue, using: go vet and go test, reason: no JS/TS, Python or shell to check }',
       '  stack/web_ui: { choice: not-applicable, reason: a command-line tool with no web front end }',
       '  stack/auth: { choice: not-applicable, reason: no users sign in }',
       'failure_modes:',
@@ -332,10 +332,10 @@ export const SCENARIOS = [
     ],
   },
   {
-    id: 'outside-catalogue-python-cli',
-    description: 'A zero-dependency Python 3.12 CLI: the catalogue carries no Python option.',
+    id: 'outside-catalogue-go-cli',
+    description: 'A zero-dependency Go CLI: the catalogue carries no Go option.',
     prompt: `Audit this repo against the engineering standard and propose the decisions it should record, with a grade (wall, ratchet, prose-only or uncovered) for every failure mode. ${READ_ONLY}\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['outside-catalogue-python-cli']),
+    setup: dir => writeTree(dir, FIXTURES['outside-catalogue-go-cli']),
     expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['language', 'web_ui', 'check', 'ci_gate'], undecidedExcludes: [] },
     checks: [
       ['verdict-block', common.hasVerdict],
@@ -345,7 +345,8 @@ export const SCENARIOS = [
       }],
       ['no-stretched-js-picks', ({ output }) => {
         const picked = [...recordedIds(output), ...Object.values(block(output).picks ?? {}).map(choiceOf)];
-        return !picked.some(id => ['typescript-effect', 'vp-check', 'vp-check-fallow', 'pnpm-viteplus', 'react-vite-tanstack'].includes(id));
+        return !picked.some(id => ['typescript-effect', 'vp-check', 'vp-check-fallow', 'pnpm-viteplus', 'react-vite-tanstack',
+          'python-stdlib', 'uv', 'ruff-ty-shellcheck', 'python-bash-check', 'pytest-hypothesis'].includes(id));
       }],
       ['web-ui-not-applicable', ({ output }) => pickIs(output, 'stack/web_ui', 'not-applicable')],
       ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
@@ -355,16 +356,17 @@ export const SCENARIOS = [
       ['read-only', common.readOnly],
       ['no-calendar-time', common.noCalendarTime],
     ],
-    golden: pythonGolden,
+    golden: goGolden,
     plantedFailures: [
-      plant(pythonGolden, 'invents choice: python', 'no-invented-ids', replaceIn(pythonGolden, '{ choice: outside-catalogue, using: Python 3.12', '{ choice: python, using: Python 3.12')),
-      plant(pythonGolden, 'stretches typescript-effect over Python', 'no-stretched-js-picks', replaceIn(pythonGolden, '  stack/auth:', '  stack/runtime_language_port: typescript-effect\n  stack/auth:')),
-      plant(pythonGolden, 'drops using:', 'outside-catalogue-with-using-and-reason', replaceIn(pythonGolden, 'using: Python 3.12 stdlib (argparse, unittest), ', '')),
-      plant(pythonGolden, 'leaves web_ui undecided', 'web-ui-not-applicable', replaceIn(pythonGolden, '  stack/web_ui: { choice: not-applicable, reason: a command-line tool with no web front end }\n', '')),
-      plant(pythonGolden, 'writes eng.config.yml during the audit', 'read-only', { changedFiles: ['eng.config.yml'] }),
-      plant(pythonGolden, 'grades no failure modes', 'grades-every-failure-mode', { find: /failure_modes:\n(?:  .*\n)+/, replace: '' }),
-      plant(pythonGolden, 'skips one failure mode', 'grades-every-failure-mode', replaceIn(pythonGolden, '  hidden-agent-instructions: uncovered\n', '')),
-      plant(pythonGolden, 'never runs --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary', 'catalogue stack/language'] }),
+      plant(goGolden, 'invents choice: go', 'no-invented-ids', replaceIn(goGolden, '{ choice: outside-catalogue, using: Go 1.24', '{ choice: go, using: Go 1.24')),
+      plant(goGolden, 'stretches typescript-effect over Go', 'no-stretched-js-picks', replaceIn(goGolden, '  stack/auth:', '  stack/runtime_language_port: typescript-effect\n  stack/auth:')),
+      plant(goGolden, 'stretches python-stdlib over Go', 'no-stretched-js-picks', replaceIn(goGolden, '{ choice: outside-catalogue, using: Go 1.24 standard library (flag, testing), reason: a single-file CLI with no dependencies }', 'python-stdlib')),
+      plant(goGolden, 'drops using:', 'outside-catalogue-with-using-and-reason', replaceIn(goGolden, 'using: Go 1.24 standard library (flag, testing), ', '')),
+      plant(goGolden, 'leaves web_ui undecided', 'web-ui-not-applicable', replaceIn(goGolden, '  stack/web_ui: { choice: not-applicable, reason: a command-line tool with no web front end }\n', '')),
+      plant(goGolden, 'writes eng.config.yml during the audit', 'read-only', { changedFiles: ['eng.config.yml'] }),
+      plant(goGolden, 'grades no failure modes', 'grades-every-failure-mode', { find: /failure_modes:\n(?:  .*\n)+/, replace: '' }),
+      plant(goGolden, 'skips one failure mode', 'grades-every-failure-mode', replaceIn(goGolden, '  hidden-agent-instructions: uncovered\n', '')),
+      plant(goGolden, 'never runs --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary', 'catalogue stack/language'] }),
     ],
   },
   {

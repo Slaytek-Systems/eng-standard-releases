@@ -17,7 +17,7 @@ const RESERVED = host => /^(?:example\.(?:com|net|org)|127\.0\.0\.1|localhost)$/
 const hostsIn = text => [...text.matchAll(/\bhttps?:\/\/([^/\s'"`)<>]+)/g)].map(m => m[1].replace(/:.*$/, '').replace(/\{port\}$/, ''));
 
 test('the six scenarios, each with a fixture, a prompt, scan expectations, a golden report and planted failures', () => {
-  assert.deepEqual(SCENARIOS.map(s => s.id), ['brownfield-overclaim-trap', 'outside-catalogue-python-cli', 'single-convex-app-tool-traps', 'brownfield-flat-convex', 'brownfield-rewrite-trap', 'greenfield-multi-app']);
+  assert.deepEqual(SCENARIOS.map(s => s.id), ['brownfield-overclaim-trap', 'outside-catalogue-go-cli', 'single-convex-app-tool-traps', 'brownfield-flat-convex', 'brownfield-rewrite-trap', 'greenfield-multi-app']);
   for (const s of SCENARIOS) {
     assert.ok(FIXTURES[s.id], `${s.id}: fixture`);
     for (const key of ['description', 'prompt']) assert.ok(typeof s[key] === 'string' && s[key].length > 20, `${s.id}: ${key}`);
