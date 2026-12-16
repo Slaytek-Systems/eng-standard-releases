@@ -18,7 +18,7 @@ exists. Ask only what you cannot infer, in one round:
 
 ## 2. Pick per area
 
-Run `eng catalogue --summary`. For each area, take the `adopted` option whose `when` matches the shape; a checklist
+Run `eng catalogue --areas`, then `eng catalogue --summary`. For each area, take the `adopted` option whose `when` matches the shape; a checklist
 area takes every match, as `choices` with one reason. An empty repo has nothing to measure yet, so run
 `eng catalogue <areas>` for the areas you will wire and open each option's `pointers` before you scaffold. Key forks:
 

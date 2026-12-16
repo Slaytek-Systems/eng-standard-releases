@@ -256,9 +256,14 @@ from `railway.*` or `vercel.json`, `release_cutting` from `.changeset/` or `@cha
 `varlock` or `@varlock/*` packages, `infisical` also from `@infisical/sdk`, `dotenvx` from `@dotenvx/dotenvx`; a
 `.sops.yaml` with no age recipient is evidence with its backend unknown), `data` `convex` from
 `convex/` or `convex.json` (at the root or in a member) or the `convex` dependency, `auth` from the `@convex-dev/auth`, `better-auth`, `@convex-dev/better-auth`, `@clerk/*`,
-`@workos-inc/authkit-*` or `@convex-dev/workos-authkit` packages, `billing` `autumn` from `autumn-js` or `autumn.config.ts` and `polar-mor` from `@polar-sh/*`, and
+`@workos-inc/authkit-*` or `@convex-dev/workos-authkit` packages, `billing` `autumn` from `autumn-js` or `autumn.config.ts` and `polar-mor` from `@polar-sh/*`,
+`olap` `clickhouse` from `@clickhouse/client`, `@clickhouse/client-web` or `clickhouse`, or the Python `clickhouse-connect`
+or `clickhouse-driver`, and `duckdb-motherduck` from `duckdb`, `@duckdb/node-api`, `@duckdb/duckdb-wasm` or
+`@motherduck/wasm-client`, or the Python `duckdb`, and
 `static_analysis` from fallow, ESLint or Biome config files or packages. A `stripe` dependency is billing evidence that
-can contradict `not-applicable`, but names no option, because Autumn also runs over Stripe. A
+can contradict `not-applicable`, but names no option, because Autumn also runs over Stripe. No package names
+`timescaledb`, which runs over plain Postgres drivers, and `@planetscale/database` is PlanetScale's Vitess/MySQL driver, so
+it never detects `planetscale-postgres`. A
 tool's presence alone states no policy: a dependency cannot show where business logic lives, and an ORM config cannot
 show which database a repo runs, so neither raises a migrate or drift question. There is no fuzzy match.
 
@@ -333,12 +338,34 @@ and ref files above; every other file it checks by name.
 ## Reading the graph: eng catalogue
 
 `eng catalogue` prints all three domains, or one domain (`stack`, `verification`, `delivery`), or one area, bare or as `domain/area`. Each area
-shows its question; each option shows its id, state, `when`, `why` and pointers. `--summary` prints one line per option,
-`<domain>/<area>/<id> [<state>] — <when>`, under the header and a line per domain, for reading the whole graph cheaply.
-`--json` prints the same graph as one document; it is exclusive with `--summary`. An unknown domain or area is a usage
-error that lists both, and exits 2.
+shows its question; each option shows its id, state, `when`, `why` and pointers. `--json` prints the same graph as one
+document. An unknown domain or area is a usage error that lists both, and exits 2. Read it widest first: `eng scan`,
+then `--areas` or `--find <topic>`, then `--summary`, then `eng catalogue <domain/area>` for the areas in play, then
+one option in full for its contract and traps. Each view stays small however many options the catalogue holds.
 
-**One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--summary` and `eng scan` print, prints only that
+- **`--areas`** prints one line per area under a line per domain,
+  `<domain>/<area> — <question> (<n> adopted, <n> bake-off, <n> watchlist, <n> rejected)`, zero counts left out,
+  `[optional]` on an optional area and `(no adopted yet)` on one with options but none adopted. `--json` prints
+  `{version, areas: [{domain, area, question, optional, multi, epoch, counts}]}`.
+- **`--find <query>`** prints every option whose domain, area id, area question, option id, name, `when` and `why`
+  hold each word of the query, in any case, as `<domain>/<area>/<id> [<state>] — <when>`. No match prints one line and
+  exits 0. `--json` prints `{version, query, matches: [{domain, area, id, state, when}]}`. A missing or blank query,
+  or one that starts with `-`, is a usage error.
+- **`--summary`** prints a full `<domain>/<area>/<id> [<state>] — <when>` line for each adopted option, then one index
+  line per area for its other options by state, `<domain>/<area> also: bake-off(...); watchlist(...); rejected(...)`,
+  with `(no adopted yet)` in place of `also` when the area adopts nothing. `--summary --all` prints the full line for
+  every option instead.
+- Targets narrow `--areas`, `--find` and `--summary` the way they narrow the listing. `--areas`, `--find`, `--summary`,
+  `--failures` and an option lookup are exclusive; `--json` goes with any of them but `--summary`; `--all` goes only
+  with `--summary`. A broken combination is a one-line usage error, exit 2.
+
+**Optional areas.** An area with `optional: true` is workload-scoped: most repos never need it (an analytics store,
+say). `eng scan` raises no question about it until the repo's files show one of its options, other evidence for it or a
+framework outside the catalogue, or `eng.config.yml` records anything under `decisions.<area>`, even a malformed
+record. From then on every rule applies as for any area: undecided, drift, migrate, revisit, the watchlist and
+bake-off blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
+
+**One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--find`, `--summary` and `eng scan` print, prints only that
 option: its state, name, area question, `when`, `why`, `how`, `migrate_when`, each pointer and `recheck_when`, as far as
 the option has them. `--json` prints `{version, domain, area, option}`. It takes exactly one such target and refuses
 `--summary`; an unknown option id lists the area's options, and exits 2. This is how an agent checks what an

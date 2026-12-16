@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { collectFacts, questions, scan, machinePstack, PSTACK_SKILLS } from '../lib/scan.mjs';
-import { loadCatalogue, parseDomain, optionLines, listedOptionLines } from '../lib/catalogue.mjs';
+import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions } from '../lib/catalogue.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const ENG = path.join(ROOT, 'bin/eng.mjs');
@@ -933,26 +933,133 @@ test('a recorded watchlist choice is reported as a watchlist entry, never a ques
   assert.ok(human.indexOf('watchlist: 1.') < human.indexOf('pointers:'), 'before the pointers block');
 });
 
-test('eng catalogue --summary prints one line per option plus headers, and refuses --json', () => {
-  const all = eng(BUN, 'catalogue', '--summary');
-  assert.equal(all.status, 0, all.stderr);
-  const lines = all.stdout.replace(/\n$/, '').split('\n');
+// 0.55.0: --summary is tiered: a full line per adopted option and one index line per area for the rest. --summary --all
+// keeps the one-line-per-option view. Hard Law #3: the default stays under 20 KB however the catalogue grows.
+test('eng catalogue --summary prints adopted options in full and indexes the rest; --all prints every option', () => {
+  const tiered = eng(BUN, 'catalogue', '--summary');
+  assert.equal(tiered.status, 0, tiered.stderr);
+  const lines = tiered.stdout.replace(/\n$/, '').split('\n');
   const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
-  const empty = CATALOGUE.areas.filter(area => !area.options.length).length;
   assert.equal(lines[0], `eng catalogue: ${options} options in ${CATALOGUE.areas.length} areas.`);
-  assert.equal(lines.length, options + 1 + 3 + empty, 'one line per option, a header, three domain lines and each empty area');
-  assert.match(all.stdout, /^stack:$/m);
-  assert.match(all.stdout, /^verification:$/m);
-  assert.match(all.stdout, /^delivery:$/m);
-  assert.match(all.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
+  const adopted = CATALOGUE.areas.flatMap(area => area.options.filter(o => o.state === 'adopted'));
+  assert.equal(lines.filter(l => / \[adopted\](?: \[optional\])? — /.test(l)).length, adopted.length, 'one full line per adopted option');
+  assert.doesNotMatch(tiered.stdout, / \[(?:bake-off|watchlist|rejected)\]/, 'no full line for a non-adopted option');
+  assert.match(tiered.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
+  assert.match(tiered.stdout, /^ {2}stack\/crons also: bake-off\(cloudflare-workers-crons\)/m);
+  const data = CATALOGUE.areas.find(area => area.id === 'data');
+  const index = ['bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).map(o => o.id)])
+    .filter(([, ids]) => ids.length).map(([state, ids]) => `${state}(${ids.join(', ')})`).join('; ');
+  assert.ok(lines.includes(`  stack/data also: ${index}`), 'the index names each state in order');
+  for (const domain of ['stack', 'verification', 'delivery']) assert.match(tiered.stdout, new RegExp(`^${domain}:$`, 'm'));
+  assert.ok(Buffer.byteLength(tiered.stdout) < 20 * 1024, `--summary is ${Buffer.byteLength(tiered.stdout)} bytes`);
+  const all = eng(BUN, 'catalogue', '--summary', '--all');
+  assert.equal(all.status, 0, all.stderr);
+  const empty = CATALOGUE.areas.filter(area => !area.options.length).length;
+  assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 3 + empty, 'one line per option, a header, three domain lines and each empty area');
   assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[bake-off\] — /m);
-  assert.ok(Buffer.byteLength(all.stdout) < 20 * 1024, `summary is ${Buffer.byteLength(all.stdout)} bytes`);
   const area = eng(BUN, 'catalogue', 'language', '--summary');
   assert.match(area.stdout, /^eng catalogue: 3 options in 1 areas\./);
   assert.match(area.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
   const both = eng(BUN, 'catalogue', '--summary', '--json');
   assert.equal(both.status, 2);
   assert.equal(both.stderr.replace(/\n$/, '').split('\n').length, 1, 'one line');
+});
+
+test('eng catalogue --areas prints one line per area with its counts, narrows by target, and --json is the area list', () => {
+  const text = eng(BUN, 'catalogue', '--areas');
+  assert.equal(text.status, 0, text.stderr);
+  const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
+  const lines = text.stdout.replace(/\n$/, '').split('\n');
+  assert.equal(lines[0], `eng catalogue: ${CATALOGUE.areas.length} areas, ${options} options.`);
+  assert.equal(lines.length, 1 + 3 + CATALOGUE.areas.length, 'a header, three domain lines and one line per area');
+  const data = CATALOGUE.areas.find(area => area.id === 'data');
+  const counts = ['adopted', 'bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).length]).filter(([, n]) => n);
+  assert.ok(lines.includes(`  stack/data — ${data.question} (${counts.map(([state, n]) => `${n} ${state}`).join(', ')})`));
+  assert.doesNotMatch(text.stdout, / 0 (?:adopted|bake-off|watchlist|rejected)/, 'zero counts are left out');
+  assert.ok(Buffer.byteLength(text.stdout) < 20 * 1024, `--areas is ${Buffer.byteLength(text.stdout)} bytes`);
+  const narrow = eng(BUN, 'catalogue', 'verification', 'stack/data', '--areas').stdout;
+  assert.match(narrow, /^stack:\n {2}stack\/data — /m);
+  assert.doesNotMatch(narrow, /^delivery:$/m);
+  const doc = JSON.parse(eng(BUN, 'catalogue', 'stack/data', '--areas', '--json').stdout);
+  assert.deepEqual(doc, { version: 1, areas: [{ domain: 'stack', area: 'data', question: data.question, optional: false, multi: false, epoch: data.epoch,
+    counts: Object.fromEntries(['adopted', 'bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).length])) }] });
+});
+
+test('eng catalogue --find matches every word of the query, narrows by target, and prints none as exit 0', () => {
+  const found = eng(BUN, 'catalogue', '--find', 'Convex  QUEUES');
+  assert.equal(found.status, 0, found.stderr);
+  assert.match(found.stdout, /^eng catalogue: \d+ options match "Convex {2}QUEUES"\.$/m);
+  assert.match(found.stdout, /^stack\/queues\/convex-workflow-workpool \[adopted\] — /m);
+  assert.doesNotMatch(found.stdout, /^stack\/data\//m, 'every word must match');
+  const doc = JSON.parse(eng(BUN, 'catalogue', 'stack', '--find', 'postgres', '--json').stdout);
+  assert.deepEqual(Object.keys(doc), ['version', 'query', 'matches']);
+  assert.equal(doc.query, 'postgres');
+  assert.ok(doc.matches.some(m => m.area === 'data' && m.id === 'postgres-drizzle'));
+  assert.ok(doc.matches.every(m => m.domain === 'stack'), 'a target narrows the search');
+  assert.deepEqual(Object.keys(doc.matches[0]), ['domain', 'area', 'id', 'state', 'when']);
+  const none = eng(BUN, 'catalogue', '--find', 'no-such-thing-anywhere');
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.stdout, 'eng catalogue: no option matches "no-such-thing-anywhere".\n');
+});
+
+// The modes are exclusive: one picks at most one of --areas, --find, --summary, --failures and an option lookup.
+test('eng catalogue refuses mixed modes, --json with --summary, --all without it, and a missing --find query, each as one line', () => {
+  for (const args of [['--areas', '--find', 'x'], ['--areas', '--summary'], ['--find', 'x', '--summary'], ['--areas', '--failures'],
+    ['--find', 'x', '--failures'], ['stack/data/convex', '--areas'], ['stack/data/convex', '--find', 'x'], ['--summary', '--json'],
+    ['--all'], ['--areas', '--all'], ['--find', 'x', '--all'], ['--failures', '--all'], ['stack/data/convex', '--all'], ['--find'],
+    ['--find', ''], ['--find', '   '], ['--find', '--json'], ['--failures', 'stack'], ['--nope']]) {
+    const bad = eng(BUN, 'catalogue', ...args);
+    assert.equal(bad.status, 2, args.join(' '));
+    assert.equal(bad.stdout, '', args.join(' '));
+    assert.equal(bad.stderr.replace(/\n$/, '').split('\n').length, 1, `${args.join(' ')}: one line`);
+  }
+  assert.match(eng(BUN, 'catalogue', '--areas', '--find', 'x').stderr, /--areas and --find are exclusive/);
+  for (const args of [['--areas', '--json'], ['--find', 'x', '--json'], ['--failures', '--json'], ['stack/data/convex', '--json'], ['stack', '--json'], ['--summary', '--all']])
+    assert.equal(eng(BUN, 'catalogue', ...args).status, 0, args.join(' '));
+});
+
+// An optional area is workload-scoped. Proven on a synthetic catalogue, so the views are pinned on their own.
+test('an optional area is marked in --areas, --summary, --summary --all and the listing, and --find reads every field', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-optional-'));
+  const opt = (id, state, when, extra = {}) => ({ id, name: id, state, when, pointers: { docs: `https://${id}.example` }, ...extra });
+  const graphs = {
+    stack: { version: 1, domain: 'stack', areas: {
+      olap: { question: 'Where do analytical queries run?', optional: true, options: [
+        opt('columnar-db', 'watchlist', 'Billions of rows of time-series events.', { why: 'A columnar engine scans fast.' }),
+        opt('lake-sql', 'watchlist', 'Ad hoc SQL over files.')] },
+      data: { question: 'Where does data live?', options: [opt('serverless-sql', 'adopted', 'A relational app.', { name: 'Branching SQL' }),
+        opt('sync-store', 'bake-off', 'Offline sync.'), opt('edge-kv', 'rejected', 'Never.')] },
+      flags: { question: 'Which flags?', optional: false, options: [] } } },
+    verification: { version: 1, domain: 'verification', areas: { checks: { question: 'Which checks?', options: [opt('lint', 'adopted', 'Always.')] } } },
+    delivery: { version: 1, domain: 'delivery', areas: { ship: { question: 'How to ship?', optional: true, options: [opt('tagged', 'adopted', 'Releases.')] } } },
+  };
+  const files = {};
+  for (const [domain, graph] of Object.entries(graphs)) fs.writeFileSync(files[domain] = path.join(dir, `${domain}.yml`), JSON.stringify(graph));
+  const catalogue = loadCatalogue(files);
+  assert.deepEqual(catalogue.areas.map(area => [area.id, area.optional]), [['olap', true], ['data', false], ['flags', false], ['checks', false], ['ship', true]]);
+  assert.deepEqual(areaLines(catalogue.areas), ['eng catalogue: 5 areas, 7 options.', 'stack:',
+    '  stack/olap — Where do analytical queries run? (2 watchlist) [optional] (no adopted yet)',
+    '  stack/data — Where does data live? (1 adopted, 1 bake-off, 1 rejected)',
+    '  stack/flags — Which flags? (no options)',
+    'verification:', '  verification/checks — Which checks? (1 adopted)',
+    'delivery:', '  delivery/ship — How to ship? (1 adopted) [optional]']);
+  assert.deepEqual(summaryLines(catalogue.areas), ['eng catalogue: 7 options in 5 areas.', 'stack:',
+    '  stack/olap [optional] (no adopted yet): watchlist(columnar-db, lake-sql)',
+    'stack/data/serverless-sql [adopted] — A relational app.', '  stack/data also: bake-off(sync-store); rejected(edge-kv)',
+    'stack/flags (no options)',
+    'verification:', 'verification/checks/lint [adopted] — Always.',
+    'delivery:', 'delivery/ship/tagged [adopted] [optional] — Releases.']);
+  assert.deepEqual(summaryLines(catalogue.areas, true).slice(2, 4), ['stack/olap/columnar-db [watchlist] [optional] — Billions of rows of time-series events.',
+    'stack/olap/lake-sql [watchlist] [optional] — Ad hoc SQL over files.']);
+  const ids = query => findOptions(catalogue.areas, query).map(m => `${m.domain}/${m.area}/${m.id}`);
+  assert.deepEqual(ids('time-series'), ['stack/olap/columnar-db'], 'when');
+  assert.deepEqual(ids('COLUMNAR engine'), ['stack/olap/columnar-db'], 'id and why, any case');
+  assert.deepEqual(ids('analytical'), ['stack/olap/columnar-db', 'stack/olap/lake-sql'], 'the area question');
+  assert.deepEqual(ids('branching'), ['stack/data/serverless-sql'], 'the name');
+  assert.deepEqual(ids('delivery releases'), ['delivery/ship/tagged'], 'the domain with another field');
+  assert.deepEqual(ids('olap never'), [], 'every word must match one option');
+  assert.deepEqual(findOptions(catalogue.areas, 'offline')[0], { domain: 'stack', area: 'data', id: 'sync-store', state: 'bake-off', when: 'Offline sync.' });
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('scan prunes hidden and generated directories before reading them during the TLA+ walk', () => {
@@ -1210,7 +1317,7 @@ test('eng catalogue <domain>/<area>/<option> prints that one option, in text and
     [['stack/nope/convex'], /^eng: unknown domain or area "stack\/nope\/convex"/],
     [['stack/data/convex/extra'], /^eng: unknown /],
     [['stack/data/convex', 'stack'], /an option lookup takes exactly one/],
-    [['stack/data/convex', '--summary'], /--summary lists many options/],
+    [['stack/data/convex', '--summary'], /--summary and an option lookup are exclusive/],
   ]) {
     const bad = eng(BUN, 'catalogue', ...args);
     assert.equal(bad.status, 2, args.join(' '));
@@ -1936,4 +2043,83 @@ test('a first scan groups undecided areas the files already answer, and a pre-0.
   const settledHuman = eng(settled, 'scan').stdout;
   assert.doesNotMatch(settledHuman, /^baseline pass:/m);
   assert.match(settledHuman, /^undecided:$/m);
+});
+
+// stack/olap is optional: workload-scoped, so scan raises it only when the files show one of its options or the record
+// names it. Once matched or recorded, every normal rule applies unchanged.
+test('an optional area stays silent in a plain repo, in the questions, the report and --all-pointers', () => {
+  for (const dir of [BUN, PNPM, scratch()]) {
+    const doc = JSON.parse(eng(dir, 'scan', '--json', '--all-pointers').stdout);
+    assert.equal(doc.questions.filter(q => q.area === 'olap').length, 0, `${dir}: no stack/olap question`);
+    assert.equal(doc.pointers.filter(p => p.area === 'olap').length, 0, `${dir}: no OLAP pointer with --all-pointers`);
+    assert.doesNotMatch(eng(dir, 'scan').stdout, /olap/i, `${dir}: no olap line in the report`);
+    assert.doesNotMatch(eng(dir, 'scan', '--all-pointers').stdout, /olap/i);
+  }
+  assert.ok(CATALOGUE.areas.find(area => area.id === 'olap').optional, 'stack/olap is optional in the catalogue');
+});
+
+test('a ClickHouse or DuckDB client in the files raises stack/olap as a matched undecided question', () => {
+  const cases = [
+    [{ 'package.json': json({ name: 'olap-fixture', dependencies: { '@clickhouse/client': '^1.0.0' } }) }, 'clickhouse'],
+    [{ 'package.json': json({ name: 'olap-fixture', devDependencies: { '@duckdb/node-api': '^1.0.0' } }) }, 'duckdb-motherduck'],
+    [{ 'requirements.txt': 'duckdb==1.1.0\n' }, 'duckdb-motherduck'],
+    [{ 'pyproject.toml': '[project]\nname = "olap-fixture"\ndependencies = ["duckdb>=1.1"]\n' }, 'duckdb-motherduck'],
+    [{ 'pyproject.toml': '[project]\nname = "olap-fixture"\ndependencies = ["clickhouse-connect>=0.8"]\n' }, 'clickhouse'],
+    // pip reads a project name in its PEP 503 normal form, so these spellings name the same clients.
+    [{ 'requirements.txt': 'Clickhouse_Connect==0.8.0\n' }, 'clickhouse'],
+    [{ 'pyproject.toml': '[tool.poetry.dependencies]\npython = "^3.12"\n"clickhouse.driver" = "^0.2"\n' }, 'clickhouse'],
+    [{ 'pyproject.toml': "[tool.poetry.group.dev.dependencies]\n'Clickhouse_Connect' = \"^0.8\"\n" }, 'clickhouse'],
+    [{ 'requirements.txt': 'DuckDB>=1.1\n' }, 'duckdb-motherduck'],
+  ];
+  for (const [files, option] of cases) {
+    const dir = scratch(files);
+    const doc = JSON.parse(eng(dir, 'scan', '--json').stdout);
+    const asked = doc.questions.filter(q => q.area === 'olap');
+    assert.equal(asked.length, 1, `${Object.keys(files)[0]}: one stack/olap question`);
+    assert.equal(asked[0].kind, 'undecided');
+    assert.equal(asked[0].matched, true);
+    assert.deepEqual(asked[0].detected, { options: [option], files: [] });
+    assert.deepEqual(doc.pointers.filter(p => p.area === 'olap').map(p => p.option), [option], 'the detected option lists its pointers');
+    const human = eng(dir, 'scan').stdout;
+    const matched = human.slice(human.indexOf('undecided, files already show an option'), human.indexOf('undecided, nothing detected'));
+    assert.match(matched, new RegExp(`^ {2}stack/olap: .*\\(no decision recorded; detected: ${option}\\)$`, 'm'), 'listed in the matched group');
+  }
+});
+
+test('@planetscale/database is the Vitess/MySQL driver and never detects stack/database: planetscale-postgres', () => {
+  const dir = scratch({ 'package.json': json({ name: 'mysql-fixture', dependencies: { '@planetscale/database': '^1.0.0' } }) });
+  const doc = JSON.parse(eng(dir, 'scan', '--json').stdout);
+  const database = doc.questions.find(q => q.area === 'database');
+  assert.ok(!database?.detected?.options.includes('planetscale-postgres'));
+  assert.equal(doc.pointers.filter(p => p.option === 'planetscale-postgres').length, 0);
+});
+
+test('a recorded optional area follows every normal rule: a watchlist pick, its missing reason and its drift', () => {
+  // A reasoned watchlist pick with no OLAP deps: in the watchlist block and --rethink, never a question.
+  const picked = scratch({ 'eng.config.yml': 'decisions:\n  olap:\n    choice: timescaledb\n    reason: "synthetic: time-series rollups"\n' });
+  const doc = JSON.parse(eng(picked, 'scan', '--json', '--rethink').stdout);
+  assert.equal(doc.questions.filter(q => q.area === 'olap').length, 0);
+  assert.deepEqual(doc.watchlist, [{ domain: 'stack', area: 'olap', choice: 'timescaledb', note: 'recorded timescaledb is on the watchlist, not adopted' }]);
+  assert.deepEqual(doc.rethink.standing.map(e => `${e.area}/${e.choice}`), ['olap/timescaledb']);
+  assert.deepEqual(doc.pointers.map(p => `${p.area}/${p.option}`), ['olap/timescaledb'], 'a recorded pick keeps its pointers');
+  assert.match(eng(picked, 'scan').stdout, /^ {2}stack\/olap\/timescaledb: recorded timescaledb is on the watchlist, not adopted$/m);
+  // No reason: the same undecided question any area's unreasoned record raises.
+  const ask = (area, choice) => {
+    const dir = scratch({ 'eng.config.yml': `decisions:\n  ${area}:\n    choice: ${choice}\n` });
+    return JSON.parse(eng(dir, 'scan', '--json').stdout).questions.filter(q => q.area === area);
+  };
+  const [olap] = ask('olap', 'clickhouse'), [data] = ask('data', 'convex');
+  assert.equal(olap.kind, data.kind);
+  assert.equal(olap.matched, false);
+  assert.equal(olap.note, 'recorded clickhouse has no reason');
+  assert.equal(data.note, 'recorded convex has no reason');
+  // A record with no choice, or one the files contradict, still surfaces.
+  const bare = scratch({ 'eng.config.yml': 'decisions:\n  olap:\n    reason: "synthetic"\n' });
+  assert.equal(JSON.parse(eng(bare, 'scan', '--json').stdout).questions.filter(q => q.area === 'olap').length, 1, 'a malformed record is never silent');
+  const contradicted = scratch({
+    'eng.config.yml': 'decisions:\n  olap:\n    choice: timescaledb\n    reason: "synthetic"\n',
+    'package.json': json({ name: 'olap-fixture', dependencies: { duckdb: '^1.0.0' } }),
+  });
+  const drift = JSON.parse(eng(contradicted, 'scan', '--json').stdout).questions.filter(q => q.area === 'olap');
+  assert.deepEqual(drift.map(q => [q.kind, q.note]), [['drift', 'recorded timescaledb disagrees with the files: duckdb-motherduck']]);
 });

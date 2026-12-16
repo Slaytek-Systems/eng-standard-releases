@@ -35,7 +35,7 @@ Leave the repo untouched. If Slaytek’s eng is missing, follow the README Quick
 to install it outside this repo. Save and inspect the script before running it.
 Never pipe a download into a shell or use the unrelated npm package named eng.
 
-From the repo root, run eng scan and eng catalogue --summary.
+From the repo root, run eng scan, then eng catalogue --areas and eng catalogue --summary.
 Read the SKILL.md on the mechanic: line, or use skills/eng-mechanic/SKILL.md
 from the linked project. Follow its read-only review steps.
 
@@ -72,8 +72,11 @@ Before continuing, check that the path is `$HOME/.local/bin/eng`. Keep the `expo
 
 ```sh
 eng scan
+eng catalogue --areas
 eng catalogue --summary
 ```
+
+`eng catalogue --find <topic>` searches every option, for example `eng catalogue --find postgres`.
 
 To update the catalogue and remove older releases, run `eng-machine-install latest`.
 See the [install guide](docs/lifecycle.md#install) for options, [skill linking](docs/lifecycle.md#linking-the-mechanic-skill)

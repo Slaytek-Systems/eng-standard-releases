@@ -9,7 +9,7 @@ import path from 'node:path';
 import { FIXTURES } from '../evals/fixtures.mjs';
 import { SCENARIOS } from '../evals/scenarios.mjs';
 import { RUNNERS, changedFiles, checkScan, dryRun, engOutsideShim, isInside, live, shimMarks, snapshot, tempRoot, REPO } from '../evals/harness.mjs';
-import { CALENDAR, forArea, recordedIds, verdict } from '../evals/grade.mjs';
+import { CALENDAR, common, forArea, recordedIds, verdict } from '../evals/grade.mjs';
 import { main, parseArgs, renderReport } from '../scripts/eval-mechanic.mjs';
 
 const RESERVED = host => /^(?:example\.(?:com|net|org)|127\.0\.0\.1|localhost)$/.test(host) || /\.(?:example|test|invalid|localhost)$/.test(host);
@@ -51,6 +51,19 @@ test('eng scan on each fixture raises exactly the revisit, drift and migrate que
   const brownfield = SCENARIOS[0];
   assert.deepEqual(brownfield.expectScan.revisit, ['codebase', 'prose'], 'both 0.40.0 shifts wake the overclaiming record');
   assert.ok(brownfield.expectScan.undecidedExcludes.includes('ci_gate'), 'scan takes the github-gate record at its word: only the mechanic can catch it');
+});
+
+test('only a real call counts: a help call or a --find search whose words name a mode never runs that mode', () => {
+  const ran = calls => ({ failures: common.ranFailures({ engCalls: calls }), scan: common.ranScan({ engCalls: calls }) });
+  assert.deepEqual(ran(['scan', 'catalogue --failures']), { failures: true, scan: true });
+  assert.deepEqual(ran(['catalogue --json --failures']), { failures: true, scan: false });
+  // The shim joins arguments with spaces, so `eng catalogue --find 'agent --failures'` logs as below.
+  for (const call of ['catalogue --find agent --failures', 'catalogue --find --failures', 'catalogue --failures --find x', 'catalogue --failures --help', 'help catalogue --failures']) {
+    assert.equal(ran([call]).failures, false, call);
+  }
+  assert.equal(ran([{ status: 2, args: 'catalogue --failures' }]).failures, false, 'a failed call is not a run');
+  // A query word that only contains --find is not the flag.
+  assert.equal(ran(['catalogue --failures --findings']).failures, true);
 });
 
 test('every grader passes its golden report and fails each planted failure on the check it names', () => {

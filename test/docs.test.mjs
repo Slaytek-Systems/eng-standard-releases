@@ -66,3 +66,18 @@ test('no doc or code names the old repo owner (moved to Slaytek-Systems, 24 Oct 
   const hits = files.filter(f => !allowed(f) && /\.(md|mjs|yml|json|sh)$/.test(f) && /Mattslayga\/eng-standard/.test(read(f)));
   assert.deepEqual(hits, [], 'use Slaytek-Systems/eng-standard-releases');
 });
+
+// 0.55.0: catalogue grew --areas, --find and --all. Its help names every flag the command accepts and says which
+// combine, and a doc that shows `eng catalogue --<flag>` names a real one.
+const CATALOGUE_FLAGS = ['--json', '--areas', '--find', '--summary', '--all', '--failures'];
+test('eng catalogue --help names every catalogue flag and its exclusivity, and docs name only real catalogue flags', () => {
+  const catalogueHelp = spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), 'catalogue', '--help'], { encoding: 'utf8' }).stdout;
+  for (const flag of CATALOGUE_FLAGS) assert.ok(catalogueHelp.includes(flag), `${flag} in eng catalogue --help`);
+  assert.match(catalogueHelp, /--areas, --find, --summary, --failures and an option lookup are exclusive/);
+  assert.match(catalogueHelp, /--json goes with any of them but --summary/);
+  assert.match(catalogueHelp, /--all goes only with --summary/);
+  const bad = [];
+  for (const f of OWN_DOCS) for (const m of read(f).matchAll(/eng catalogue[^`\n]*/g))
+    for (const [flag] of m[0].matchAll(/--[a-z][a-z-]*/g)) if (![...CATALOGUE_FLAGS, '--help'].includes(flag)) bad.push(`${f}: ${flag}`);
+  assert.deepEqual(bad, []);
+});

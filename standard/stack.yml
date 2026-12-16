@@ -325,8 +325,21 @@ areas:
           contract: >-
             Read through an index with `withIndex` and a bounded `first`, `unique`, `take` or `paginate`; keep
             functions that clients must not call as `internal` functions; unit-test functions with `convex-test`;
-            and test anything that depends on limits or cron jobs against a real Convex backend.
+            test anything that depends on limits or cron jobs against a real Convex backend; and before hand-writing
+            counts, hot counters, durable or throttled background work, data migrations or rate limits, check the
+            components directory for a Convex-maintained component (`@convex-dev/aggregate`,
+            `@convex-dev/sharded-counter`, `@convex-dev/workflow`, `@convex-dev/workpool`, `@convex-dev/migrations`,
+            `@convex-dev/rate-limiter`) and install it with `app.use` in `convex/convex.config.ts`.
           traps:
+            - >-
+              The components directory lists community components beside Convex's own `@convex-dev/*` packages (an
+              analytics bridge to ClickHouse among them), so check who publishes a component before installing it;
+              and `@convex-dev/ratelimiter` is the old name of `@convex-dev/rate-limiter`.
+            - >-
+              Convex is not built for queries that load huge amounts of data, so heavy analytics belong in a warehouse
+              or an OLAP store (stack/olap) fed by export, not in a query that scans whole tables. Convex exports
+              through its Data Sync API, the Fivetran connector or S3 Export to Iceberg tables (both in beta). On
+              Convex Cloud, streaming export needs a Pro plan. Airbyte only imports into Convex.
             - >-
               `.filter()` does not change which documents a query scans, so `.filter().collect()` on a large table
               reads all of it and can hit the 32,000-document scan limit; put the condition in `withIndex`.
@@ -352,9 +365,9 @@ areas:
               GHSA-qw8j-4xj7-6f28). Pin `convex` 1.48.0 or later and rerun `npx convex dev` in each project before
               using its local deployment again; for a logged-in deployment still on the old hardcoded secret, that
               rerun also replaces its credentials. Cloud and self-hosted deployments are not affected.
-          verified_on: "2026-12-15"
+          verified_on: "2026-12-16"
         signal:
-          source: "Layer 2 decision (27 Nov 2026); limits and components checked 10 Dec 2026 (convex 1.51.2)"
+          source: "Layer 2 decision (27 Nov 2026); limits and components checked 10 Dec 2026 (convex 1.51.2); components directory and streaming export checked 16 Dec 2026"
         pointers:
           docs:
             - "https://docs.convex.dev/"
@@ -363,6 +376,7 @@ areas:
             - "https://docs.convex.dev/database/reading-data/indexes/"
             - "https://docs.convex.dev/functions/internal-functions"
             - "https://docs.convex.dev/components/using"
+            - "https://docs.convex.dev/production/integrations/streaming-import-export"
             - "https://docs.convex.dev/testing/convex-test"
             - "https://docs.convex.dev/testing/convex-backend"
             - "https://docs.convex.dev/cli/overview"
@@ -1481,6 +1495,117 @@ areas:
         pointers:
           docs: "https://www.postgresql.org/docs/"
         recheck_when: "Convex when the app matches the `when` of stack/data/convex."
+      - id: planetscale-postgres
+        name: >-
+          PlanetScale Postgres: managed standard Postgres (generally available since 22 Sep 2025) with replicas
+          across three zones, local-NVMe Metal clusters and database branches.
+        state: bake-off
+        when: >-
+          A Postgres app wants a managed host with automatic failover across three availability zones, local-NVMe
+          speed or a database per branch, in a region near its users (Sydney is `aws-ap-southeast-2`).
+        why: >-
+          PlanetScale runs standard Postgres as one primary and two replicas across three availability zones with
+          automatic failover, PgBouncer pooling and point-in-time recovery, and its Metal clusters run on local
+          NVMe drives. A single node starts at $5 a month and Metal at $50; there is no free tier. Because it is
+          plain Postgres, `pg` and Drizzle work unchanged and leaving is a dump and restore; `@planetscale/database`
+          is its Vitess (MySQL) driver and does not work with Postgres. Its branches are thinner than the name
+          suggests: a new branch is an empty database, only a branch restored from a backup carries schema and data,
+          and each schema change is applied to each branch by hand. Not enough evidence yet to make it a default: no
+          Slaytek app has compared its latency, branch workflow, restores and cost with Railway Postgres on the same
+          workload.
+        signal:
+          source: "Research 16 Dec 2026: PlanetScale Postgres docs, regions, branching, backups and pricing"
+        pointers:
+          docs:
+            - "https://planetscale.com/docs/postgres"
+            - "https://planetscale.com/docs/plans/regions"
+            - "https://planetscale.com/docs/postgres/connecting"
+            - "https://planetscale.com/docs/postgres/branching"
+            - "https://planetscale.com/docs/postgres/backups"
+            - "https://planetscale.com/pricing"
+        recheck_when: >-
+          One app's bake-off against Railway Postgres on the same workload compares query latency, per-PR branch
+          setup, a backup restore and monthly cost.
+
+  olap:
+    question: "Where should this repo run analytical, columnar, or time-series queries?"
+    optional: true
+    options:
+      - id: clickhouse
+        name: "ClickHouse: a column-oriented SQL database for analytics, open source or ClickHouse Cloud."
+        state: watchlist
+        when: >-
+          Huge append-only streams (events, logs, metrics) need sub-second aggregations over billions of rows, and
+          a pipeline can batch the inserts.
+        why: >-
+          ClickHouse stores each column on its own, so an aggregation reads only the columns it touches; its docs
+          show 100 million rows filtered and grouped in under a tenth of a second. The same layout makes row-level
+          change expensive: `ALTER TABLE ... UPDATE` and `DELETE` are mutations that rewrite whole data parts, and
+          every synchronous insert writes a part, so it needs batched ingestion (thousands of rows per insert, or
+          server-side async inserts) rather than a write per request.
+          Not enough evidence yet to adopt it: no Slaytek app has event volume that indexed Postgres cannot serve.
+        signal:
+          source: "Research 16 Dec 2026: ClickHouse docs (overview, JS client, insert strategy, mutations)"
+        pointers:
+          docs:
+            - "https://clickhouse.com/docs/intro"
+            - "https://clickhouse.com/docs/integrations/javascript"
+            - "https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy"
+            - "https://clickhouse.com/docs/best-practices/avoid-mutations"
+        recheck_when: >-
+          An app's event or log volume outgrows indexed Postgres aggregates, or a report needs sub-second answers
+          over billions of rows.
+      - id: duckdb-motherduck
+        name: "DuckDB (in-process columnar SQL) with MotherDuck (serverless DuckDB in the cloud)."
+        state: watchlist
+        when: >-
+          Reports or agent analytics over Parquet files or a modest dataset, run inside the app's own process or in
+          a serverless warehouse, with data that arrives in batches rather than as a stream.
+        why: >-
+          DuckDB runs analytical SQL inside the app process, the way SQLite runs transactional SQL, and queries
+          Parquet files directly, locally or over HTTPS, so a report needs no database server. MotherDuck runs the
+          same engine as a serverless warehouse that gives each user or agent its own compute instance, with a
+          free tier. Both are built for bulk work, and many small transactions are not a design goal, so neither
+          takes high-frequency streaming writes. Opened in-process, one process at a time may write a database
+          file; more processes write through one DuckDB that serves it over the Quack remote protocol (first in
+          DuckDB 1.5.3, polished in 2.0). In Node.js the current client is `@duckdb/node-api`. Not enough evidence yet to adopt it: no
+          Slaytek app has a reporting workload that Postgres cannot serve.
+        signal:
+          source: "Research 16 Dec 2026: DuckDB 2.0 docs (concurrency, Quack, Node Neo client, Parquet) and MotherDuck docs"
+        pointers:
+          docs:
+            - "https://duckdb.org/docs/2.0/connect/concurrency.html"
+            - "https://duckdb.org/docs/2.0/quack/overview.html"
+            - "https://duckdb.org/docs/stable/clients/node_neo/overview"
+            - "https://duckdb.org/docs/stable/data/parquet/overview"
+            - "https://motherduck.com/docs/getting-started/"
+        recheck_when: >-
+          An app needs reports or agent analytics heavier than its Postgres or Convex store should run, over data
+          that arrives in batches.
+      - id: timescaledb
+        name: "TimescaleDB: a Postgres extension for time-series analytics, by Tiger Data."
+        state: watchlist
+        when: >-
+          Time-series data (metrics, readings, events by time) needs fast time-bucketed aggregates and SQL joins to
+          the app's relational tables, inside the Postgres it already runs.
+        why: >-
+          TimescaleDB splits a table into time chunks (hypertables) and adds a compressed columnstore (Hypercore)
+          and continuous aggregates that refresh only what changed, so time-series queries speed up without a
+          second database and plain SQL still joins the app's other tables. Most of that is in the Community
+          Edition under the Tiger Data License (TSL): the Apache 2 Edition has hypertables and `time_bucket` but no
+          columnstore, continuous aggregates, retention policies or jobs, and it is the edition PlanetScale Postgres
+          ships. Not enough evidence yet to adopt it: no
+          Slaytek app has time-series volume that plain Postgres indexes and partitions cannot serve.
+        signal:
+          source: "Research 16 Dec 2026: Tiger Data edition comparison, TimescaleDB repo, PlanetScale extension list"
+        pointers:
+          docs:
+            - "https://docs.tigerdata.com/about/latest/timescaledb-editions/"
+            - "https://github.com/timescale/timescaledb"
+            - "https://planetscale.com/docs/postgres/extensions"
+        recheck_when: >-
+          An app's time-series tables outgrow plain Postgres indexes and partitions, or a host it uses ships the
+          Community Edition.
 
   edge:
     question: "What should this repo use for edge workloads?"

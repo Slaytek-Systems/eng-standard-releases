@@ -32,9 +32,12 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    is missing, install it per `docs/lifecycle.md` in the eng-standard package. Never `npx eng` or `bunx eng`.
    Where `verification/agent_workflow/pstack-verification-loop` fits and the `pstack:` line finds under 6/6, check the
    harness for a plugin install (`/pstack:poteto-help` in Claude Code) before an install from the `docs` pointer.
-2. Run `eng catalogue --summary` for one line per option, `eng catalogue <domain/area>` for an area's options with
-   their `why` and live `pointers`, and `eng catalogue <domain>/<area>/<option>` for one option in full. Add `--json`
-   only for a field the plain output omits. Never parse the catalogue with ad-hoc scripts.
+2. Read the catalogue widest first: `eng catalogue --areas` (one line per area) or `eng catalogue --find <topic>`, then
+   `eng catalogue --summary` (adopted options plus an index of the rest; `--summary --all` lists every option), then
+   `eng catalogue <domain/area>` for an area's options with their `why` and live `pointers`, and
+   `eng catalogue <domain>/<area>/<option>` for one option in full: its contract and traps. Add `--json`
+   only for a field the plain output omits. Never parse the catalogue with ad-hoc scripts. An `[optional]` area is
+   workload-scoped: scan asks nothing about it until the files show evidence for it or the record names it.
 3. Measure what the scan cannot see. Read source, count with `rg`, `find`, `wc` and `git log`. Grade each entry of `eng catalogue --failures`
    as wall (a repo check catches it and was seen to fail), ratchet (a wall on new code with a tracked legacy baseline,
    such as `oxlint-suppressions.json`, that only shrinks), prose-only or uncovered, and surface every uncovered one. Stay read-only until the user asks you to execute.

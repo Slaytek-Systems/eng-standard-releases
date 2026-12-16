@@ -12,7 +12,8 @@ import { loadCatalogue, DOMAINS } from '../lib/catalogue.mjs';
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const DIR = path.join(ROOT, 'skills/eng-mechanic');
 // 0.54.0 added the preflight, the two tiers and the ratchet grade: SKILL.md 120 to 127 lines, brownfield.md 185 to 202.
-const BUDGET = { 'SKILL.md': 127, 'greenfield.md': 150, 'brownfield.md': 202 };
+// 0.55.0 added the widest-first catalogue order and optional areas: SKILL.md 127 to 130.
+const BUDGET = { 'SKILL.md': 130, 'greenfield.md': 150, 'brownfield.md': 202 };
 const names = fs.readdirSync(DIR).sort();
 const read = name => fs.readFileSync(path.join(DIR, name), 'utf8');
 const all = names.map(name => [name, read(name)]);

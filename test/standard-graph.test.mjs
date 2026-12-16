@@ -50,12 +50,16 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 
 test('every area asks one question and holds an options list', () => {
   const CHECKLISTS = ['stack/secrets', 'verification/security', 'verification/verification', 'delivery/ci_gate'];
+  // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
+  const OPTIONAL = ['stack/olap'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
+      const optional = OPTIONAL.includes(`${domain}/${area}`);
       const shifted = node.epoch !== undefined ? ['epoch', 'shifts'] : [];
-      assert.deepEqual(Object.keys(node).sort(), [...(checklist ? ['multi'] : []), 'options', 'question', ...shifted].sort(), `${domain}/${area}: area fields`);
+      assert.deepEqual(Object.keys(node).sort(), [...(checklist ? ['multi'] : []), ...(optional ? ['optional'] : []), 'options', 'question', ...shifted].sort(), `${domain}/${area}: area fields`);
       if (checklist) assert.equal(node.multi, true, `${domain}/${area}: a checklist area is multi: true`);
+      if (optional) assert.equal(node.optional, true, `${domain}/${area}: an optional area is optional: true`);
       assert.ok(isText(node.question), `${domain}/${area}: question`);
       assert.match(node.question, /^[^\n]+\?$/, `${domain}/${area}: one plain question sentence`);
       assert.ok(Array.isArray(node.options), `${domain}/${area}: options is a list`);
@@ -310,6 +314,11 @@ const FRONTIER = {
   'stack/secrets/infisical-agent-vault': 'bake-off',
   'stack/secrets/onepassword-openshell': 'watchlist',
   'stack/secrets/plaintext-secret-files': 'rejected',
+  // 0.55.0, researched live 16 Dec 2026: a managed Postgres host to trial, and an optional OLAP area that adopts nothing.
+  'stack/database/planetscale-postgres': 'bake-off',
+  'stack/olap/clickhouse': 'watchlist',
+  'stack/olap/duckdb-motherduck': 'watchlist',
+  'stack/olap/timescaledb': 'watchlist',
 };
 
 test('every frontier entry carries the evidence state the research recorded', () => {
@@ -393,6 +402,14 @@ test('delivery/ci_gate states no runner preference and ci_runners holds the adop
   assert.match(option('delivery', 'ci_runners', 'namespace').when, /above about 15,000 4-vCPU x64 Linux job-minutes/, 'the same x64 Linux cutoff as Blacksmith');
   assert.match(option('delivery', 'ci_runners', 'blacksmith').why, /or at the closest available shape where their sizes differ/);
   assert.match(option('delivery', 'ci_runners', 'blacksmith').when, /other runner shapes: see why/);
+});
+
+test('the loader refuses an optional flag that is not a boolean, and every loaded area carries optional', async () => {
+  const { parseDomain, loadCatalogue } = await import('../lib/catalogue.mjs');
+  const graph = optional => ({ version: 1, domain: 'stack', areas: { olap: { question: 'Where?', optional, options: [] } } });
+  for (const bad of ['yes', 1, null, []]) assert.throws(() => parseDomain(graph(bad), 'stack'), /^Error: stack\.areas\.olap\.optional is not true or false$/);
+  for (const ok of [true, false, undefined]) assert.doesNotThrow(() => parseDomain(graph(ok), 'stack'));
+  for (const area of loadCatalogue().areas) assert.equal(typeof area.optional, 'boolean', `${area.domain}/${area.id}`);
 });
 
 test('the loader refuses a multi flag that is not a boolean', async () => {

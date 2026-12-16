@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOMAINS, loadCatalogue, findArea, findOption, unknownTarget, unknownOption, optionLines, listedOptionLines, loadFailureModes, failureLines } from '../lib/catalogue.mjs';
+import { DOMAINS, loadCatalogue, selectAreas, findOption, unknownOption, optionLines, listedOptionLines, loadFailureModes, failureLines, areaLines, areaJson, summaryLines, findOptions } from '../lib/catalogue.mjs';
 import { scan, summary, escapeLine } from '../lib/scan.mjs';
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,83 +43,86 @@ function scanCmd() {
   }
 }
 
-const CATALOGUE_USAGE = 'catalogue [domain|area|domain/area ...] [--json|--summary] | catalogue <domain>/<area>/<option> [--json] | catalogue --failures [--json]';
+const CATALOGUE_USAGE = 'catalogue [domain|area|domain/area ...] [--json | --areas [--json] | --find <query> [--json] | --summary [--all]] | catalogue <domain>/<area>/<option> [--json] | catalogue --failures [--json]';
+
+// The catalogue's modes. Each one names what picks it, whether --json applies and whether it takes targets; a run
+// picks at most one, and none is the listing. --all belongs to --summary alone.
+const CATALOGUE_MODES = {
+  areas: { by: '--areas', json: true, targets: true },
+  find: { by: '--find', json: true, targets: true },
+  summary: { by: '--summary', json: false, targets: true },
+  failures: { by: '--failures', json: true, targets: false },
+  option: { by: 'an option lookup', json: true, targets: true },
+  listing: { by: 'the listing', json: true, targets: true },
+};
 
 function catalogueCmd() {
   const usageLine = `usage: eng ${CATALOGUE_USAGE}`;
+  const bad = m => usage(`catalogue: ${m} (${usageLine})`);
   const targets = [];
-  for (const word of a) {
-    if (word === '--json' || word === '--summary' || word === '--failures') continue;
-    if (word.startsWith('-')) usage(`catalogue: unknown flag ${JSON.stringify(word)} (${usageLine})`);
-    targets.push(word);
+  const picked = [];
+  const flags = new Set();
+  let query;
+  for (let i = 0; i < a.length; i++) {
+    const word = a[i];
+    const mode = Object.keys(CATALOGUE_MODES).find(m => CATALOGUE_MODES[m].by === word);
+    if (mode) {
+      if (!picked.includes(mode)) picked.push(mode);
+      if (mode === 'find') {
+        query = a[++i];
+        if (query === undefined || query.trim() === '' || query.startsWith('-')) bad('--find takes a query, e.g. --find postgres');
+      }
+    } else if (word === '--json' || word === '--all') flags.add(word);
+    else if (word.startsWith('-')) bad(`unknown flag ${JSON.stringify(word)}`);
+    else targets.push(word);
   }
-  if (a.includes('--json') && a.includes('--summary')) usage(`catalogue: --json and --summary are exclusive (${usageLine})`);
-  if (a.includes('--failures') && a.includes('--summary')) usage(`catalogue: --failures and --summary are exclusive (${usageLine})`);
-  if (a.includes('--failures') && targets.length) usage(`catalogue: --failures takes no domain, area or option (${usageLine})`);
+  if (targets.some(target => target.split('/').length > 2)) picked.push('option');
+  if (picked.length > 1) bad(`${CATALOGUE_MODES[picked[0]].by} and ${CATALOGUE_MODES[picked[1]].by} are exclusive`);
+  const mode = picked[0] ?? 'listing';
+  const spec = CATALOGUE_MODES[mode];
+  if (flags.has('--json') && !spec.json) bad(`--json and ${spec.by} are exclusive`);
+  if (flags.has('--all') && mode !== 'summary') bad('--all goes only with --summary');
+  if (targets.length && !spec.targets) bad(`${spec.by} takes no domain, area or option`);
+  if (mode === 'option' && targets.length !== 1) bad('an option lookup takes exactly one <domain>/<area>/<option>');
+  const json = flags.has('--json');
+  const print = lines => console.log(lines.map(escapeLine).join('\n'));
   try {
     const catalogue = loadCatalogue();
     // The failure-mode registry: each agent failure mode with its sensor, its prose guide and the options that cover it.
-    if (a.includes('--failures')) {
+    if (mode === 'failures') {
       const { failure_modes } = loadFailureModes(catalogue);
-      if (a.includes('--json')) {
-        console.log(JSON.stringify({ version: 1, failure_modes }, null, 2));
-        return;
-      }
-      const out = [`eng catalogue: ${failure_modes.length} failure modes.`];
-      for (const entry of failure_modes) out.push('', ...failureLines(entry));
-      console.log(out.map(escapeLine).join('\n'));
-      return;
+      if (json) return console.log(JSON.stringify({ version: 1, failure_modes }, null, 2));
+      return print([`eng catalogue: ${failure_modes.length} failure modes.`, ...failure_modes.flatMap(entry => ['', ...failureLines(entry)])]);
     }
     // One option, named in full: just its when, why, how, pointers and recheck_when, so an agent can look up a single id.
-    if (targets.some(target => target.split('/').length > 2)) {
-      if (targets.length !== 1) usage(`catalogue: an option lookup takes exactly one <domain>/<area>/<option> (${usageLine})`);
-      if (a.includes('--summary')) usage(`catalogue: --summary lists many options; an option lookup is already one (${usageLine})`);
+    if (mode === 'option') {
       const found = findOption(catalogue, targets[0]);
       if (!found) usage(unknownOption(catalogue, targets[0]));
       const { area, option } = found;
-      if (a.includes('--json')) {
-        console.log(JSON.stringify({ version: 1, domain: area.domain, area: area.id, option }, null, 2));
-        return;
-      }
-      console.log(optionLines(area, option).map(escapeLine).join('\n'));
-      return;
+      if (json) return console.log(JSON.stringify({ version: 1, domain: area.domain, area: area.id, option }, null, 2));
+      return print(optionLines(area, option));
     }
-    const selected = new Set();
-    for (const target of targets) {
-      if (DOMAINS.includes(target)) {
-        for (const area of catalogue.areas) if (area.domain === target) selected.add(area);
-        continue;
-      }
-      const area = target.includes('/')
-        ? catalogue.areas.find(({ domain, id }) => `${domain}/${id}` === target)
-        : findArea(catalogue, target);
-      if (!area) usage(unknownTarget(catalogue, target));
-      selected.add(area);
+    const areas = selectAreas(catalogue, targets);
+    if (mode === 'areas') {
+      if (json) return console.log(JSON.stringify({ version: 1, areas: areas.map(areaJson) }, null, 2));
+      return print(areaLines(areas));
     }
-    const areas = targets.length ? catalogue.areas.filter(area => selected.has(area)) : catalogue.areas;
-    if (a.includes('--json')) {
+    if (mode === 'find') {
+      const matches = findOptions(areas, query);
+      if (json) return console.log(JSON.stringify({ version: 1, query, matches }, null, 2));
+      if (!matches.length) return print([`eng catalogue: no option matches "${query}".`]);
+      return print([`eng catalogue: ${matches.length} options match "${query}".`,
+        ...matches.map(m => `${m.domain}/${m.area}/${m.id} [${m.state}] — ${m.when}`)]);
+    }
+    if (mode === 'summary') return print(summaryLines(areas, flags.has('--all')));
+    if (json) {
       const domains = {};
       for (const { domain, id } of areas) {
         const node = catalogue.domains[domain];
         domains[domain] ??= { ...node, areas: {} };
         domains[domain].areas[id] = node.areas[id];
       }
-      console.log(JSON.stringify({ version: 1, domains }, null, 2));
-      return;
-    }
-    if (a.includes('--summary')) {
-      const out = [`eng catalogue: ${areas.reduce((n, x) => n + x.options.length, 0)} options in ${areas.length} areas.`];
-      let domain;
-      for (const x of areas) {
-        if (x.domain !== domain) {
-          domain = x.domain;
-          out.push(`${domain}:`);
-        }
-        if (!x.options.length) out.push(`${x.domain}/${x.id} (no options)`);
-        for (const option of x.options) out.push(`${x.domain}/${x.id}/${option.id} [${option.state}] — ${option.when}`);
-      }
-      console.log(out.map(escapeLine).join('\n'));
-      return;
+      return console.log(JSON.stringify({ version: 1, domains }, null, 2));
     }
     const singleArea = targets.length === 1 && !DOMAINS.includes(targets[0]) ? areas[0].id : null;
     const title = singleArea ?? targets.join(', ');
@@ -130,12 +133,12 @@ function catalogueCmd() {
         domain = x.domain;
         if (!singleArea) out.push(`${domain}:`);
       }
-      out.push(`  ${x.id}: ${x.question}${x.multi ? ' (a checklist: record choices: [every id it runs])' : ''}${x.epoch > 1 ? ` (epoch ${x.epoch})` : ''}`);
+      out.push(`  ${x.id}: ${x.question}${x.multi ? ' (a checklist: record choices: [every id it runs])' : ''}${x.optional ? ' [optional]' : ''}${x.epoch > 1 ? ` (epoch ${x.epoch})` : ''}`);
       x.shifts.forEach((shift, i) => out.push(`    shift ${i + 2} (${shift.release}): ${shift.note}${shift.wakes ? ` (wakes ${shift.wakes.join(', ')})` : ''}`));
       if (!x.options.length) out.push('    no options');
       for (const option of x.options) out.push(...listedOptionLines(option));
     }
-    console.log(out.map(escapeLine).join('\n'));
+    print(out);
   } catch (e) {
     usage(escapeLine(String(e?.message ?? e)));
   }
@@ -143,8 +146,8 @@ function catalogueCmd() {
 
 // The hallway: every public command, its usage, and what runs it. --help prints this table.
 const COMMANDS = [
-  ['scan', 'scan [--json] [--all-pointers] [--rethink]', 'read this repo\'s deterministic facts (repo, stack, verification, delivery), the questions they raise against standard/stack.yml, standard/verification.yml and standard/delivery.yml (undecided areas, migration triggers, drift, and revisit: a catalogue area whose epoch rose past the record\'s reviewed_epoch, absent = 1, through a shift that wakes its pick; drift wins over revisit, and a record states reviewed_epoch and reviewed_on (YYYY-MM-DD) under decisions.<area>), and the live pointers for every option the repo detects, records or a migrate question names; a recorded watchlist or bake-off pick is listed in its own watchlist or bake-off block (the pick itself is not a question; a missing reason or drift in that record still is), a choice: outside-catalogue record (on its own as choice, also in a checklist area, with using: what the repo runs and reason: why it stays outside) is listed in an outside-catalogue block, never contradicted by the files, and is drift only when using or reason is missing or blank, when it sits inside choices: [...], or when the record also states choices, and a checklist area records every option it runs as choices: [...]. An undecided question shows any option or file the scan already detected for it, and any framework outside the catalogue (next, nuxt, remix, express, fastify, hono, django, fastapi, rails) as <name> (outside catalogue), which never blocks; and a folder with no eng.config.yml gets a note naming the nearest one in a parent folder, up to the git root (a .git entry, checked by name). --all-pointers lists every option a question names, undecided ones included. A pstack: line counts PStack\'s six core skills in this machine\'s user skill folders (~/.codex/skills, ~/.claude/skills, ~/.agents/skills, ~/.cursor/skills under HOME), by name only and not plugin installs, and lists the repo\'s own verify and formal verify skills and scheduled verification workflows; the machine check never raises a question. The verification: line names each repo skill folder with how many skills it holds (folders, or in-repo links, with a SKILL.md; (not counted) for a folder that does not resolve inside the repo), and (fragmented) when the skills live in more than one folder instead of links to one. A recheck due: block lists each watchlist, bake-off or outside-catalogue pick whose reviewed_on is more than 182 days before today; it is advisory, never counted in questions, and a record with no reviewed_on never ages. While questions or rechecks remain, the report ends with a mechanic: line naming the installed skills/eng-mechanic/SKILL.md. --rethink adds a rethink: block that lists every reasoned record as revisit, recheck due, standing (a watchlist, bake-off or outside-catalogue pick not yet due), not-applicable or settled, each beside the area\'s adopted options with their when, why and pointers; it changes no question and no exit code. --json prints {nearest_config, machine, facts, questions, watchlist, bake_off, outside_catalogue, pointers, recheck_due} as one compact document, plus rethink with --rethink. A git: line reads HEAD against origin/HEAD, origin/main or origin/master from ref files (.git/HEAD, a linked worktree\'s gitdir, loose refs and packed-refs) and warns when they differ. The verification: line lists ratchet baselines (eslint-suppressions.json, oxlint-suppressions.json, .betterer.results, .basedpyright/baseline.json). Undecided areas whose files already show an option print first, in their own block, and each undecided question carries matched in --json; a pre-0.30 record with no decisions gets a baseline pass: line. It runs no check or command, runs no git command, asks the network nothing, reads config, manifest and git ref files only, and writes nothing', scanCmd],
-  ['catalogue', CATALOGUE_USAGE, 'print the 3-domain decision graph: every area\'s question (with its epoch and each shift\'s release and note once an area has had a paradigm shift), and each option\'s id, state, when, why and live pointers. Name one or more domains (stack, verification, delivery) or areas, bare or as domain/area the way eng scan prints them, to narrow it. Name one option in full, <domain>/<area>/<option> as --summary prints it, to print only that option: its state, name, area question, when, why, how (its guide command, wiring contract, version-anchored traps and verified_on day), migrate_when, pointers and recheck_when, as far as it has them; with --json, {version, domain, area, option}. Look an unfamiliar id up this way rather than guessing what it is. --summary prints one line per option, `<domain>/<area>/<id> [<state>] — <when>`, for scanning the whole graph cheaply. --json prints the same graph as one document. --failures prints the failure-mode registry (standard/failure-modes.yml): each agent failure mode with the sensor that catches it, the prose guide to use until a sensor exists, the options that cover it (covered_by), its sources and verified_on day; with --json, {version, failure_modes}. --json and --summary are exclusive, and so are --failures and --summary; --failures takes no domain, area or option. It reads the bundled standard/*.yml and nothing in the repo', catalogueCmd],
+  ['scan', 'scan [--json] [--all-pointers] [--rethink]', 'read this repo\'s deterministic facts (repo, stack, verification, delivery), the questions they raise against standard/stack.yml, standard/verification.yml and standard/delivery.yml (undecided areas, migration triggers, drift, and revisit: a catalogue area whose epoch rose past the record\'s reviewed_epoch, absent = 1, through a shift that wakes its pick; drift wins over revisit, and a record states reviewed_epoch and reviewed_on (YYYY-MM-DD) under decisions.<area>), and the live pointers for every option the repo detects, records or a migrate question names; a recorded watchlist or bake-off pick is listed in its own watchlist or bake-off block (the pick itself is not a question; a missing reason or drift in that record still is), a choice: outside-catalogue record (on its own as choice, also in a checklist area, with using: what the repo runs and reason: why it stays outside) is listed in an outside-catalogue block, never contradicted by the files, and is drift only when using or reason is missing or blank, when it sits inside choices: [...], or when the record also states choices, and a checklist area records every option it runs as choices: [...]. An undecided question shows any option or file the scan already detected for it, and any framework outside the catalogue (next, nuxt, remix, express, fastify, hono, django, fastapi, rails) as <name> (outside catalogue), which never blocks; and a folder with no eng.config.yml gets a note naming the nearest one in a parent folder, up to the git root (a .git entry, checked by name). --all-pointers lists every option a question names, undecided ones included. A pstack: line counts PStack\'s six core skills in this machine\'s user skill folders (~/.codex/skills, ~/.claude/skills, ~/.agents/skills, ~/.cursor/skills under HOME), by name only and not plugin installs, and lists the repo\'s own verify and formal verify skills and scheduled verification workflows; the machine check never raises a question. The verification: line names each repo skill folder with how many skills it holds (folders, or in-repo links, with a SKILL.md; (not counted) for a folder that does not resolve inside the repo), and (fragmented) when the skills live in more than one folder instead of links to one. A recheck due: block lists each watchlist, bake-off or outside-catalogue pick whose reviewed_on is more than 182 days before today; it is advisory, never counted in questions, and a record with no reviewed_on never ages. While questions or rechecks remain, the report ends with a mechanic: line naming the installed skills/eng-mechanic/SKILL.md. --rethink adds a rethink: block that lists every reasoned record as revisit, recheck due, standing (a watchlist, bake-off or outside-catalogue pick not yet due), not-applicable or settled, each beside the area\'s adopted options with their when, why and pointers; it changes no question and no exit code. --json prints {nearest_config, machine, facts, questions, watchlist, bake_off, outside_catalogue, pointers, recheck_due} as one compact document, plus rethink with --rethink. A git: line reads HEAD against origin/HEAD, origin/main or origin/master from ref files (.git/HEAD, a linked worktree\'s gitdir, loose refs and packed-refs) and warns when they differ. The verification: line lists ratchet baselines (eslint-suppressions.json, oxlint-suppressions.json, .betterer.results, .basedpyright/baseline.json). An optional area (marked [optional] in eng catalogue, such as stack/olap) raises no question until the files show one of its options, other evidence for it or a framework outside the catalogue, or eng.config.yml records anything under decisions.<area>; from then on it is asked, drifts and lists pointers like any other area. Undecided areas whose files already show an option print first, in their own block, and each undecided question carries matched in --json; a pre-0.30 record with no decisions gets a baseline pass: line. It runs no check or command, runs no git command, asks the network nothing, reads config, manifest and git ref files only, and writes nothing', scanCmd],
+  ['catalogue', CATALOGUE_USAGE, 'print the 3-domain decision graph: every area\'s question (with its epoch and each shift\'s release and note once an area has had a paradigm shift, and [optional] on a workload-scoped area), and each option\'s id, state, when, why and live pointers. Name one or more domains (stack, verification, delivery) or areas, bare or as domain/area the way eng scan prints them, to narrow it; the same targets narrow --areas, --find and --summary. --areas prints one line per area, `<domain>/<area> — <question> (<n> adopted, <n> bake-off, <n> watchlist, <n> rejected)` with zero counts left out, [optional] on an optional area and (no adopted yet) on one with options but none adopted; with --json, {version, areas: [{domain, area, question, optional, multi, epoch, counts}]}. --find <query> prints every option whose domain, area id, area question, option id, name, when and why hold each word of the query, any case, as `<domain>/<area>/<id> [<state>] — <when>`; no match is exit 0; with --json, {version, query, matches: [{domain, area, id, state, when}]}. --summary prints a full `<domain>/<area>/<id> [<state>] — <when>` line for each adopted option and one index line per area naming its other options by state, `<domain>/<area> also: bake-off(...); watchlist(...); rejected(...)` (or (no adopted yet) in place of also), so the whole graph stays cheap to read; --summary --all prints the full line for every option instead. An optional area\'s summary lines carry [optional]: it is workload-scoped, and eng scan asks nothing about it until the repo\'s files show one of its options or other evidence for it, or eng.config.yml records anything under decisions.<area>. Name one option in full, <domain>/<area>/<option> as --summary prints it, to print only that option: its state, name, area question, when, why, how (its guide command, wiring contract, version-anchored traps and verified_on day), migrate_when, pointers and recheck_when, as far as it has them; with --json, {version, domain, area, option}. Look an unfamiliar id up this way rather than guessing what it is. --json prints the same graph as one document. --failures prints the failure-mode registry (standard/failure-modes.yml): each agent failure mode with the sensor that catches it, the prose guide to use until a sensor exists, the options that cover it (covered_by), its sources and verified_on day; with --json, {version, failure_modes}. --areas, --find, --summary, --failures and an option lookup are exclusive; --json goes with any of them but --summary; --all goes only with --summary; --failures takes no domain, area or option. A broken combination, or --find with no query, is a one-line usage error, exit 2. It reads the bundled standard/*.yml and nothing in the repo', catalogueCmd],
 ];
 const found = COMMANDS.find(([n]) => n === cmd);
 // Help never runs the command: `eng <cmd> --help`, `-h` (before any `--`, whose tail belongs to the command eng runs) and `eng help <cmd>`.
