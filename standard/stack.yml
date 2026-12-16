@@ -7,6 +7,13 @@ domain: stack
 areas:
   language:
     question: "Which language should this repo use?"
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `python-stdlib` is adopted for Python CLI, automation and operations repos, so a repo that recorded Python
+          as outside-catalogue checks whether it now fits that option.
+        wakes: [outside-catalogue]
     options:
       - id: typescript-effect
         name: "TypeScript (strict) + Effect"
@@ -45,6 +52,25 @@ areas:
           skill: "https://github.com/Effect-TS/effect/tree/main/.agents/skills/effect-development"
           tooling: "https://effect.website/"
         recheck_when: "The work is not a JS/TS app."
+      - id: python-stdlib
+        name: >-
+          Python 3.12+ standard library for CLI, automation and operations repos: zero production dependencies, with a
+          locked dev-only toolchain
+        state: adopted
+        when: >-
+          A CLI, automation or operations repo with no web UI, where Node and TypeScript are the wrong fit.
+        why: >-
+          Operations scripts run on hosts where installing a runtime and its packages is itself a risk, and Python 3.12
+          or later is already there. Scripts that import only the standard library (`argparse`, `subprocess`, `json`,
+          `sqlite3`, `pathlib`) run with the system interpreter and no install step, so they have no production
+          dependency to pin, audit or patch. Linters, type checker and test runner stay in a locked dev-only
+          environment (`stack/package_manager/uv`) that production never loads. A JS/TS app keeps
+          `typescript-effect`.
+        signal:
+          source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+        pointers:
+          docs: "https://docs.python.org/3/"
+        recheck_when: "The repo grows a web UI or a long-running service, or needs a third-party package in production."
       - id: rust
         name: "Rust"
         state: watchlist
@@ -79,9 +105,12 @@ areas:
           and arm64, and Windows x86_64: the project's evidence that it builds real native binaries. It stays on the
           watchlist because, as of 14 Dec 2026, the compiler, the standard library source and the language docs have not
           been released (the only files at the root of github.com/anomalyco/blood are a README, a license and a security
-          policy), so a team can run the five tools but cannot build and verify its own pilot in Blood.
+          policy), so a team can run the five tools but cannot build and verify its own pilot in Blood. Of the five,
+          only `bdu` runs in production, for bounded disk sizing: its release binary is pinned by SHA-256, GNU `du`
+          is the fallback, and no shim puts it on a shared
+          `PATH` unless a host opts in. `bgrep`, `bfd`, `bjq` and `bawk` are not used.
         signal:
-          source: "Live check 14 Dec 2026: blood-lang.org (home page, index.md, llms.txt) and github.com/anomalyco/blood; announced 7 Nov 2026"
+          source: "Live check 14 Dec 2026: blood-lang.org (home page, index.md, llms.txt) and github.com/anomalyco/blood; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026"
         pointers:
           docs: "https://blood-lang.org/"
           llms_txt: "https://blood-lang.org/llms.txt"
@@ -982,6 +1011,12 @@ areas:
 
   package_manager:
     question: "How should this repo install and run its packages?"
+    epoch: 2
+    shifts:
+      - release: "0.56.0"
+        note: >-
+          `uv` is adopted for Python repos, so a repo that recorded uv as outside-catalogue records `uv` instead.
+        wakes: [outside-catalogue]
     options:
       - id: pnpm-viteplus
         name: >-
@@ -1047,6 +1082,23 @@ areas:
         recheck_when: >-
           Bun workspaces + Turborepo only for Bun-runtime repos (CLIs, OpenTUI). Nx only where a repo
           already has it (Nx cache can serve a stale pass).
+      - id: uv
+        name: "uv: a committed `uv.lock` and a dev-only `.venv` for a Python repo's toolchain"
+        state: adopted
+        when: "A Python repo, including one whose production code imports only the standard library."
+        why: >-
+          uv resolves the repo's dev tools (linters, type checker, test runner) into one committed `uv.lock` and
+          installs them into a project `.venv`, so every machine and CI lane runs the same versions. Declare the tools
+          in the `dev` dependency group; `uv sync` installs that group by default, so a production install passes
+          `--no-dev` (or `--no-default-groups`) to leave them out. `uv sync --locked` fails instead of quietly
+          re-resolving when `pyproject.toml` and `uv.lock` disagree. A stdlib-only repo
+          (`stack/language/python-stdlib`) needs uv only for that toolchain.
+        signal:
+          source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+        pointers:
+          docs: "https://docs.astral.sh/uv/"
+          llms_txt: "https://docs.astral.sh/uv/llms.txt"
+        recheck_when: "The repo stops being Python, or uv changes its lockfile or project format."
       - id: npm
         name: "npm"
         state: watchlist
