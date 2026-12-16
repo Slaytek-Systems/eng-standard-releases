@@ -40,7 +40,7 @@ decisive end state backed by numbers you measured, in landing order. A plan some
    each gap against trunk (`git log HEAD..origin/<default>`, the file on trunk) so a fix trunk already holds is not a
    current gap. Keep local install drift (stale `node_modules` against the lockfile) out of the calls: it is a reinstall.
    A `baseline pass:` line, or an `undecided, files already show an option` block, marks confirm-and-record areas, not gaps.
-1. **Inventory.** `eng scan`, `eng catalogue --summary`, then step 2. Take each count the scan prints; never count by hand.
+1. **Inventory.** `eng scan`, `eng catalogue --areas`, `eng catalogue --summary`, then step 2. Take each count the scan prints; never count by hand.
 2. **Domain sweeps**, stack, then verification, then delivery: `eng catalogue <domain>`. For each adopted tool the repo
    runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
    and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call.

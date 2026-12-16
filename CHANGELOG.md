@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.55.0 (16 Dec 2026)
+
+The catalogue reads widest first. `eng catalogue --areas` prints one line per area with its question and
+option counts, `--find <query>` lists the options that match every word of the query, and `--summary` now
+prints adopted options in full plus one index line per area for the rest (`--summary --all` prints everything).
+Areas can be `optional`: `eng scan` asks about one only once the repo's files show an option or the record has an
+entry for it. New: an optional `stack/olap` area with `clickhouse`, `duckdb-motherduck` and `timescaledb` on the
+watchlist, and `stack/database/planetscale-postgres` as a bake-off. `stack/data/convex` names its maintained components and adds two traps. No existing option changes state.
+
 ## 0.54.0 (15 Dec 2026)
 
 Brownfield audits get clearer first passes. `eng scan` prints a `git:` line that warns when HEAD differs from

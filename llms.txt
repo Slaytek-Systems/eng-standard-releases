@@ -10,8 +10,8 @@
 
 ## Review a repo
 
-1. From the target repo root, run `eng scan` and `eng catalogue --summary`. Read the skill named on the `mechanic:` line when present.
-2. For each relevant choice, run `eng catalogue <domain>/<area>/<option>`. Check the installed release, read its guide and follow the upstream links. If the docs disagree with the installed release, follow the installed release and report the gap.
+1. From the target repo root, run `eng scan`, then `eng catalogue --areas` or `eng catalogue --find <topic>`, then `eng catalogue --summary` (adopted options plus an index of the rest; `--summary --all` lists every option). Read the skill named on the `mechanic:` line when present.
+2. Run `eng catalogue <domain/area>` for the areas in play. For each relevant choice, run `eng catalogue <domain>/<area>/<option>` for its contract and traps. Check the installed release, read its guide and follow the upstream links. If the docs disagree with the installed release, follow the installed release and report the gap.
 3. Inspect source and tests. Use `eng catalogue --failures` to identify missing checks. A quiet scan proves nothing about runtime behavior.
 4. Cite files and lines, explain the consequence and propose a way to verify each recommendation. Keep the repo read-only until the owner approves changes.
 
