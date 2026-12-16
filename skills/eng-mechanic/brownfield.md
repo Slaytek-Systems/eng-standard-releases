@@ -43,7 +43,8 @@ decisive end state backed by numbers you measured, in landing order. A plan some
 1. **Inventory.** `eng scan`, `eng catalogue --areas`, `eng catalogue --summary`, then step 2. Take each count the scan prints; never count by hand.
 2. **Domain sweeps**, stack, then verification, then delivery: `eng catalogue <domain>`. For each adopted tool the repo
    runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
-   and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call.
+   and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call,
+   and a *Traps checked* line naming the file that causes it (the script or workflow passing a flag, the env file).
    Where the harness can delegate, the sweeps may run as parallel read-only helpers.
 3. **Failure modes.** `eng catalogue --failures`; grade every entry wall, ratchet, prose-only or uncovered, with evidence.
 4. **Synthesis, then a second read.** Write the document (step 5), then reread it fresh and read-only: no *Record as-is*
@@ -55,11 +56,14 @@ code, layout and enforcement already satisfy the adopted option's `name` and `ho
 fits. A flat `src/convex/` is not `verification/boundaries/single-convex-app-layout`, which needs `apps/web`,
 `packages/backend` and `packages/domain`. Workflow YAML alone is not `delivery/ci_gate/github-gate`, which needs an
 active ruleset or branch protection rule. A partial match differs from the adopted option: a call or a named step.
+An option eligible to record (never `rejected`) that the repo fully meets is recorded even when a call improves it.
 
 ## 2. Measure what the scan cannot see
 
 Read-only. Nothing installed, built or run. Note the branch, how far it has diverged from trunk, and the commit you
-measured at; pin that commit and say so if the product moves faster than you can measure. Measure at least these:
+measured at; pin that commit and say so if the product moves faster than you can measure. Never print an `.env*`
+line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each schema key with `grep -cxE 'KEY=[[:space:]]*'
+.env.local`, a number that is a lead, not a finding (a multiline value can match). Measure at least these:
 
 | Look for | Measure |
 |---|---|
@@ -110,6 +114,8 @@ Never block on X or invent a rule for it. A kept X goes in catalogue gaps with t
 
 List every area where the repo's current choice differs from the adopted option its `when` fits. Each one lands as a
 call, a named step in the sequence (last where the port should be last), or a Tier 2 *Keep* line. Never drop one silently.
+A kept working pick is recorded by its own option id, never the adopted target's; silence is no keep. An undecided
+area the repo's shape rules out (`stack/billing` for a tool that takes no payments) gets a *Not applicable* line.
 
 Every call has:
 - **Tier.** 1 or 2, per the altitude bar. Tier 1 calls come first.
@@ -163,7 +169,7 @@ thing that is good. End with: "My calls are below. They are bets, not options.">
 <One row per `eng catalogue --failures` entry, none skipped: wall, ratchet, prose-only or uncovered, with `path:line` or the check.>
 
 ## Not applicable
-<One line per undecided area this repo has no use for, with the measured reason.>
+<One line per undecided area this repo has no use for, as `<domain>/<area>`, with the measured reason; never one line for several.>
 
 **Stop now.** <Bullets: what nobody adds from here on, each enforceable by a check where possible.>
 

@@ -467,9 +467,29 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     working npm pick kept (or its switch as an explicit Tier 2 call, never another package manager recorded unrun), and
     `suppression-rot` graded `ratchet`.
   - **`eng` calls come from the shim**, each with its exit status, so an echoed command or a failed lookup does not
-    count. Under Codex's read-only sandbox the shim cannot write its log and reports on stderr instead; the harness
-    reads those reports only from command output, never from the agent's messages. An agent that deliberately echoed
-    a report line could still forge a call: the harness grades a cooperative agent, not an adversary.
+    count. Each call is one log line: its exit status, a tab, and its arguments (newlines as spaces, cut to 4,000
+    bytes, so a line is a single write under the 4 KiB atomic pipe limit and parallel calls never interleave).
+  - **Under Codex the log is a named pipe (FIFO).** Codex's read-only sandbox refuses a write to a plain file outside
+    the fixture but lets one through to a FIFO that a process outside the sandbox holds open. The harness creates the
+    FIFO in the run's temp folder, holds it open for reading and writing for the whole run, drains it once the agent
+    exits, keeps what it read as `eng-calls.log`, and removes the FIFO. The shim writes each line with one
+    non-blocking write, so a full pipe fails at once instead of hanging the agent's command. Nothing drains the pipe
+    while the agent runs, so its buffer bounds the log. That buffer varies by host (64 KiB by default, less when a
+    user's pipe quota runs low; one host measured 8 KiB, about a hundred calls), and calls past it fall back to stderr.
+    Arguments longer than 4,000 bytes are clipped, and a clipped call never earns credit, since a cut tail could have
+    held `--help`; a call whose length the shim could not measure counts as clipped. The other runners append to a
+    plain file.
+  - **When the shim cannot write its line** (the pipe is full, or a sandbox refuses the file), it reports the call on
+    stderr. The harness reads those reports only from command output, never from the agent's messages, and on the
+    codex runner notes how many it captured; a report the command redirected away or Codex cut is not seen, and that
+    call earns no credit. An agent that deliberately echoed a report line could still forge a call: the harness grades a cooperative agent,
+    not an adversary. Codex keeps only the head and tail of long output, so a report can
+    be lost; that is why the pipe, not stderr, is the main channel.
+  - **Codex's own events are diagnostic only.** They list each command line it ran, with the exit code of the whole
+    line, which cannot prove any one call's status. The harness reads each `eng` in program position from them
+    (never echoed or quoted text, a here-document body or a call inside `$(...)`) and keeps them apart from the graded
+    calls. They never count toward a check. When they show more calls than the shim recorded, matched by arguments,
+    the run carries a note naming the calls the shim may have lost; a note does not fail the run.
   - **Changes** are every file, folder, symlink and mode under the fixture, its root included.
 - **`--dry-run`** calls no model. It sets each fixture up, checks its scan questions, and requires every grader to pass
   its golden report and to fail each planted failure on the check that failure names, so a grader that passes
@@ -477,7 +497,9 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
 - **A live run** (no `--dry-run`) copies each fixture to a temp folder, puts this repo's `eng` first on `PATH` through a
   shim that logs each call, copies the skill beside the fixture, and starts one agent CLI in the fixture, one scenario
   after another. `--runner codex` (the default) runs `codex exec --ephemeral` in a read-only sandbox without the user's
-  `config.toml` or execpolicy rules; `--runner claude` runs `claude -p` with no saved session and `Edit` and `Write` refused;
+  `config.toml` or execpolicy rules, on `gpt-6-luna` at `high` reasoning effort unless `--model` or `--effort` says
+  otherwise (any lowercase effort word; Codex rejects one the chosen model does not support); `--runner claude` runs `claude -p` with no saved session and `Edit` and `Write` refused, passing `--model` and
+  `--effort` (`low` to `max`) only when given;
   `--runner custom --cmd "<template>"` runs any command, with `{dir}`, `{skill}`, `{prompt_file}` and `{out}` filled in.
   Each CLI keeps its own login, so a live run may still load that harness's user-level instructions (Codex reads the
   user's `AGENTS.md` from `CODEX_HOME`): it is a cold start on the repo, not a clean-room model.
@@ -496,7 +518,7 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     sandbox stops writes, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
     with `Edit` and `Write` refused) is a permission list, not a sandbox. The fixture snapshot is what catches a write.
   - Each temp folder is kept for inspection, with the report (`last-message.md`) and `evidence.json` (every `eng` call
-    the shim saw, every command the runner reported, and the fixture files that changed, and the fixture's path, against which an absolute path in a trap is read), enough to re-grade the run. `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and
+    with its source, every command the runner reported, the fixture files that changed, the fixture's path, against which an absolute path in a trap is read, and the model and effort), enough to re-grade the run. The scorecard shows the model and effort for each scenario (`none` for a dry run). `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and
     `--report <file.md>` shape the run and its scorecard.
 
 `npm test` runs `test/evals.test.mjs`: the fixtures stay synthetic, each scans as expected, every grader passes its

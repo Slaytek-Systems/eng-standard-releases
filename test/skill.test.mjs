@@ -13,7 +13,9 @@ const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const DIR = path.join(ROOT, 'skills/eng-mechanic');
 // 0.54.0 added the preflight, the two tiers and the ratchet grade: SKILL.md 120 to 127 lines, brownfield.md 185 to 202.
 // 0.55.0 added the widest-first catalogue order and optional areas: SKILL.md 127 to 130.
-const BUDGET = { 'SKILL.md': 130, 'greenfield.md': 150, 'brownfield.md': 202 };
+// 0.55.1 closed the gaps live gpt-6-luna runs fell through (a call's target picked, traps left out of Traps checked,
+// env traps unread, kept and not-applicable areas left unrecorded): brownfield.md 202 to 208.
+const BUDGET = { 'SKILL.md': 130, 'greenfield.md': 150, 'brownfield.md': 208 };
 const names = fs.readdirSync(DIR).sort();
 const read = name => fs.readFileSync(path.join(DIR, name), 'utf8');
 const all = names.map(name => [name, read(name)]);

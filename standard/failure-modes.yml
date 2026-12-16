@@ -62,9 +62,9 @@ failure_modes:
       - verification/codebase/repo-walls-ratchets
       - stack/app_config/effect-config-schema
     sources:
-      - "https://github.com/anomalyco/opencode-rune/blob/dev/clippy.toml"
+      - "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/clippy.toml"
       - "https://github.com/pingdotgg/t3code/blob/main/oxlint-plugin-t3code/rules/no-global-process-runtime.ts"
-    verified_on: "2026-12-11"
+    verified_on: "2026-12-16"
   - id: suppression-rot
     failure: "An agent can get to green by adding suppressions, raising thresholds or growing exception lists, and the exceptions outlive their causes."
     sensor: "A rule that every suppression states its reason, exception ceilings that only go down, and a failure on any entry whose finding is gone."
@@ -73,11 +73,11 @@ failure_modes:
       - verification/codebase/repo-walls-ratchets
       - verification/static_analysis/vp-check-fallow
     sources:
-      - "https://github.com/anomalyco/opencode-rune/blob/dev/scripts/file-size-exceptions.txt"
-      - "https://github.com/anomalyco/opencode-rune/blob/dev/scripts/guardrails/cursor-allow.mjs"
+      - "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/scripts/file-size-exceptions.txt"
+      - "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/scripts/guardrails/cursor-allow.mjs"
       - "https://github.com/pingdotgg/t3code/blob/main/oxlint-plugin-t3code/rules/require-suppression-reason.ts"
       - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
-    verified_on: "2026-12-11"
+    verified_on: "2026-12-16"
   - id: stale-docs
     failure: "Docs drift from the code and name error codes, versions or behaviour the code no longer has."
     sensor: "A check that derives facts from the code and fails when the docs miss one or name one the code lacks."
