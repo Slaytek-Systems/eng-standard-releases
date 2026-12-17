@@ -1,0 +1,332 @@
+// The decision model, checked against a reference written from `eng scan --help` rather than from lib/scan.mjs: every
+// combination of area shape (single or checklist, optional or not, quiet in a non-web Python repo or not), option state,
+// what the files detect, record shape and review stamps, epoch and shifts, and the clock, enumerated in full. Each case
+// runs questions(), recheckDue() and rethink() on one synthetic area and compares the result with the reference. The
+// named laws (drift preempts revisit, a valid outside-catalogue record never drifts, an optional area is silent without
+// evidence or a record, not-applicable drifts exactly when evidence exists, recheck is monotonic in the clock, rethink
+// partitions every reasoned record) are asserted on their own as well, so a failure names the law it breaks.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { collectFacts, questions, recheckDue, rethink } from '../lib/scan.mjs';
+import { memfs } from './support/memfs.mjs';
+
+const NA = 'not-applicable', OUTSIDE = 'outside-catalogue', C = 'zz-manual', GHOST = 'zz-ghost';
+
+// The area ids the scanner detects by fixed rules, with the dependency (or secrets marker) that shows each signal.
+// A and B are options a dependency names, evidence shows the area applies without naming an option, outside is a
+// framework the catalogue does not carry, and quiet marks an area a non-web Python repo leaves silent.
+const PROFILES = [
+  { id: 'auth', A: ['convex-auth', '@convex-dev/auth'], B: ['better-auth', 'better-auth'], quiet: true },
+  { id: 'billing', A: ['autumn', 'autumn-js'], B: ['polar-mor', '@polar-sh/sdk'], evidence: { deps: 'stripe' } },
+  { id: 'web_ui', A: ['astro', 'astro'], B: ['zz-b', null], outside: 'next', quiet: true },
+  { id: 'backend', A: ['zz-a', null], B: ['zz-b', null], outside: 'express', quiet: true },
+  { id: 'secrets', A: ['varlock', 'varlock'], B: ['dotenvx', '@dotenvx/dotenvx'], evidence: { secrets: '.sops.yaml' } },
+];
+const signals = profile => [
+  ...(profile.A[1] ? ['A'] : []), ...(profile.B[1] ? ['B'] : []),
+  ...(profile.evidence ? ['evidence'] : []), ...(profile.outside ? ['outside'] : []),
+];
+const subsets = list => list.reduce((all, item) => [...all, ...all.map(set => [...set, item])], [[]]);
+
+const deepFreeze = value => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) deepFreeze(value[key]);
+  }
+  return value;
+};
+
+// Record shapes, as eng.config.yml states them under decisions.<area>, and as the reference reads them.
+const RECORDS = (A, B) => [
+  { yaml: null },
+  { yaml: { choice: A, reason: 'r' } },
+  { yaml: { choice: A } },
+  { yaml: { choice: A, reason: '  ' } },
+  { yaml: A },
+  { yaml: { choice: B, reason: 'r' } },
+  { yaml: { choice: C, reason: 'r' } },
+  { yaml: { choice: GHOST, reason: 'r' } },
+  { yaml: { choice: NA, reason: 'r' } },
+  { yaml: { choice: NA } },
+  { yaml: { choice: OUTSIDE, using: 'tool', reason: 'r' } },
+  { yaml: { choice: OUTSIDE, reason: 'r' } },
+  { yaml: { choice: OUTSIDE, using: 'tool' } },
+  { yaml: { choice: OUTSIDE, using: ' ', reason: 'r' } },
+  { yaml: { choices: [A], reason: 'r' } },
+  { yaml: { choices: [A, B], reason: 'r' } },
+  { yaml: { choices: [A, B] } },
+  { yaml: { choices: [C], reason: 'r' } },
+  { yaml: { choices: [A, A], reason: 'r' } },
+  { yaml: { choices: [NA], reason: 'r' } },
+  { yaml: { choices: [OUTSIDE], using: 'tool', reason: 'r' } },
+  { yaml: { choices: [], reason: 'r' } },
+  { yaml: { choices: 'nope', reason: 'r' } },
+  { yaml: { choice: A, choices: [A], reason: 'r' } },
+  { yaml: { reason: 'r' } },
+];
+
+// Each distinct eng.config.yml is read once, through the real reader, so the record shape is exactly what scan sees.
+const memo = new Map();
+const recordFor = (areaId, yaml) => {
+  const key = JSON.stringify([areaId, yaml]);
+  if (!memo.has(key)) {
+    const config = yaml === null ? { decisions: {} } : { decisions: { [areaId]: yaml } };
+    const facts = collectFacts('/r', memfs({ '/r/eng.config.yml': JSON.stringify(config) }));
+    memo.set(key, deepFreeze(facts.delivery.record));
+  }
+  return memo.get(key);
+};
+const BASE = deepFreeze(collectFacts('/r', memfs({ '/r': { dir: true } })));
+
+function factsFor(profile, detected, quiet, record) {
+  const deps = [];
+  const secrets = [];
+  if (detected.includes('A')) deps.push(profile.A[1]);
+  if (detected.includes('B')) deps.push(profile.B[1]);
+  if (detected.includes('outside')) deps.push(profile.outside);
+  if (detected.includes('evidence')) {
+    if (profile.evidence.deps) deps.push(profile.evidence.deps);
+    else secrets.push(profile.evidence.secrets);
+  }
+  const python = quiet
+    ? { declared: true, pyproject: true, dependencies: [], runtime_dependencies: [], uv_lock: false }
+    : BASE.stack.python;
+  return deepFreeze({ ...BASE, stack: { ...BASE.stack, dependencies: deps.sort(), secrets, python }, delivery: { ...BASE.delivery, record } });
+}
+
+const optionList = (profile, stateA) => [
+  { id: profile.A[0], state: stateA === 'adopted+migrate' ? 'adopted' : stateA, ...(stateA === 'adopted+migrate' ? { migrate_when: 'later' } : {}) },
+  { id: profile.B[0], state: 'adopted' },
+  { id: C, state: 'adopted' },
+].map(option => ({ when: 'w', why: 'y', pointers: {}, recheck_when: null, ...option }));
+
+const areaFor = (profile, { multi, optional, stateA, epoch = 1, shifts = [] }) => deepFreeze({
+  domain: 'stack', id: profile.id, question: `Which ${profile.id}?`, multi, optional, epoch, shifts,
+  options: optionList(profile, stateA),
+});
+
+const validDay = text => {
+  const m = typeof text === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return null;
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(t);
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? t / 86400000 : null;
+};
+
+// The reference: the questions one area raises, read from the help text's rules, as sorted "kind[:option]" strings.
+function reference(area, detected, quiet, yaml) {
+  const ids = new Set(area.options.map(o => o.id));
+  const seen = new Set(area.options.filter((o, i) => detected.includes(i === 0 ? 'A' : i === 1 ? 'B' : 'none')).map(o => o.id));
+  const evidence = detected.includes('evidence') || detected.includes('outside');
+  const hint = seen.size > 0 || evidence;
+  const present = yaml !== null;
+  const rec = typeof yaml === 'string' ? { choice: yaml } : yaml ?? {};
+  const hasChoices = present && Object.hasOwn(rec, 'choices');
+  const choice = typeof rec.choice === 'string' && rec.choice ? rec.choice : null;
+  const recorded = Boolean(choice) || hasChoices;
+  const picks = Array.isArray(rec.choices) ? rec.choices.filter(x => typeof x === 'string') : choice ? [choice] : [];
+  const reasoned = recorded && typeof rec.reason === 'string' && rec.reason.trim() !== '';
+  const using = typeof rec.using === 'string' && rec.using.trim() !== '';
+  const out = [];
+
+  let drift = false;
+  if (hasChoices) {
+    const list = rec.choices;
+    drift = !area.multi || Object.hasOwn(rec, 'choice') || !Array.isArray(list) || !list.length
+      || list.includes(NA) || list.includes(OUTSIDE) || new Set(list).size !== list.length;
+  }
+  if (!drift && recorded) {
+    if (choice === OUTSIDE && !hasChoices) drift = !using || !reasoned;
+    else if (choice === NA && !hasChoices) drift = seen.size > 0 || evidence;
+    else {
+      const bad = picks.some(id => !ids.has(id) || area.options.find(o => o.id === id).state === 'rejected');
+      const unlisted = [...seen].filter(id => !picks.includes(id));
+      drift = bad || (unlisted.length > 0 && (area.multi || !seen.has(picks[0])));
+    }
+  }
+  if (present && typeof yaml === 'object') {
+    if (Object.hasOwn(rec, 'reviewed_epoch')) {
+      const e = rec.reviewed_epoch;
+      if (!Number.isInteger(e) || e < 1 || e > area.epoch) drift = true;
+    }
+    if (Object.hasOwn(rec, 'reviewed_on') && validDay(rec.reviewed_on) === null) drift = true;
+  }
+  if (drift) out.push('drift');
+  else if (reasoned) {
+    const reviewed = rec.reviewed_epoch ?? 1;
+    const woken = area.shifts.some((shift, i) => i + 2 > reviewed
+      && (shift.wakes ? picks.some(id => shift.wakes.includes(id)) : picks.some(id => id !== NA)));
+    if (woken) out.push('revisit');
+  }
+  const outsideRecord = choice === OUTSIDE && !hasChoices, naRecord = choice === NA && !hasChoices;
+  if (outsideRecord) return out.sort();
+  if (naRecord) {
+    if (!drift && !reasoned) out.push('undecided');
+    return out.sort();
+  }
+  if (reasoned) return out.sort();
+  for (const option of area.options)
+    if ((option.state === 'rejected' || option.migrate_when) && seen.has(option.id)) out.push(`migrate:${option.id}`);
+  if (drift) return out.sort();
+  const silent = !hint && !present && (area.optional || (quiet && ['auth', 'web_ui', 'backend'].includes(area.id)));
+  if (!silent) out.push(`undecided${seen.size ? ':matched' : ''}`);
+  return out.sort();
+}
+
+const actual = (raised, area) => raised.filter(q => q.area === area.id).map(q => q.kind === 'migrate'
+  ? `migrate:${/^files show ([^:]+):/.exec(q.note)[1]}` : q.kind === 'undecided' && q.matched ? 'undecided:matched' : q.kind).sort();
+
+test('questions() matches the reference on every area shape, option state, detection, record and Python shape', () => {
+  let cases = 0;
+  for (const profile of PROFILES)
+    for (const multi of [false, true])
+      for (const optional of [false, true])
+        for (const stateA of ['adopted', 'adopted+migrate', 'rejected', 'watchlist', 'bake-off']) {
+          const area = areaFor(profile, { multi, optional, stateA });
+          const catalogue = { areas: [area] };
+          for (const quiet of profile.quiet ? [false, true] : [false])
+            // A non-web Python repo has no JS dependency, so no dependency-shown signal reaches it.
+            for (const detected of subsets(signals(profile)).filter(set => !quiet || set.every(s => s === 'evidence' && profile.evidence?.secrets)))
+              for (const { yaml } of RECORDS(profile.A[0], profile.B[0])) {
+                const facts = factsFor(profile, detected, quiet, recordFor(profile.id, yaml));
+                const raised = questions(catalogue, facts);
+                const got = actual(raised, area);
+                const want = reference(area, detected, quiet, yaml);
+                assert.deepEqual(got, want, JSON.stringify({ profile: profile.id, multi, optional, stateA, quiet, detected, yaml }));
+                const kinds = new Set(raised.map(q => q.kind));
+                // Drift preempts revisit.
+                assert.ok(!(kinds.has('drift') && kinds.has('revisit')));
+                // A valid outside-catalogue record never drifts, whatever the files show.
+                if (yaml?.choice === OUTSIDE && !yaml.choices && yaml.using?.trim() && yaml.reason?.trim()) assert.equal(raised.length, 0);
+                // An optional area with no evidence and no record says nothing.
+                if (optional && !detected.length && yaml === null) assert.equal(raised.length, 0);
+                // not-applicable with a reason drifts exactly when the files show the area applies.
+                if (yaml?.choice === NA && yaml.reason && !yaml.choices) assert.equal(kinds.has('drift'), detected.length > 0);
+                cases++;
+              }
+        }
+  assert.ok(cases >= 14000, `only ${cases} cases`);
+});
+
+test('revisit and stamps: every epoch, shift, wakes list and reviewed_epoch/reviewed_on shape matches the reference', () => {
+  const SHIFTS = [
+    { epoch: 1, shifts: [] },
+    { epoch: 2, shifts: [{ release: '0.50.0', note: 'n' }] },
+    { epoch: 2, shifts: [{ release: '0.50.0', note: 'n', wakes: ['A'] }] },
+    { epoch: 2, shifts: [{ release: '0.50.0', note: 'n', wakes: ['B'] }] },
+    { epoch: 3, shifts: [{ release: '0.50.0', note: 'n', wakes: ['B'] }, { release: '0.51.0', note: 'm', wakes: ['A'] }] },
+  ];
+  const EPOCHS = [undefined, 1, 2, 3, 0, 1.5, '2'];
+  const DAYS = [undefined, '2026-01-10', '2024-02-29', '2025-02-29', '2026-1-10', 20260110];
+  let cases = 0;
+  for (const profile of PROFILES.filter(p => ['auth', 'secrets'].includes(p.id)))
+    for (const multi of [false, true])
+      for (const shape of SHIFTS) {
+        const shifts = shape.shifts.map(s => s.wakes ? { ...s, wakes: s.wakes.map(w => (w === 'A' ? profile.A[0] : profile.B[0])) } : s);
+        const area = areaFor(profile, { multi, optional: false, stateA: 'adopted', epoch: shape.epoch, shifts });
+        for (const detected of [[], ['A']])
+          for (const base of [{ choice: profile.A[0], reason: 'r' }, { choice: profile.B[0], reason: 'r' }, { choice: NA, reason: 'r' },
+            { choice: OUTSIDE, using: 't', reason: 'r' }, { choices: [profile.A[0], profile.B[0]], reason: 'r' }, { choice: profile.A[0] }])
+            for (const epoch of EPOCHS)
+              for (const day of DAYS) {
+                const yaml = { ...base, ...(epoch === undefined ? {} : { reviewed_epoch: epoch }), ...(day === undefined ? {} : { reviewed_on: day }) };
+                const facts = factsFor(profile, detected, false, recordFor(profile.id, yaml));
+                const raised = questions({ areas: [area] }, facts);
+                assert.deepEqual(actual(raised, area), reference(area, detected, false, yaml), JSON.stringify({ profile: profile.id, multi, shape, detected, yaml }));
+                const kinds = raised.map(q => q.kind);
+                assert.ok(!(kinds.includes('drift') && kinds.includes('revisit')));
+                cases++;
+              }
+      }
+  assert.ok(cases > 4000, `only ${cases} cases`);
+});
+
+const dayText = n => new Date(n * 86400000).toISOString().slice(0, 10);
+
+test('recheckDue: exactly the reasoned, unasked watchlist, bake-off and outside-catalogue picks more than 182 days old, monotonic in the day', () => {
+  const REVIEWED = '2026-01-10', reviewedDay = validDay(REVIEWED);
+  let cases = 0;
+  for (const profile of PROFILES.filter(p => ['billing', 'secrets'].includes(p.id)))
+    for (const multi of [false, true])
+      for (const stateA of ['adopted', 'watchlist', 'bake-off', 'rejected'])
+        for (const shifted of [false, true]) {
+          const area = areaFor(profile, { multi, optional: false, stateA, epoch: shifted ? 2 : 1, shifts: shifted ? [{ release: '0.50.0', note: 'n' }] : [] });
+          const catalogue = { areas: [area] };
+          for (const detected of [[], ['B']])
+            for (const base of [{ choice: profile.A[0], reason: 'r' }, { choice: profile.A[0] }, { choice: NA, reason: 'r' },
+              { choice: OUTSIDE, using: 't', reason: 'r' }, { choice: OUTSIDE, reason: 'r' }, { choices: [profile.A[0], profile.B[0]], reason: 'r' },
+              { choice: GHOST, reason: 'r' }])
+              for (const day of [undefined, REVIEWED, 'bad']) {
+                const yaml = { ...base, ...(day ? { reviewed_on: day } : {}) };
+                const facts = factsFor(profile, detected, false, recordFor(profile.id, yaml));
+                const raised = questions(catalogue, facts);
+                const asked = raised.some(q => q.kind !== 'revisit');
+                const reasoned = typeof yaml.reason === 'string';
+                const picks = yaml.choices ?? [yaml.choice];
+                const stateOf = id => area.options.find(o => o.id === id)?.state ?? id;
+                let before = [];
+                assert.deepEqual(recheckDue(catalogue, facts, raised, null), []);
+                assert.deepEqual(recheckDue(catalogue, facts, raised, '2026-13-01'), []);
+                for (let offset = 170; offset <= 200; offset++) {
+                  const today = dayText(reviewedDay + offset);
+                  const due = recheckDue(catalogue, facts, raised, today);
+                  const want = day === REVIEWED && reasoned && !asked && offset > 182
+                    ? picks.filter(id => ['watchlist', 'bake-off', OUTSIDE].includes(stateOf(id))).map(id => ({
+                      domain: 'stack', area: area.id, choice: id, state: stateOf(id), reviewed_on: REVIEWED,
+                      due_on: dayText(reviewedDay + 183), days: offset, recheck_when: area.options.find(o => o.id === id)?.recheck_when ?? null }))
+                    : [];
+                  assert.deepEqual(due, want, JSON.stringify({ profile: profile.id, multi, stateA, shifted, detected, yaml, offset }));
+                  // Monotonic: a pick due on one day is due on the next.
+                  for (const pick of before) assert.ok(due.some(d => d.choice === pick.choice), `recheck went backwards at +${offset}`);
+                  before = due;
+                  cases++;
+                }
+              }
+        }
+  assert.ok(cases > 5000, `only ${cases} cases`);
+});
+
+test('rethink: every reasoned, unasked record lands in exactly one group, revisit and not-applicable once per area', () => {
+  let cases = 0;
+  for (const profile of PROFILES.filter(p => ['billing', 'secrets'].includes(p.id)))
+    for (const multi of [false, true])
+      for (const stateA of ['adopted', 'watchlist', 'bake-off', 'rejected'])
+        for (const shifted of [false, true]) {
+          const area = areaFor(profile, { multi, optional: false, stateA, epoch: shifted ? 2 : 1, shifts: shifted ? [{ release: '0.50.0', note: 'n' }] : [] });
+          const catalogue = { areas: [area] };
+          for (const detected of [[], ['B']])
+            for (const yaml of [null, { choice: profile.A[0], reason: 'r', reviewed_on: '2026-01-10' }, { choice: profile.A[0] },
+              { choice: NA, reason: 'r' }, { choice: OUTSIDE, using: 't', reason: 'r', reviewed_on: '2026-01-10' },
+              { choices: [profile.A[0], profile.B[0]], reason: 'r', reviewed_on: '2026-01-10' }, { choice: GHOST, reason: 'r' }])
+              for (const today of [null, '2026-03-01', '2026-12-17']) {
+                const facts = factsFor(profile, detected, false, recordFor(profile.id, yaml));
+                const raised = questions(catalogue, facts);
+                const due = recheckDue(catalogue, facts, raised, today);
+                const groups = rethink(catalogue, facts, raised, due);
+                const where = JSON.stringify({ profile: profile.id, multi, stateA, shifted, detected, yaml, today });
+                assert.deepEqual(Object.keys(groups).sort(), ['not_applicable', 'recheck_due', 'revisit', 'settled', 'standing']);
+                const asked = raised.some(q => q.kind !== 'revisit');
+                const revisited = raised.some(q => q.kind === 'revisit');
+                const reasoned = typeof yaml?.reason === 'string';
+                const picks = yaml ? (yaml.choices ?? [yaml.choice]) : [];
+                const stateOf = id => area.options.find(o => o.id === id)?.state ?? id;
+                const count = (group, id) => groups[group].filter(e => (id === undefined ? true : e.choice === id)).length;
+                if (!reasoned || asked) {
+                  assert.equal(Object.values(groups).flat().length, 0, where);
+                } else if (revisited || picks[0] === NA) {
+                  assert.equal(groups[revisited ? 'revisit' : 'not_applicable'].length, 1, where);
+                  assert.equal(groups.standing.length + groups.settled.length, 0, where);
+                  assert.deepEqual(groups.recheck_due.map(e => e.choice).sort(), due.map(d => d.choice).sort(), where);
+                } else {
+                  assert.equal(groups.revisit.length + groups.not_applicable.length, 0, where);
+                  for (const id of picks) {
+                    const group = stateOf(id) === 'adopted' ? 'settled' : due.some(d => d.choice === id) ? 'recheck_due' : 'standing';
+                    for (const other of ['settled', 'recheck_due', 'standing']) assert.equal(count(other, id), other === group ? 1 : 0, `${where} ${id}`);
+                  }
+                  assert.equal(groups.settled.length + groups.recheck_due.length + groups.standing.length, picks.length, where);
+                }
+                cases++;
+              }
+        }
+  assert.ok(cases > 1000, `only ${cases} cases`);
+});

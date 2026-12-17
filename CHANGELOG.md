@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.56.2 (17 Dec 2026)
+
+A patch that puts a deterministic safety net under `npm test` and fixes what it found. `eng scan` reads a
+Gemfile of unterminated `=begin` lines in linear time, finds a TOML table header with spaces inside its brackets
+(`[ tool.ty ]`), reads pytest's `pyproject.toml` tables outside comments and multiline strings, runs its machine
+check through the reader it was given, and its help lists ty's baseline among the ratchet baselines. New tests check
+the decision model against a reference written from `eng scan --help` on every combination of area shape, option
+state, detection, record, stamps, shifts and day; run scan on an in-memory repo through an audited reader (reads only,
+never a `.env` file) with metamorphic laws; property-test the line parsers, cross-checked with Python's `tomllib`;
+and run every `eng scan` and `eng catalogue` flag sequence up to three tokens in process. `bin/eng.mjs` now runs
+`main()` from `lib/cli.mjs`. No option changes state, no area changes epoch, and no dependency is added.
+
 ## 0.56.1 (17 Dec 2026)
 
 A patch for Python and shell operations repos and a CRITICAL Vite advisory.

@@ -1417,7 +1417,11 @@ test('a CLAUDE.md link out of the repo is never looked at outside it, and an old
   const recorder = { ...fs, statSync: spy('statSync'), lstatSync: spy('lstatSync'), readlinkSync: spy('readlinkSync'), realpathSync: spy('realpathSync'), readFileSync: spy('readFileSync') };
   const result = scan(dir, CATALOGUE, recorder);
   assert.equal(result.facts.verification.claude_md, false);
-  assert.deepEqual(touched.filter(([name, file]) => name === 'statSync' || name === 'realpathSync'), [], 'nothing followed the link');
+  // The machine check's stats of PStack's skill names under HOME go through the same reader (0.56.2) and follow nothing
+  // in the repo.
+  assert.deepEqual(touched.filter(([name, file]) => (name === 'statSync' || name === 'realpathSync') && !file.startsWith(`${EMPTY_HOME}${path.sep}`)),
+    [], 'nothing followed the link');
+  assert.ok(!touched.some(([, file]) => file.startsWith(outside)), 'nothing outside the repo was touched');
   assert.deepEqual(touched.filter(([, file]) => path.resolve(file).startsWith(fs.realpathSync(outside))), [], 'nothing outside the repo was looked at');
   assert.match(find(result.questions, 'record', 'drift').note, /remove stack\.defaults\.constructor or map it to a current area/);
 });
