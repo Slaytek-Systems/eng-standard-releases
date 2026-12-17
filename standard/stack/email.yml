@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: email
+question: "Which email service should this repo use?"
+options:
+  - id: resend
+    name: "Resend (SDK and CLI)"
+    state: adopted
+    when: "The app sends transactional email."
+    why: >-
+      Resend sends transactional email through a typed TypeScript SDK and a CLI, and reports deliveries
+      and bounces through webhooks. It avoids running mail infrastructure, which a self-hosted service
+      such as Nightmail requires.
+    how:
+      contract: >-
+        Send transactional email through the Resend SDK or CLI.
+      traps:
+        - >-
+          `resend` 6.44.0 resolves an API failure as `{ data: null, error }` instead of throwing, so code that
+          only awaits the call records that failure as sent; check the returned `error`, and handle a rejected
+          call too, such as a React template that fails to render.
+        - >-
+          The `onboarding@resend.dev` sender reaches only the account's own address (and test addresses such as
+          `delivered@resend.dev`); other recipients get 403 until the `from` address uses a verified domain.
+        - >-
+          An idempotency key lasts 24 hours and goes in the second argument of `emails.send()`; reusing it with a
+          different payload fails with 409 `invalid_idempotent_request`.
+        - >-
+          Resend signs each webhook over its exact payload, so a framework that parses and re-serializes the JSON
+          can change those bytes and break verification; verify against the raw request body.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Catalogue update approved by Matt (7 Dec 2026)"
+    pointers:
+      docs:
+        - "https://resend.com/docs/introduction"
+        - "https://resend.com/docs/send-with-nodejs"
+        - "https://resend.com/docs/dashboard/emails/idempotency-keys"
+        - "https://resend.com/docs/webhooks/verify-webhooks-requests"
+        - "https://resend.com/docs/knowledge-base/403-error-resend-dev-domain"
+      llms_txt: "https://resend.com/docs/llms.txt"
+      skill: "https://github.com/resend/resend-skills/blob/main/skills/resend/SKILL.md"
+    recheck_when: "Nightmail wins a head-to-head bake-off against Resend on a real app."
+  - id: nightmail
+    name: >-
+      Nightmail: transactional, marketing and inbound email over Amazon SES, self-hosted on Docker or
+      Cloudflare Workers, or hosted at nightmail.dev
+    state: watchlist
+    when: "Email, inbound included, must stay in the repo's own infrastructure and Amazon SES account."
+    why: >-
+      Nightmail sends, receives and replies over Amazon SES with an SDK, a REST API and MCP. Self-hosted on
+      Docker or on Cloudflare Workers, messages and logs stay in your own accounts; a hosted service also
+      exists. Not enough
+      evidence yet to make it a default: it has not been run head-to-head against Resend on a real app.
+    signal:
+      source: "Catalogue update approved by Matt (7 Dec 2026)"
+    pointers:
+      docs: "https://nightmail.dev/"
+      tooling: "https://github.com/anomalyco/nightmail"
+    recheck_when: "The first head-to-head bake-off against Resend on a real app."

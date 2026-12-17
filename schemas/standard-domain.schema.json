@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "eng-standard domain",
+  "description": "standard/<domain>/_domain.yml: the domain, and its areas in the order every listing prints them. Each area is the file <area>.yml beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "domain",
+    "areas"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "domain": {
+      "enum": [
+        "stack",
+        "verification",
+        "delivery"
+      ]
+    },
+    "areas": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      }
+    }
+  }
+}

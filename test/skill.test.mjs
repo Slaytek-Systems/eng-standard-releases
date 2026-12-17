@@ -59,7 +59,7 @@ test('the loop runs the two real commands, and the skill names no other eng comm
   assert.deepEqual(bad, [], 'eng has only scan and catalogue (0.30.0)');
 });
 
-test('every domain/area and domain/area/option the skill names is in standard/*.yml', () => {
+test('every domain/area and domain/area/option the skill names is in standard/<domain>/<area>.yml', () => {
   const bad = [];
   let seen = 0;
   for (const [name, text] of all) {

@@ -415,7 +415,19 @@ checks every pointer and failure-mode `sources` URL, OSV advisories and new rele
 repositories behind catalogue options, and every `verified_on` more than 30 days old. What it finds reaches this repo
 as a release. The `eng` CLI never reads the watch.
 
-It reads the bundled `standard/*.yml` and nothing in the repo.
+It reads the bundled `standard/` folder and nothing in the repo.
+
+**Layout and schemas.** Each domain is a folder, `standard/<domain>/`: `_domain.yml` lists its areas in the order every
+listing prints them, and each area is its own file, `standard/<domain>/<area>.yml` (`standard/stack/data.yml`). The
+failure-mode registry stays at `standard/failure-modes.yml`. `schemas/` holds a JSON Schema for each of these files and
+for a repo's `eng.config.yml`. Each standard file names its schema on its first line
+(`# yaml-language-server: $schema=...`), so an editor with the YAML language server, or an agent, sees a wrong field as
+it types. In a repo, add the same line atop `eng.config.yml`, pointing at `schemas/eng-config.schema.json` in the
+installed release (`~/.local/lib/eng-standard/<version>/schemas/eng-config.schema.json`). It knows every area id and
+the option ids each area takes, and wants a reason on every record. The schemas carry ids, states, epochs and the
+checklist flag, never catalogue prose, and `node scripts/schemas.mjs --write` rebuilds them; `npm test` fails while
+they differ from the catalogue. The CLI stays the authority: it checks what a schema cannot, such as an area file's
+name and folder, and how many shifts an epoch needs.
 
 **Paradigm shifts.** An area can carry `epoch` (a whole number, 1 when absent) and `shifts`, one per step above 1, each
 `{release, note, wakes?}`: the `X.Y.0` release that raised it, one line on what changed, and optionally the option ids

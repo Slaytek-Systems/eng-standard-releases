@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: product_analytics
+question: "How should this repo measure product usage?"
+options:
+  - id: posthog-first-party-proxy
+    name: "PostHog behind a first-party `/_ingest/*` Worker reverse proxy, with its MCP in CLI exec mode."
+    state: bake-off
+    when: >-
+      The product needs funnels, session replay or experiments, with the vendor host kept out of the
+      client.
+    why: >-
+      A reverse proxy under the app's own host keeps the analytics request first-party, so a content policy
+      or blocker that refuses the vendor host does not silently drop events, and the proxy owns the headers
+      and sampling the client sends. It keeps the vendor's full feature set, including session replay and
+      experiments, which a lighter cookieless tool does not cover. PostHog's managed reverse proxy is free
+      for PostHog Cloud users and runs on a subdomain the app owns, so try it first; build the `/_ingest/*`
+      Worker when events must share the app's own host and path. The managed proxy is not HIPAA-compliant,
+      so events carrying PHI go only through a proxy on infrastructure covered for PHI; on Cloudflare that
+      means a Business Associate Agreement signed before any PHI passes through. Not enough evidence yet to make it a default: no app has
+      measured event loss or cost through the proxy against sending direct.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (first-party `/_ingest/*` proxy in a frontier site)"
+    pointers:
+      docs:
+        - "https://posthog.com/docs/advanced/proxy"
+        - "https://posthog.com/docs/advanced/proxy#set-up-managed-reverse-proxy"
+        - "https://posthog.com/docs"
+      muse:
+        - "https://github.com/Effect-TS/website"
+        - "https://github.com/anomalyco/opencode"
+    recheck_when: "One app measures event delivery and cost through the proxy against a direct send."
+  - id: openpanel
+    name: "OpenPanel: AGPL and self-hostable, with web, product and AI model cost and trace views."
+    state: watchlist
+    when: >-
+      Events must stay in the repo's own infrastructure, with model cost and traces beside product usage.
+    why: >-
+      OpenPanel is AGPL and self-hostable, so events and identities stay in the repo's own database, and it
+      records model cost and traces next to product events, which keeps AI spend visible in the same place
+      as usage. A read-only MCP lets an agent query it without a database login. Not enough evidence yet to
+      make it a default: no app has self-hosted it or compared its query speed with a hosted vendor.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (AGPL, 38-tool read-only MCP)"
+    pointers:
+      docs: "https://openpanel.dev/"
+    recheck_when: "One app self-hosts it and measures query speed and upgrade cost."
+  - id: rybbit
+    name: "Rybbit: AGPL v3 cookieless analytics with a read-only query interface for agents."
+    state: watchlist
+    when: >-
+      The site needs privacy-first traffic analytics and would rather not run a consent banner for it.
+    why: >-
+      Rybbit measures traffic without cookies, so a site can drop the analytics consent banner and still see
+      sources and pages, and it exposes a read-only MCP over ClickHouse so an agent can query the data
+      without write access. Not enough evidence yet to make it a default: no app has run it, and
+      cookieless measurement cannot attribute a returning visitor the way a cookie can.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (AGPL v3, 44-tool MCP with read-only ClickHouse queries)"
+    pointers:
+      docs: "https://rybbit.com/"
+    recheck_when: "One site runs it and its cookieless attribution is compared with its current tool."

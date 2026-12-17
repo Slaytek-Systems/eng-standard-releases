@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: agent_workflow
+question: "Which agent engineering skillset and verification-skill loop should this repo use?"
+options:
+  - id: pstack-verification-loop
+    name: "PStack (poteto-mode, poteto-help) with recurring verification and formal-verification skill loops"
+    state: adopted
+    when: "Any repo built or maintained with coding agents."
+    why: >-
+      Engineering discipline written as ad-hoc prompts gets applied unevenly, one session at a time. PStack
+      packages it as short, composable agent skills: `poteto-mode` routes a task to a playbook and its
+      principles, and `poteto-help` answers which skill fits. Proof then lives in the repo:
+      `create-verification-skill` writes a repo-local `verify-<app>` skill with a feature map that drives
+      the real app the way a user does and captures evidence. Running it daily or weekly catches a broken
+      journey between changes, and `maintain-verification-skill` on the same kind of interval keeps the
+      feature map true as the app changes. Where tests reach least (concurrency, retries, state machines,
+      parsers, or an invariant that is expensive to break), `create-formal-verification-skill` writes a
+      skill that checks one property with a model checker or verifier, such as TLC over a TLA+ model, and
+      `maintain-formal-verification-skill` brings that check back in line after the code moves. A repo
+      that declines records not-applicable with a reason naming what replaces this loop.
+    how:
+      guide: >-
+        Install PStack with `/add-plugin pstack` in Cursor, or `/plugin marketplace add cursor/plugins` and then
+        `/plugin install pstack@cursor-plugins` in Claude Code; then run `create-verification-skill`, and
+        `create-formal-verification-skill` where tests reach least.
+      contract: >-
+        Keep a repo-local `verify-<app>` skill whose Launch, Doctor, Drive, Evidence and Cleanup steps drive the
+        real user path; for each formal check, state the property, its bounds and assumptions, the files and
+        functions it covers and the commit it was last confirmed at, and run it with one command and a
+        reproducible tool version.
+      traps:
+        - >-
+          A check never seen to fail proves nothing: show each property failing on a broken variant of the code it
+          guards, such as a removed check or a reordered step.
+        - >-
+          A pass covers only the model or the bound, not the whole system, and goes stale when covered code
+          changes after the recorded commit; run `maintain-formal-verification-skill` before trusting it again.
+        - >-
+          Weakening a property or model until it passes hides the finding: report the counterexample in the code's
+          terms instead.
+      verified_on: "2026-12-11"
+    signal:
+      source: "Verified 9 Dec 2026: cursor/plugins pstack v0.15.51 (MIT, Lauren Tan)"
+    pointers:
+      docs: "https://github.com/cursor/plugins/tree/main/pstack"
+      skill:
+        - "https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill"
+        - "https://github.com/cursor/plugins/tree/main/pstack/skills/create-formal-verification-skill"
+      tooling: "https://github.com/cursor/plugins"
+    recheck_when: >-
+      PStack moves repos, splits its verification skills into a standalone package, or a stronger open
+      verification-skill loop replaces it.

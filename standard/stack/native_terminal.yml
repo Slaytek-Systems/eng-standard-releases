@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: native_terminal
+question: "Which native or terminal surface should this repo use?"
+options:
+  - id: electron-expo-effect-cli-opentui
+    name: "Electron; Expo + React Native; effect/cli; OpenTUI; Rune is a watchlist."
+    state: adopted
+    when: "The app has a native or terminal surface."
+    why: >-
+      Each pick keeps the native or terminal surface in TypeScript, so it shares types, Effect code and
+      tests with the web app instead of adding a second language. Electron runs the web UI as a desktop
+      app, Expo with React Native builds iOS and Android apps from React, and effect/cli with OpenTUI
+      build typed command-line and terminal UIs.
+    signal:
+      source: "Layer 6 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://www.electronjs.org/docs/latest/"
+        - "https://docs.expo.dev/"
+        - "https://reactnative.dev/docs/getting-started"
+        - "https://opentui.com/"
+      tooling: "https://effect.website/"
+    recheck_when: "Rune tags a crate release or lands on crates.io."
+  - id: rune
+    name: "Rune: a native GPU-rendered Rust UI framework with a headless mode an agent can inspect."
+    state: watchlist
+    when: "A native desktop or agent surface can run one Rust renderer, installed from a git revision."
+    why: >-
+      Rune renders its own UI on the GPU across macOS, Windows, Linux, iOS, Android and the web, and every
+      app can run headless, so an agent renders a PNG, dumps the element tree and drives input to check its
+      own work. That makes it a candidate for a desktop client that agents build and verify. It is not a
+      default yet: the framework has no tagged crate, so adding it means a git revision plus
+      `[patch.crates-io]` entries for its own forks, and the crates.io name `rune` belongs to a different
+      embeddable scripting language. OpenCode has moved its desktop app to it: it removed its Electron and
+      SolidJS desktop packages on 13 Dec 2026, and on 14 Dec 2026 merged a release pipeline for OpenCode Desktop
+      (Rune) on its `dev` and `latest` channels. On 15 Dec 2026 the `dev` desktop feed served Rune for 20 macOS,
+      Windows and Linux targets, while `latest` still served Electron 2.5.1. The app's source now lives in
+      `packages/desktop` of anomalyco/opencode, and the standalone opencode-rune repo was archived on 16 Dec 2026.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics; live check 15 Dec 2026: anomalyco/opencode 29e0256 (13 Dec 2026) and PR 70758 (14 Dec 2026); opencode.ai/update desktop feeds: `dev` Rune, `latest` Electron 2.5.1; rune still has zero tags; 16 Dec 2026: anomalyco/opencode-rune archived after its sunset commit 015fd91"
+    pointers:
+      docs: "https://github.com/anomalyco/rune"
+      muse:
+        - "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
+        - "https://github.com/anomalyco/opencode/pull/70758"
+    recheck_when: "Rune tags a release or publishes its crate on crates.io, or a Slaytek desktop trial runs on it."
+  - id: effect-ui-native-opentui
+    name: "Effect UI hosts: @effect/ui-native (React Native, without React) and @effect/ui-opentui (OpenTUI)"
+    state: bake-off
+    when: "One Effect UI codebase should drive React Native and OpenTUI surfaces without React."
+    why: >-
+      These hosts would let one Effect UI codebase drive React Native and OpenTUI surfaces without React.
+      Not enough evidence yet to make it a default: they are new on npm, and no app has compared them with
+      the Electron, Expo and OpenTUI default.
+    signal:
+      source: "effect 4.2.1 released on npm (6 Dec 2026)"
+    pointers:
+      tooling: "https://github.com/Effect-TS/effect/releases"
+    recheck_when: "Not stated in the catalogue."

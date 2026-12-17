@@ -1,0 +1,310 @@
+#!/usr/bin/env node
+// The JSON Schemas in schemas/, built from the catalogue and the loader's rules, so an editor (through the
+// `# yaml-language-server: $schema=` line atop each standard file) and an agent see a wrong field as they type:
+//   standard-domain.schema.json   a domain's standard/<domain>/_domain.yml, which lists its areas in order
+//   standard-area.schema.json     one area, standard/<domain>/<area>.yml
+//   failure-modes.schema.json     standard/failure-modes.yml; covered_by names a live option
+//   eng-config.schema.json        a repo's eng.config.yml: each decisions.<area> names a live option of that area
+// A schema holds ids, states, epochs and the checklist flag, never catalogue prose, so editing an option's text (Class
+// A) never changes one. lib/catalogue.mjs stays the authority: a few rules span files (an area file's name and folder,
+// the shift count an epoch needs, real calendar days), and those only the loader checks.
+//   node scripts/schemas.mjs --write   rewrite schemas/ from the catalogue
+//   node scripts/schemas.mjs --check   exit 1 when schemas/ differs from what the catalogue builds
+// validate() is the small JSON Schema (draft-07) checker the tests use; KEYWORDS lists all it understands, and the
+// tests refuse a schema that uses any other keyword, so no rule is silently skipped. Node stdlib and yaml only.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AREA_ID, DOMAINS, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const SCHEMA_DIR = path.join(ROOT, 'schemas');
+const DRAFT = 'http://json-schema.org/draft-07/schema#';
+
+// The same text rules as the loader: text holds a non-space character; a line also holds no line break.
+const TEXT = { type: 'string', pattern: '\\S' };
+const LINE = { type: 'string', pattern: '^[^\\r\\n\\u0085\\u2028\\u2029]*\\S[^\\r\\n\\u0085\\u2028\\u2029]*$' };
+// A real YYYY-MM-DD calendar day, leap years included, as the loader and eng scan read one.
+const DAY = {
+  type: 'string',
+  pattern: '^(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))'
+    + '|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$',
+  description: 'A real YYYY-MM-DD calendar day.',
+};
+const HTTPS = { type: 'string', pattern: '^https://[^\\s/?#]+[^\\s]*$' };
+const NO_LINK = { not: { type: 'string', pattern: '[hH][tT][tT][pP][sS]?://' } };
+// The pointer keys an option may use, each one https URL or a list of them; and the fields an option and its how hold.
+export const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
+export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when'];
+const OUTSIDE = 'outside-catalogue';
+const NOT_APPLICABLE = 'not-applicable';
+
+function domainSchema() {
+  return {
+    $schema: DRAFT,
+    title: 'eng-standard domain',
+    description: 'standard/<domain>/_domain.yml: the domain, and its areas in the order every listing prints them. Each area is the file <area>.yml beside this one.',
+    type: 'object',
+    additionalProperties: false,
+    required: ['version', 'domain', 'areas'],
+    properties: {
+      version: { const: 1 },
+      domain: { enum: DOMAINS },
+      areas: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', pattern: AREA_ID.source } },
+    },
+  };
+}
+
+function areaSchema() {
+  const how = {
+    type: 'object',
+    description: 'Upstream-first wiring guidance: the contract, the version-anchored traps and the day both were checked. Web links belong in pointers.',
+    additionalProperties: false,
+    required: ['contract', 'traps', 'verified_on'],
+    properties: {
+      guide: { allOf: [{ $ref: '#/definitions/line' }, NO_LINK] },
+      contract: { allOf: [{ $ref: '#/definitions/line' }, NO_LINK] },
+      traps: { type: 'array', minItems: 1, items: { allOf: [{ $ref: '#/definitions/line' }, NO_LINK] } },
+      verified_on: { $ref: '#/definitions/day' },
+    },
+  };
+  const urls = { anyOf: [{ $ref: '#/definitions/https' }, { type: 'array', minItems: 1, items: { $ref: '#/definitions/https' } }] };
+  const option = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id', 'name', 'state', 'when', 'why', 'signal', 'pointers', 'recheck_when'],
+    properties: {
+      id: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' },
+      name: { $ref: '#/definitions/text' },
+      state: { enum: STATE_ORDER },
+      when: { $ref: '#/definitions/text' },
+      why: { $ref: '#/definitions/text' },
+      how,
+      signal: {
+        type: 'object',
+        description: 'Where the evidence for this option came from.',
+        required: ['source'],
+        properties: { source: { $ref: '#/definitions/text' } },
+        additionalProperties: { type: 'string', pattern: '^nd[0-9a-z]+$' },
+      },
+      pointers: { type: 'object', minProperties: 1, propertyNames: { enum: POINTER_KEYS }, additionalProperties: urls },
+      recheck_when: { $ref: '#/definitions/text' },
+      migrate_when: { $ref: '#/definitions/text' },
+    },
+  };
+  const shift = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['release', 'note'],
+    properties: {
+      release: { type: 'string', pattern: '^\\d+\\.\\d+\\.0$', description: 'The X.Y.0 minor release that made the shift.' },
+      note: { $ref: '#/definitions/line' },
+      wakes: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'The option ids, outside-catalogue or not-applicable records this shift wakes.' },
+    },
+  };
+  return {
+    $schema: DRAFT,
+    title: 'eng-standard area',
+    description: 'standard/<domain>/<area>.yml: one question and its options. The file name is the area id, and _domain.yml beside it lists it.',
+    type: 'object',
+    additionalProperties: false,
+    required: ['version', 'domain', 'area', 'question', 'options'],
+    properties: {
+      version: { const: 1 },
+      domain: { enum: DOMAINS },
+      area: { type: 'string', pattern: AREA_ID.source },
+      question: { $ref: '#/definitions/text' },
+      multi: { type: 'boolean', description: 'A checklist area: a repo records every option it runs as choices: [...].' },
+      optional: { type: 'boolean', description: 'A workload-scoped area: eng scan asks nothing about it until the files or the record show it.' },
+      epoch: { type: 'integer', minimum: 1, description: 'The paradigm shifts the area has had, plus 1; shifts lists epoch - 1 of them.' },
+      shifts: { type: 'array', minItems: 1, items: shift },
+      options: { type: 'array', minItems: 1, items: option },
+    },
+    // Epoch 1 (or none) has no shifts; a higher epoch has them.
+    if: { properties: { epoch: { const: 1 } } },
+    then: { not: { required: ['shifts'] } },
+    else: { required: ['shifts'] },
+    definitions: { text: TEXT, line: LINE, day: DAY, https: HTTPS },
+  };
+}
+
+// A live option id is any option that is not rejected: a record naming a rejected option is drift, and no failure mode
+// may be covered by one.
+const live = area => area.options.filter(option => option.state !== 'rejected').map(option => option.id);
+
+function failureModesSchema(catalogue) {
+  return {
+    $schema: DRAFT,
+    title: 'eng-standard failure modes',
+    description: 'standard/failure-modes.yml: the ways coding agents degrade a repo, each with its sensor, prose guide, covering options and sources.',
+    type: 'object',
+    additionalProperties: false,
+    required: ['version', 'failure_modes'],
+    properties: {
+      version: { const: 1 },
+      failure_modes: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'failure', 'sensor', 'guide', 'covered_by', 'sources', 'verified_on'],
+          properties: {
+            id: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' },
+            failure: { $ref: '#/definitions/line' },
+            sensor: { $ref: '#/definitions/line' },
+            guide: { $ref: '#/definitions/line' },
+            covered_by: {
+              type: 'array', minItems: 1, uniqueItems: true,
+              items: { enum: catalogue.areas.flatMap(area => live(area).map(id => `${area.domain}/${area.id}/${id}`)) },
+            },
+            sources: { type: 'array', minItems: 1, uniqueItems: true, items: { $ref: '#/definitions/https' } },
+            verified_on: { $ref: '#/definitions/day' },
+          },
+        },
+      },
+    },
+    definitions: { line: LINE, day: DAY, https: HTTPS },
+  };
+}
+
+// One area's record under decisions: a reason, and one live option id as choice (a checklist area may list several as
+// choices instead), or outside-catalogue with what the repo uses, or not-applicable. The review stamps are optional;
+// reviewed_epoch is never ahead of the area's epoch. Other keys are the repo's own notes: eng scan ignores them.
+function decisionSchema(area) {
+  const ids = live(area);
+  const record = {
+    type: 'object',
+    required: ['reason'],
+    properties: {
+      choice: { enum: [...ids, OUTSIDE, NOT_APPLICABLE] },
+      ...(area.multi ? { choices: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: ids } } } : {}),
+      reason: { $ref: '#/definitions/text' },
+      using: { $ref: '#/definitions/text' },
+      reviewed_epoch: { type: 'integer', minimum: 1, maximum: area.epoch },
+      reviewed_on: { $ref: '#/definitions/day' },
+    },
+    if: { properties: { choice: { const: OUTSIDE } }, required: ['choice'] },
+    then: { required: ['using'] },
+  };
+  // A single-pick area has no choices: eng scan reads one there as drift, so the schema refuses it by name while
+  // leaving the repo's other keys open.
+  return area.multi
+    ? { ...record, oneOf: [{ required: ['choice'] }, { required: ['choices'] }] }
+    : { ...record, required: ['choice', 'reason'], not: { required: ['choices'] } };
+}
+
+function engConfigSchema(catalogue) {
+  return {
+    $schema: DRAFT,
+    title: 'eng.config.yml',
+    description: 'A repo\'s record of its engineering-standard decisions, as eng scan reads it: decisions.<area> with a choice and this repo\'s reason.',
+    type: 'object',
+    properties: {
+      eng: { type: 'object', properties: { version: { type: 'string', description: 'Informational: the eng release last reviewed against. It selects no release.' } } },
+      project: { type: 'object' },
+      decisions: {
+        type: 'object',
+        description: 'One record per area id, as eng catalogue --areas lists them.',
+        additionalProperties: false,
+        properties: Object.fromEntries(catalogue.areas.map(area => [area.id, { $ref: `#/definitions/${area.id}` }])),
+      },
+    },
+    definitions: {
+      text: TEXT,
+      day: DAY,
+      ...Object.fromEntries(catalogue.areas.map(area => [area.id, decisionSchema(area)])),
+    },
+  };
+}
+
+// Every schema file by name, as the text it is committed as.
+export function buildSchemas(catalogue = loadCatalogue()) {
+  const schemas = {
+    'standard-domain.schema.json': domainSchema(),
+    'standard-area.schema.json': areaSchema(),
+    'failure-modes.schema.json': failureModesSchema(catalogue),
+    'eng-config.schema.json': engConfigSchema(catalogue),
+  };
+  return Object.fromEntries(Object.entries(schemas).map(([name, schema]) => [name, `${JSON.stringify(schema, null, 2)}\n`]));
+}
+
+// The keywords validate() checks, and the ones that only annotate.
+export const KEYWORDS = ['type', 'const', 'enum', 'pattern', 'minLength', 'minimum', 'maximum', 'minItems', 'uniqueItems', 'items',
+  'properties', 'required', 'additionalProperties', 'propertyNames', 'minProperties', 'allOf', 'anyOf', 'oneOf', 'not', 'if',
+  'then', 'else', '$ref'];
+export const ANNOTATIONS = ['$schema', 'title', 'description', 'definitions'];
+
+const typeOf = v => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
+const isType = (v, type) => typeOf(v) === type || (type === 'number' && typeof v === 'number');
+
+// The errors a value has against a schema, each `<path>: <what>`; none when it is valid. root resolves #/definitions refs.
+export function validate(schema, value, root = schema, at = '') {
+  if (schema === true) return [];
+  if (schema === false) return [`${at || '/'}: not allowed`];
+  const errors = [];
+  const where = at || '/';
+  for (const key of Object.keys(schema)) if (!KEYWORDS.includes(key) && !ANNOTATIONS.includes(key)) throw new Error(`unsupported keyword ${key} at ${where}`);
+  if (schema.$ref) {
+    const name = /^#\/definitions\/([^/]+)$/.exec(schema.$ref)?.[1];
+    if (!name || !root.definitions?.[name]) throw new Error(`unresolved $ref ${schema.$ref}`);
+    errors.push(...validate(root.definitions[name], value, root, at));
+  }
+  if (schema.type && !isType(value, schema.type)) return [...errors, `${where}: is not ${schema.type}`];
+  if ('const' in schema && JSON.stringify(value) !== JSON.stringify(schema.const)) errors.push(`${where}: is not ${JSON.stringify(schema.const)}`);
+  if (schema.enum && !schema.enum.some(x => JSON.stringify(x) === JSON.stringify(value))) errors.push(`${where}: ${JSON.stringify(value)} is not one of the allowed values`);
+  if (typeof value === 'string') {
+    if (schema.pattern && !new RegExp(schema.pattern, 'u').test(value)) errors.push(`${where}: does not match ${schema.pattern}`);
+    if (schema.minLength !== undefined && [...value].length < schema.minLength) errors.push(`${where}: is shorter than ${schema.minLength}`);
+  }
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) errors.push(`${where}: is below ${schema.minimum}`);
+    if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${where}: is above ${schema.maximum}`);
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) errors.push(`${where}: has fewer than ${schema.minItems} items`);
+    if (schema.uniqueItems && new Set(value.map(x => JSON.stringify(x))).size !== value.length) errors.push(`${where}: repeats an item`);
+    if ('items' in schema) value.forEach((item, i) => errors.push(...validate(schema.items, item, root, `${at}/${i}`)));
+  }
+  if (typeOf(value) === 'object') {
+    const keys = Object.keys(value);
+    for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) errors.push(`${where}: lacks ${key}`);
+    if (schema.minProperties !== undefined && keys.length < schema.minProperties) errors.push(`${where}: has fewer than ${schema.minProperties} keys`);
+    for (const key of keys) {
+      if ('propertyNames' in schema) errors.push(...validate(schema.propertyNames, key, root, `${at}/${key} (name)`));
+      if (schema.properties && Object.hasOwn(schema.properties, key)) errors.push(...validate(schema.properties[key], value[key], root, `${at}/${key}`));
+      else if (schema.additionalProperties !== undefined) errors.push(...validate(schema.additionalProperties, value[key], root, `${at}/${key}`));
+    }
+  }
+  for (const sub of schema.allOf ?? []) errors.push(...validate(sub, value, root, at));
+  if (schema.anyOf && !schema.anyOf.some(sub => !validate(sub, value, root, at).length)) errors.push(`${where}: matches none of anyOf`);
+  if (schema.oneOf && schema.oneOf.filter(sub => !validate(sub, value, root, at).length).length !== 1) errors.push(`${where}: does not match exactly one of oneOf`);
+  if ('not' in schema && !validate(schema.not, value, root, at).length) errors.push(`${where}: matches what not forbids`);
+  // Keyword presence, not truthiness: a boolean false branch is a schema that refuses everything.
+  if ('if' in schema) {
+    const branch = validate(schema.if, value, root, at).length ? 'else' : 'then';
+    if (branch in schema) errors.push(...validate(schema[branch], value, root, at));
+  }
+  return errors;
+}
+
+export function main(argv = process.argv.slice(2), out = console) {
+  const mode = argv.length === 1 ? argv[0] : null;
+  if (!['--write', '--check'].includes(mode)) { out.error('usage: node scripts/schemas.mjs --write | --check'); return 2; }
+  const built = buildSchemas();
+  if (mode === '--write') {
+    fs.mkdirSync(SCHEMA_DIR, { recursive: true });
+    for (const [name, text] of Object.entries(built)) fs.writeFileSync(path.join(SCHEMA_DIR, name), text);
+    out.log(`schemas: wrote ${Object.keys(built).length} files to schemas/`);
+    return 0;
+  }
+  const stale = Object.entries(built).filter(([name, text]) => {
+    try { return fs.readFileSync(path.join(SCHEMA_DIR, name), 'utf8') !== text; } catch { return true; }
+  }).map(([name]) => name);
+  const extra = fs.existsSync(SCHEMA_DIR) ? fs.readdirSync(SCHEMA_DIR).filter(name => !Object.hasOwn(built, name)) : [];
+  if (!stale.length && !extra.length) { out.log('schemas: in step with the catalogue'); return 0; }
+  out.error(`schemas: ${[...stale.map(n => `${n} is stale`), ...extra.map(n => `${n} is not built from the catalogue`)].join('; ')}. Run node scripts/schemas.mjs --write`);
+  return 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();

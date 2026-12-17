@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: reversibility
+question: "How should this repo decide what lands automatically and what waits for a human?"
+options:
+  - id: reversibility-classes
+    name: >-
+      Reversibility classes: reversible changes land automatically, irreversible changes wait for
+      a human risk call, and revert rate is the first trust metric.
+    state: adopted
+    when: "Every landed change."
+    why: >-
+      All three rules apply together. Class A: code, additive migrations, or guarded seeds with a
+      tested rollback and a fresh restore point need no human approval; mechanical proof and a
+      guaranteed rollback authorize the Lander to ship automatically. Class B: irreversible or
+      destructive changes, including dropping tables or columns, or mutating or deleting live
+      customer data, pause for a human, as a plain-English business risk call, never an audit
+      request. Every landed change has a one-step revert path;
+      track revert rate as reverts divided by landed PRs, because it is the first trust metric.
+    signal:
+      source: "Matt Slager, 5 Dec 2026; merged into one option by Eng Manager, 7 Dec 2026"
+    pointers:
+      docs: "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/reverting-a-pull-request"
+    recheck_when: "A high revert rate tightens pre-land proof; a near-zero rate widens autonomy."

@@ -1,0 +1,2791 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "eng.config.yml",
+  "description": "A repo's record of its engineering-standard decisions, as eng scan reads it: decisions.<area> with a choice and this repo's reason.",
+  "type": "object",
+  "properties": {
+    "eng": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Informational: the eng release last reviewed against. It selects no release."
+        }
+      }
+    },
+    "project": {
+      "type": "object"
+    },
+    "decisions": {
+      "type": "object",
+      "description": "One record per area id, as eng catalogue --areas lists them.",
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "$ref": "#/definitions/language"
+        },
+        "web_ui": {
+          "$ref": "#/definitions/web_ui"
+        },
+        "data": {
+          "$ref": "#/definitions/data"
+        },
+        "system_of_record": {
+          "$ref": "#/definitions/system_of_record"
+        },
+        "backend": {
+          "$ref": "#/definitions/backend"
+        },
+        "business_logic": {
+          "$ref": "#/definitions/business_logic"
+        },
+        "native_terminal": {
+          "$ref": "#/definitions/native_terminal"
+        },
+        "auth": {
+          "$ref": "#/definitions/auth"
+        },
+        "billing": {
+          "$ref": "#/definitions/billing"
+        },
+        "package_manager": {
+          "$ref": "#/definitions/package_manager"
+        },
+        "install_shape": {
+          "$ref": "#/definitions/install_shape"
+        },
+        "app_config": {
+          "$ref": "#/definitions/app_config"
+        },
+        "secrets": {
+          "$ref": "#/definitions/secrets"
+        },
+        "hosting": {
+          "$ref": "#/definitions/hosting"
+        },
+        "database": {
+          "$ref": "#/definitions/database"
+        },
+        "olap": {
+          "$ref": "#/definitions/olap"
+        },
+        "edge": {
+          "$ref": "#/definitions/edge"
+        },
+        "object_storage": {
+          "$ref": "#/definitions/object_storage"
+        },
+        "queues": {
+          "$ref": "#/definitions/queues"
+        },
+        "crons": {
+          "$ref": "#/definitions/crons"
+        },
+        "email": {
+          "$ref": "#/definitions/email"
+        },
+        "research_tools": {
+          "$ref": "#/definitions/research_tools"
+        },
+        "boundaries": {
+          "$ref": "#/definitions/boundaries"
+        },
+        "data_shape": {
+          "$ref": "#/definitions/data_shape"
+        },
+        "errors": {
+          "$ref": "#/definitions/errors"
+        },
+        "state_machines": {
+          "$ref": "#/definitions/state_machines"
+        },
+        "codebase": {
+          "$ref": "#/definitions/codebase"
+        },
+        "garbage_collection": {
+          "$ref": "#/definitions/garbage_collection"
+        },
+        "test_policy": {
+          "$ref": "#/definitions/test_policy"
+        },
+        "static_analysis": {
+          "$ref": "#/definitions/static_analysis"
+        },
+        "verification": {
+          "$ref": "#/definitions/verification"
+        },
+        "agent_workflow": {
+          "$ref": "#/definitions/agent_workflow"
+        },
+        "prose": {
+          "$ref": "#/definitions/prose"
+        },
+        "human_review": {
+          "$ref": "#/definitions/human_review"
+        },
+        "check": {
+          "$ref": "#/definitions/check"
+        },
+        "security": {
+          "$ref": "#/definitions/security"
+        },
+        "ci_gate": {
+          "$ref": "#/definitions/ci_gate"
+        },
+        "ci_runners": {
+          "$ref": "#/definitions/ci_runners"
+        },
+        "environments": {
+          "$ref": "#/definitions/environments"
+        },
+        "observability": {
+          "$ref": "#/definitions/observability"
+        },
+        "notifications": {
+          "$ref": "#/definitions/notifications"
+        },
+        "product_analytics": {
+          "$ref": "#/definitions/product_analytics"
+        },
+        "release_cutting": {
+          "$ref": "#/definitions/release_cutting"
+        },
+        "review_triage": {
+          "$ref": "#/definitions/review_triage"
+        },
+        "delivery_roles": {
+          "$ref": "#/definitions/delivery_roles"
+        },
+        "pre_prod_gates": {
+          "$ref": "#/definitions/pre_prod_gates"
+        },
+        "reversibility": {
+          "$ref": "#/definitions/reversibility"
+        },
+        "upstream_brain": {
+          "$ref": "#/definitions/upstream_brain"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "day": {
+      "type": "string",
+      "pattern": "^(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$",
+      "description": "A real YYYY-MM-DD calendar day."
+    },
+    "language": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "typescript-effect",
+            "python-stdlib",
+            "rust",
+            "blood",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "web_ui": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "react-vite-tanstack",
+            "astro",
+            "sveltekit",
+            "effect-ui",
+            "ui-sdk-behaviors",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "postgres-drizzle",
+            "convex",
+            "tanstack-db",
+            "powersync",
+            "zero",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "system_of_record": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "one-system-of-record",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "backend": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "effect-better-auth",
+            "convex-effect-adapter",
+            "confect",
+            "psychoscript",
+            "tanstack-ai",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "business_logic": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "versioned-domain-code",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "native_terminal": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "electron-expo-effect-cli-opentui",
+            "rune",
+            "effect-ui-native-opentui",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "convex-auth",
+            "better-auth",
+            "clerk",
+            "workos-authkit",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "billing": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "stripe-billing-entitlements",
+            "autumn",
+            "polar-mor",
+            "metronome-orb",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "package_manager": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "pnpm-viteplus",
+            "uv",
+            "npm",
+            "yarn",
+            "bun",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "install_shape": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "one-standard-machine-tool",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "app_config": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "effect-config-schema",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "platform-native-secrets",
+            "ci-oidc",
+            "bitwarden-secrets-manager",
+            "varlock",
+            "sops-age",
+            "infisical",
+            "doppler",
+            "onepassword-environments",
+            "dotenvx",
+            "varlock-credential-proxy",
+            "gondolin",
+            "infisical-agent-vault",
+            "onepassword-openshell",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "platform-native-secrets",
+              "ci-oidc",
+              "bitwarden-secrets-manager",
+              "varlock",
+              "sops-age",
+              "infisical",
+              "doppler",
+              "onepassword-environments",
+              "dotenvx",
+              "varlock-credential-proxy",
+              "gondolin",
+              "infisical-agent-vault",
+              "onepassword-openshell"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "hosting": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "railway",
+            "cloudflare-static",
+            "vercel",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "database": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "postgres",
+            "planetscale-postgres",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "olap": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "clickhouse",
+            "duckdb-motherduck",
+            "timescaledb",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "cloudflare-workers-alchemy",
+            "voidzero-void",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "object_storage": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "cloudflare-r2",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "queues": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "cloudflare-queues",
+            "transactional-outbox-workflows",
+            "convex-workflow-workpool",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "crons": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "cloudflare-workers-crons",
+            "convex-scheduler",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "email": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "resend",
+            "nightmail",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "research_tools": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "firecrawl",
+            "exa",
+            "parallel",
+            "grok-bot",
+            "aside",
+            "cloudflare-browser-run",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "boundaries": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "canonical-layout",
+            "single-convex-app-layout",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "data_shape": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "effect-schema-contracts",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "errors": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "effect-tagged-errors",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "state_machines": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "step-function",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "codebase": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "repo-walls-ratchets",
+            "t3-json-budget",
+            "oxlint-anti-slop-rules",
+            "doc-code-bidirectional-check",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "garbage_collection": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "golden-principle-sweep",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "test_policy": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "keep-bar-test-delta",
+            "full-coverage-floor",
+            "no-unit-tests-runtime-only",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "static_analysis": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "vp-check-fallow",
+            "ruff-ty-shellcheck",
+            "effect-tsgo",
+            "taste-engines",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "effect-vitest-e2e",
+            "e2e-runner",
+            "pytest-hypothesis",
+            "karva",
+            "tanstack-oracles",
+            "apalache",
+            "alloy",
+            "bend2",
+            "hidden-acceptance-tests",
+            "tear",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "effect-vitest-e2e",
+              "e2e-runner",
+              "pytest-hypothesis",
+              "karva",
+              "tanstack-oracles",
+              "apalache",
+              "alloy",
+              "bend2",
+              "hidden-acceptance-tests",
+              "tear"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "agent_workflow": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "pstack-verification-loop",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "prose": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "short-agents-md",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "human_review": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "human-review-lightest",
+            "judgment-rules",
+            "coderabbit-cli",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "vp-check",
+            "python-bash-check",
+            "tanstack-intent",
+            "ts-rust",
+            "bun-check",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "security": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "pnpm-supply-chain-defaults",
+            "secrets-history-scan",
+            "authz-boundary-tests",
+            "agent-skill-integrity",
+            "zizmor-workflow-scan",
+            "install-firewall",
+            "aikido-platform",
+            "osv-scanner",
+            "cargo-deny",
+            "agent-trust-boundary",
+            "opengrep",
+            "sandchest",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "pnpm-supply-chain-defaults",
+              "secrets-history-scan",
+              "authz-boundary-tests",
+              "agent-skill-integrity",
+              "zizmor-workflow-scan",
+              "install-firewall",
+              "aikido-platform",
+              "osv-scanner",
+              "cargo-deny",
+              "agent-trust-boundary",
+              "opengrep",
+              "sandchest"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "ci_gate": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "github-gate",
+            "sha-pinned-zizmor",
+            "split-build-oidc-publish",
+            "merge-queue",
+            "ci-egress-firewall",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "github-gate",
+              "sha-pinned-zizmor",
+              "split-build-oidc-publish",
+              "merge-queue",
+              "ci-egress-firewall"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "ci_runners": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "github-hosted",
+            "blacksmith",
+            "namespace",
+            "self-hosted",
+            "boat",
+            "lizard",
+            "buildkite",
+            "vite-plus-remote-cache",
+            "local-webhook-dag",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "environments": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "tier-1-container-gate",
+            "zero-actions-previews",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "observability": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "axiom-sentry",
+            "cloudflare-observability",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "notifications": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "slack-one-way",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "product_analytics": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "posthog-first-party-proxy",
+            "openpanel",
+            "rybbit",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "release_cutting": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "changesets-semver",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "review_triage": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "review-triage",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "delivery_roles": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "four-role-stateless-lander",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "pre_prod_gates": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "tier-1",
+            "tier-2",
+            "tier-3",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "reversibility": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "reversibility-classes",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "upstream_brain": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "the-core",
+            "linear",
+            "github-projects",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    }
+  }
+}

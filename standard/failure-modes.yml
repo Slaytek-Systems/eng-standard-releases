@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schemas/failure-modes.schema.json
 # The failure-mode registry: the ways coding agents degrade a repo, as observed in primary sources. Each entry names
 # the sensor that catches it mechanically, the prose guide to use until such a sensor exists (and how to promote it out
 # of prose), the catalogue options that cover it, and the sources that show it. `eng catalogue --failures` prints it;

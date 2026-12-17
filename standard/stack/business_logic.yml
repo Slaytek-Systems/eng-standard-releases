@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: business_logic
+question: "Where may decisions that change state, send messages or mutate CRMs live?"
+options:
+  - id: versioned-domain-code
+    name: "Versioned domain code."
+    state: adopted
+    when: "A decision changes entity state, sends a message or mutates a CRM."
+    why: >-
+      Editing production workflows outside the repo can bypass the review and tests that protect domain
+      code. Keep domain decisions in versioned app code so changes go through those checks. CRMs receive
+      outbound projections only, so they never become a second source of truth.
+    signal:
+      source: "Matt, 6 Dec 2026 (brownfield review)"
+    pointers:
+      docs:
+        - "https://effect.website/docs/v4/onboarding"
+    recheck_when: "Not stated in the catalogue."
+  - id: n8n-business-logic
+    name: "Business logic in n8n."
+    state: rejected
+    when: "Never."
+    why: >-
+      Editing production workflows outside the repo can bypass the review and tests that protect domain
+      code. Keep domain decisions in versioned app code so changes go through those checks. Even a relay
+      that only forwards events hides where a state change starts, so retire it completely on a set date.
+    signal:
+      source: "Matt, 6 Dec 2026 (brownfield review)"
+    pointers:
+      docs:
+        - "https://docs.n8n.io/"
+    recheck_when: "Not stated in the catalogue."
+    migrate_when: >-
+      A repo still runs an n8n workflow that makes a business decision, or a relay that forwards
+      events into state changes, messages or CRM writes, even if it only forwards.
+  - id: low-code-workflow-business-logic
+    name: >-
+      Business logic in a low-code workflow platform: Power Automate, Zapier, Make or Logic Apps.
+    state: rejected
+    when: "Never."
+    why: >-
+      Editing production workflows outside the repo can bypass the review and tests that protect domain
+      code. Keep domain decisions in versioned app code so changes go through those checks. A relay that
+      only forwards events still hides where a state change starts, so retire the flow completely on a set
+      date.
+    signal:
+      source: "Matt, 7 Dec 2026 (0.31.0 blind dogfood)"
+    pointers:
+      docs:
+        - "https://learn.microsoft.com/en-us/power-automate/"
+        - "https://docs.zapier.com/"
+        - "https://help.make.com/"
+        - "https://learn.microsoft.com/en-us/azure/logic-apps/"
+    recheck_when: "Not stated in the catalogue."
+    migrate_when: >-
+      A repo still runs a Power Automate, Zapier, Make or Logic Apps flow that makes a business
+      decision, or a relay that forwards events into state changes, messages or CRM writes, even
+      if it only forwards.
+  - id: crm-business-logic
+    name: "Business logic in a CRM."
+    state: rejected
+    when: "Never."
+    why: >-
+      People and integrations edit a CRM outside the code, so logic that reads it back as truth acts on
+      data nothing validated. Keep CRMs such as Close and GoHighLevel as outbound projections that the
+      system of record writes and never reads.
+    signal:
+      source: "Matt, 6 Dec 2026 (brownfield review)"
+    pointers:
+      docs:
+        - "https://developer.close.com/"
+        - "https://marketplace.gohighlevel.com/docs/"
+    recheck_when: "Not stated in the catalogue."

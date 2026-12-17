@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: state_machines
+question: "How should this repo model explicit state machines?"
+options:
+  - id: step-function
+    name: "One step function from state and event to effects, with no implicit flag combinations"
+    state: watchlist
+    when: "A repo models explicit state machines."
+    why: >-
+      One step function from state and event to effects makes every transition explicit and testable as a
+      pure function, which flag combinations patched across a module are not. Not enough evidence yet to
+      make it a default: it has not been tried on a real state machine in a JS/TS app.
+    signal:
+      source: "Catalogue borrow candidate from the OpenCode Rune reference"
+    pointers:
+      muse: "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
+    recheck_when: "Not stated in the catalogue."

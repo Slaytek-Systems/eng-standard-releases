@@ -180,11 +180,12 @@ test('the loader checks epoch, shifts and wakes, and refuses a deleted or unorde
   refuses({ epoch: 2, shifts: [{ release: '0.38.0', note: 'One line.', wakes: [] }] }, /wakes is not a list/);
   // A broken epoch in a shipped file fails the whole load, exit 2, before any scan.
   const dir = scratch();
-  const files = { ...FILES, stack: path.join(dir, 'stack.yml') };
-  const raw = YAML.parse(fs.readFileSync(FILES.stack, 'utf8'));
-  raw.areas.web_ui.epoch = 2;
-  fs.writeFileSync(files.stack, YAML.stringify(raw));
-  assert.throws(() => loadCatalogue(files), /stack\.areas\.web_ui\.shifts is not a list of 1/);
+  const files = { ...FILES, stack: path.join(dir, 'stack') };
+  fs.cpSync(FILES.stack, files.stack, { recursive: true });
+  const raw = YAML.parse(fs.readFileSync(path.join(files.stack, 'web_ui.yml'), 'utf8'));
+  raw.epoch = 2;
+  fs.writeFileSync(path.join(files.stack, 'web_ui.yml'), YAML.stringify(raw));
+  assert.throws(() => loadCatalogue(files), /stack\/web_ui\.yml: stack\.areas\.web_ui\.shifts is not a list of 1/);
 });
 
 test('an unstamped record on an epoch-2 area is one revisit question with its shift, and a stamp clears it', () => {

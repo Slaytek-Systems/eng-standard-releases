@@ -1,0 +1,72 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: edge
+question: "What should this repo use for edge workloads?"
+options:
+  - id: cloudflare-workers-alchemy
+    name: "Cloudflare Workers + Alchemy 2"
+    state: adopted
+    when: "The app is an edge workload."
+    why: >-
+      Cloudflare Workers run in V8 isolates close to users, so cold starts are short and latency-sensitive
+      code runs near the request. Alchemy declares the Workers and their bindings in TypeScript, so the
+      infrastructure is typed code in the same repo instead of hand-edited config. Alchemy 2 is still a
+      beta (npm `latest` is 2.0.0-beta.88 as of 10 Dec 2026), so pin it exactly. Cloudflare's own `cf` CLI
+      reached 1.0 on 8 Dec 2026 and is Cloudflare's recommended default CLI.
+    how:
+      contract: >-
+        Pin `alchemy` to an exact version, and declare each Worker and its bindings in the repo's Alchemy
+        TypeScript.
+      traps:
+        - >-
+          npm's `next` tag for `alchemy` (2.0.0-beta.72) is older than `latest` (2.0.0-beta.88), so install the
+          exact version, never `@next`.
+        - >-
+          In beta.88 a stack with no `state` layer stops with "missing a state store"; in CI an unprovisioned
+          store is created during the run only with `--yes`, or ahead of time with `alchemy state bootstrap`.
+        - >-
+          Deleting a hosted Durable Object class destroys any objects still stored under it, and Alchemy writes
+          those migrations itself; on a Worker with
+          `RemovalPolicy.protect()`, a deploy refuses a direct class deletion.
+        - >-
+          `@alchemy.run/cloudflare` beta.88 defaults to compatibility date `2026-11-17`, and Cloudflare's runtime
+          turns Node.js compatibility on by default from compatibility date `2026-08-04`.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Layer 5 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://developers.cloudflare.com/workers/"
+        - "https://alchemy.run/"
+        - "https://alchemy.run/state-store/"
+        - "https://alchemy.run/cloudflare/compute/durable-objects/"
+        - "https://developers.cloudflare.com/cf/"
+      llms_txt:
+        - "https://alchemy.run/llms.txt"
+        - "https://developers.cloudflare.com/workers/llms.txt"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/workers-best-practices"
+    recheck_when: >-
+      The app is not an edge workload, Alchemy 2 ships a stable release, or `cf` with `cloudflare.config.ts`
+      covers the bindings the repo declares in Alchemy.
+  - id: voidzero-void
+    name: "Void (voidzero-dev/void, v1.13.1): a Vite full-stack framework with a self-hostable Cloudflare Workers platform."
+    state: bake-off
+    when: >-
+      An edge app wants Vite for the client and Workers for the backend, with routes, jobs and storage in
+      one framework.
+    why: >-
+      Void builds the client with Vite and deploys it with one CLI to Cloudflare Workers, with routes,
+      Drizzle, Durable Objects, jobs, queues, KV, auth, email, analytics and flags in the same framework,
+      and the platform it runs on is self-hostable. That would replace a separate infrastructure layer such
+      as Alchemy with one project that runs locally and deploys the same way. Not enough evidence yet to
+      make it a default: no app has built the same thing on Void and on Workers with Alchemy and
+      compared them.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (v1.13.1 on 4 Dec 2026, MIT)"
+    pointers:
+      docs:
+        - "https://github.com/voidzero-dev/void"
+        - "https://voidzero.dev/"
+      tooling: "https://developers.cloudflare.com/cf/"
+    recheck_when: "One app ships the same edge workload on Void and on Workers with Alchemy."

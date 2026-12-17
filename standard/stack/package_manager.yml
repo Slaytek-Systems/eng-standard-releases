@@ -1,0 +1,149 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: package_manager
+question: "How should this repo install and run its packages?"
+epoch: 2
+shifts:
+  - release: "0.56.0"
+    note: >-
+      `uv` is adopted for Python repos, so a repo that recorded uv as outside-catalogue records `uv` instead.
+    wakes: [outside-catalogue]
+options:
+  - id: pnpm-viteplus
+    name: >-
+      pnpm 12 + Vite+ vp. Pin exact packageManager and engines.node; catalogs; minimum release
+      age. Versions default to latest, with a known-hold list (reason + lift date).
+    state: adopted
+    when: "A JS/TS repo that installs packages."
+    why: >-
+      pnpm installs from a content-addressed store, and its strict node_modules stops code from importing
+      packages it never declared. Exact pins, catalogs and a minimum release age make installs repeatable
+      and keep a just-published compromised version out. Vite+ runs cached tasks across the workspace, so
+      a monorepo needs no Turborepo.
+    how:
+      guide: >-
+        Vite+ ships its agent guide and docs in `node_modules/vite-plus/AGENTS.md` and
+        `node_modules/vite-plus/docs/`; `vp env doctor` reports conflicting Node and package-manager sources, and
+        `vp toolchain vite-plus-core` and `vp toolchain vitest` print the bundled versions.
+      contract: >-
+        Keep pnpm settings and catalogs in `pnpm-workspace.yaml`, leaving `.npmrc` to the auth, registry, TLS,
+        proxy and local-address settings pnpm still reads there;
+        pin pnpm with an exact top-level `packageManager` and Node with `engines.node`; and run scripts and checks
+        through `vp`.
+      traps:
+        - >-
+          pnpm 12 reads only auth, registry, TLS, proxy and local-address settings from `.npmrc` and ignores the
+          `pnpm` field of `package.json`; since pnpm 12.8.0, when `pnpm run` or `pnpm exec` would install first, they
+          fail with `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` while the root `package.json` `pnpm` field still holds `overrides`,
+          `packageExtensions`, `patchedDependencies` or `ignoredOptionalDependencies`, until they move to
+          `pnpm-workspace.yaml`.
+        - >-
+          Without `vite@*` and `vitest@*` overrides in `pnpm-workspace.yaml` (`vite@*` set to
+          `npm:@voidzero-dev/vite-plus-core@<version>` and `vitest@*` to the bundled Vitest version), a plugin can
+          pull in a second Vite or Vitest, which shows up as type errors in `vite.config.ts` or runtime
+          `instanceof` failures such as TanStack Start answering 404.
+        - >-
+          By default a Node.js pin from `vp env pin` keeps updating an existing `.node-version` or effective
+          `.nvmrc`, and otherwise writes `devEngines.runtime`, or `.node-version` in a directory with no
+          `package.json`; a package-manager pin, which needs an existing workspace-root or project `package.json`,
+          keeps updating its top-level `packageManager`, and otherwise writes `devEngines.packageManager`. Check which file it changed; `vp env doctor` reports conflicting sources.
+        - >-
+          Do not set `pmOnFail: ignore`, although the Vite+ env guide suggests it: with pnpm 12 declared in
+          `packageManager`, it stops pnpm recording its own version and integrity in `pnpm-lock.yaml`.
+        - >-
+          `catalogMode` defaults to `manual`, in which `pnpm add` does not create a new catalog entry by itself; for a registry dependency, use `--save-catalog`, a catalog save setting, or an effective catalog mode of
+          `prefer` or `strict`.
+        - >-
+          A Vite dev server exposed to the network (`--host` or `server.host`) runs code sent in a request
+          (GHSA-p4f5-76q4-ffq7, critical, 16 Dec 2026): require `vite-plus` 1.5.1 or later, and Vite 8.3.7,
+          8.2.6, 8.1.7, 7.3.8 or 6.4.6 or later on its line (the advisory names 8.2.5, which npm never
+          published), and keep the dev server on loopback.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"
+    pointers:
+      docs:
+        - "https://pnpm.io/"
+        - "https://pnpm.io/settings"
+        - "https://pnpm.io/settings/cli"
+        - "https://pnpm.io/package_json"
+        - "https://pnpm.io/catalogs"
+        - "https://viteplus.dev/"
+        - "https://viteplus.dev/guide/env"
+        - "https://viteplus.dev/guide/local-cli"
+        - "https://viteplus.dev/guide/package-management/package-manager-selection"
+        - "https://viteplus.dev/guide/migrate-rules"
+        - "https://voidzero.dev/"
+      llms_txt: "https://viteplus.dev/llms.txt"
+    recheck_when: >-
+      Bun workspaces + Turborepo only for Bun-runtime repos (CLIs, OpenTUI). Nx only where a repo
+      already has it (Nx cache can serve a stale pass).
+  - id: uv
+    name: "uv: a committed `uv.lock` and a dev-only `.venv` for a Python repo's toolchain"
+    state: adopted
+    when: "A Python repo, including one whose production code imports only the standard library."
+    why: >-
+      uv resolves the repo's dev tools (linters, type checker, test runner) into one committed `uv.lock` and
+      installs them into a project `.venv`, so every machine and CI lane runs the same versions. Declare the tools
+      in the `dev` dependency group; `uv sync` installs that group by default, so a production install passes
+      `--no-dev` (or `--no-default-groups`) to leave them out. `uv sync --locked` fails instead of quietly
+      re-resolving when `pyproject.toml` and `uv.lock` disagree. A stdlib-only repo
+      (`stack/language/python-stdlib`) needs uv only for that toolchain.
+    how:
+      contract: >-
+        Declare the dev tools in `[dependency-groups] dev`, commit `uv.lock`, install in CI with
+        `uv sync --locked` and run each tool with `uv run --locked`; a production install adds `--no-dev`.
+      traps:
+        - >-
+          `uv sync` builds and installs the repo itself whenever `pyproject.toml` has a `[build-system]` table or
+          `[tool.uv] package = true`; a scripts repo that is not a package leaves `[build-system]` out, sets
+          `package = false`, or syncs with `--no-install-project`.
+        - >-
+          `--frozen` uses `uv.lock` without checking it against `pyproject.toml`, so a dependency added but not
+          locked is silently missing; CI uses `--locked`, which fails instead.
+      verified_on: "2026-12-17"
+    signal:
+      source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+    pointers:
+      docs: "https://docs.astral.sh/uv/"
+      llms_txt: "https://docs.astral.sh/uv/llms.txt"
+    recheck_when: "The repo stops being Python, or uv changes its lockfile or project format."
+  - id: npm
+    name: "npm"
+    state: watchlist
+    when: "A repo already ships on npm, so moving its lockfile and CI installs is its own change."
+    why: >-
+      npm's flat node_modules lets code import packages it never declared, so a missing dependency passes
+      on one machine and breaks on another. It also lacks pnpm's catalogs, which keep one version of each
+      dependency across a workspace.
+    signal:
+      source: "Layer 7 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://docs.npmjs.com/"
+    recheck_when: "Not stated in the catalogue."
+  - id: yarn
+    name: "yarn"
+    state: watchlist
+    when: "A repo already ships on Yarn, so moving its lockfile and CI installs is its own change."
+    why: >-
+      Yarn covers the same ground as pnpm, so picking it splits repos across two lockfile formats and
+      install models. Not enough evidence yet that it beats pnpm on anything this standard needs.
+    signal:
+      source: "Layer 7 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://yarnpkg.com/getting-started"
+    recheck_when: "Not stated in the catalogue."
+  - id: bun
+    name: "Bun"
+    state: watchlist
+    when: "A Bun-runtime repo (CLIs, OpenTUI)."
+    why: >-
+      Bun is a runtime as well as a package manager, so a repo that already runs on Bun, such as a CLI or
+      an OpenTUI app, stays on one toolchain with Bun workspaces and Turborepo. On a Node repo it is not
+      the default, because Vite+ already runs and caches workspace tasks.
+    signal:
+      source: "Layer 7 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://bun.sh/docs"
+    recheck_when: "Not stated in the catalogue."

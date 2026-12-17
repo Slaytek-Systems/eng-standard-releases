@@ -2,19 +2,10 @@
 // CLI, so any loader sees the same graph.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import YAML from 'yaml';
+import { DOMAINS, FILES, readDomain } from '../lib/catalogue.mjs';
 
-const PKG = path.resolve(new URL('..', import.meta.url).pathname);
-const read = file => YAML.parse(fs.readFileSync(path.join(PKG, file), 'utf8'));
-
-const files = {
-  stack: 'standard/stack.yml',
-  verification: 'standard/verification.yml',
-  delivery: 'standard/delivery.yml',
-};
-const graphs = Object.fromEntries(Object.entries(files).map(([domain, file]) => [domain, read(file)]));
+// Each domain as one graph, { version, domain, areas }, read from its folder of area files.
+const graphs = Object.fromEntries(DOMAINS.map(domain => [domain, readDomain(FILES[domain], domain)]));
 
 const STATES = ['adopted', 'bake-off', 'watchlist', 'rejected'];
 const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
@@ -326,7 +317,7 @@ test('every frontier entry carries the evidence state the research recorded', ()
   for (const [where, expected] of Object.entries(FRONTIER)) {
     const [domain, areaId, optionId] = where.split('/');
     const found = option(domain, areaId, optionId);
-    assert.ok(found, `${where}: exists in standard/${domain}.yml`);
+    assert.ok(found, `${where}: exists in standard/${domain}/${areaId}.yml`);
     assert.equal(found.state, expected, `${where}: state`);
   }
 });

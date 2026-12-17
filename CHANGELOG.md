@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.58.0 (17 Dec 2026)
+
+A minor release that gives each catalogue area its own file, `standard/<domain>/<area>.yml`, listed in order
+by `standard/<domain>/_domain.yml`, and ships JSON Schemas in `schemas/` for the area, domain and failure-mode files
+and for a repo's `eng.config.yml`. Every standard file names its schema on its first line, so an editor with the YAML
+language server flags a wrong field as you type; add the same line atop your `eng.config.yml` (docs/lifecycle.md,
+Layout and schemas). Every `eng catalogue` view and option lookup prints byte for byte as before; `eng scan`'s drift
+note for an unknown option or area, and `eng --help`, now name the new files. The release gate also compares an
+option's fields at every depth. No option changes state and no dependency is added.
+
 ## 0.57.0 (17 Dec 2026)
 
 A minor release that rebuilds the mechanic evals on outcomes instead of wording; `eng` and the graph do not

@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: observability
+question: "How should this repo observe production?"
+epoch: 2
+shifts:
+  - release: "0.44.0"
+    note: >-
+      Sentry's JavaScript SDK 11 removed `sendDefaultPii` and replaced it with `dataCollection`, whose
+      defaults broaden automatic collection: each category left unset enables user info, cookies, request and response bodies, database query data or GenAI inputs and outputs; by default it also streams spans instead of transactions, so `beforeSendTransaction` and
+      `ignoreTransactions` do nothing unless `traceLifecycle: 'static'` is set. A repo that met the old rule may now send
+      personal data it never chose to.
+    wakes: [axiom-sentry]
+options:
+  - id: axiom-sentry
+    name: "Axiom + Sentry"
+    state: adopted
+    when: "The app runs in production."
+    why: >-
+      Sentry groups reported exceptions by fingerprint and shows issues and regressions by release. Axiom lets you query logs and traces from instrumented
+      workloads across hosts.
+    how:
+      contract: >-
+        With Sentry's JavaScript SDK 11 or later, set `dataCollection` in every `Sentry.init` so each category it
+        collects by default matches what the repo chooses to send.
+      traps:
+        - >-
+          `@sentry/*` 11 removed `sendDefaultPii`; each `dataCollection` category left unset enables collection of
+          its data (user info, cookies, request and response bodies, database query data, GenAI inputs and
+          outputs), and a leftover `sendDefaultPii: false` limits nothing.
+        - >-
+          By default Sentry 11 streams spans and sends no transaction events, so `beforeSendTransaction` and
+          `ignoreTransactions` do nothing; use `beforeSendSpan` (guarding on `is_segment` for the old transaction)
+          and `ignoreSpans`, or keep the old model with `traceLifecycle: 'static'`.
+        - >-
+          Source map files the build emits can stay in the public output after `@sentry/vite-plugin` 11.27.0
+          uploads them; set `sourcemaps.delete: true` to remove them, and avoid inline maps, which cannot be
+          removed after upload.
+        - >-
+          `@axiomhq/js` 2.0.0 batches ingest, so events can still be queued when a process exits; await
+          `axiom.flush()` before exit, or pass it to `ctx.waitUntil()` in a Worker. By default a failed send goes
+          to `onError` (`console.error`) instead of throwing, and `flush()` does not return the response's
+          per-event `failed` count. Pass `token` explicitly, since it does not read `AXIOM_TOKEN` itself.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Layer 5 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://axiom.co/docs"
+        - "https://axiom.co/docs/guides/javascript"
+        - "https://docs.sentry.io/"
+        - "https://docs.sentry.io/platforms/javascript/migration/v10-to-v11/"
+        - "https://docs.sentry.io/platforms/javascript/configuration/options/"
+        - "https://docs.sentry.io/platforms/javascript/guides/node/install/"
+      llms_txt:
+        - "https://axiom.co/docs/llms.txt"
+        - "https://docs.sentry.io/llms.txt"
+      skill:
+        - "https://github.com/axiomhq/skills/tree/main/skills/axiom-ingest"
+        - "https://github.com/axiomhq/skills/tree/main/skills/otel-instrumentation"
+        - "https://github.com/getsentry/agent-plugin"
+    recheck_when: >-
+      Axiom or Sentry pricing or retention changes enough to favour another setup, or the app moves wholly to
+      Cloudflare Workers, where Cloudflare observability applies.
+  - id: cloudflare-observability
+    name: "Cloudflare observability"
+    state: watchlist
+    when: >-
+      The app runs only on Cloudflare Workers, where a second vendor would duplicate its logs and traces.
+    why: >-
+      Cloudflare observability shows logs and traces for Workers with no extra vendor, and Issues (open beta,
+      free during the beta) groups Worker failures and can hand an issue to Claude Code, Cursor or Devin.
+      OpenTelemetry export, a separate feature, can send the same data to Axiom or Sentry. Not enough
+      evidence yet to make it a default: it covers only Cloudflare workloads, and its usage pricing started on
+      1 Dec 2026.
+    signal:
+      source: "Layer 5 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://developers.cloudflare.com/workers/observability/"
+        - "https://developers.cloudflare.com/workers/observability/issues/"
+    recheck_when: "Issues leaves beta, or a repo's Cloudflare observability bill exceeds an Axiom and Sentry setup for the same data."
