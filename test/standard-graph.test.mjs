@@ -642,10 +642,16 @@ test('the researched adopted options carry a structured how, checked live, with 
     'verification/security/authz-boundary-tests', 'delivery/ci_gate/github-gate', 'delivery/ci_gate/sha-pinned-zizmor',
     'delivery/ci_gate/split-build-oidc-publish', 'stack/auth/workos-authkit',
     'stack/billing/stripe-billing-entitlements', 'stack/email/resend', 'stack/edge/cloudflare-workers-alchemy',
-    'stack/hosting/railway', 'delivery/observability/axiom-sentry'];
+    'stack/hosting/railway', 'delivery/observability/axiom-sentry',
+    // 0.56.1: the Python and operations picks adopted in 0.56.0.
+    'stack/language/python-stdlib', 'stack/package_manager/uv', 'verification/static_analysis/ruff-ty-shellcheck',
+    'verification/verification/pytest-hypothesis', 'verification/check/python-bash-check',
+    'delivery/ci_runners/local-webhook-dag', 'delivery/notifications/slack-one-way'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
-  // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026).
-  const NO_AGENT_SOURCE = ['verification/security/pnpm-supply-chain-defaults', 'verification/security/authz-boundary-tests'];
+  // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
+  // docs serve no llms.txt (404, checked 17 Dec 2026).
+  const NO_AGENT_SOURCE = ['verification/security/pnpm-supply-chain-defaults', 'verification/security/authz-boundary-tests',
+    'stack/language/python-stdlib', 'verification/verification/pytest-hypothesis'];
   const carried = [];
   eachOption(({ domain, area, option }) => {
     if (option.how === undefined) return;
@@ -705,6 +711,14 @@ test('stack/language/blood: watchlist, grounded in the live site, and dated with
 test('stack/data/convex: a trap names all three local-dev advisories and the fixed release', () => {
   const trap = option('stack', 'data', 'convex').how.traps.find(t => t.includes('GHSA-p8mc-r577-q897'));
   for (const fact of [/GHSA-x7w9-v9f4-288p/, /logged-in local deployment/, /1\.15\.0 to 1\.40\.x/, /1\.22\.0 to 1\.40\.x/, /1\.41\.0 to 1\.47\.x/, /GHSA-qw8j-4xj7-6f28/, /`convex` 1\.48\.0 or\s+later/, /[Cc]loud and self-hosted deployments are not affected/])
+    assert.match(trap, fact);
+});
+
+// 0.56.1: a CRITICAL advisory lets a request run code on a network-exposed Vite dev server before vite-plus 1.5.1. The
+// advisory names Vite 8.2.5 as fixed, but npm never published it; 8.2.6 is the first fixed 8.2 release.
+test('stack/package_manager/pnpm-viteplus: a trap names the Vite dev server advisory and the fixed releases', () => {
+  const trap = option('stack', 'package_manager', 'pnpm-viteplus').how.traps.find(t => t.includes('GHSA-p4f5-76q4-ffq7'));
+  for (const fact of [/`--host` or `server.host`/, /`vite-plus` 1\.5\.1 or later/, /8\.3\.7,\s+8\.2\.6, 8\.1\.7, 7\.3\.8 or 6\.4\.6/, /8\.2\.5, which npm never\s+published/, /loopback/])
     assert.match(trap, fact);
 });
 

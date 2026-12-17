@@ -66,6 +66,20 @@ areas:
           dependency to pin, audit or patch. Linters, type checker and test runner stay in a locked dev-only
           environment (`stack/package_manager/uv`) that production never loads. A JS/TS app keeps
           `typescript-effect`.
+        how:
+          contract: >-
+            Each entry point is a `python3` script or `python3 -m` module that imports only the standard library:
+            `argparse` for flags, `subprocess.run` with an argument list, `check=True` and a `timeout` for commands,
+            `pathlib` for paths, `json` or `tomllib` for config and `sqlite3` for local state.
+          traps:
+            - >-
+              `subprocess.run` defaults to `check=False`, so a failing command returns quietly unless `check=True`
+              is passed or `returncode` is read; with `shell=True` the caller must quote every argument, so pass a
+              list instead.
+            - >-
+              `tomllib` (3.11+) only reads TOML, from a file opened in binary mode (`open(path, "rb")`); writing
+              TOML needs a third-party package, so a stdlib-only repo writes JSON.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
         pointers:
@@ -1062,6 +1076,11 @@ areas:
             - >-
               `catalogMode` defaults to `manual`, in which `pnpm add` does not create a new catalog entry by itself; for a registry dependency, use `--save-catalog`, a catalog save setting, or an effective catalog mode of
               `prefer` or `strict`.
+            - >-
+              A Vite dev server exposed to the network (`--host` or `server.host`) runs code sent in a request
+              (GHSA-p4f5-76q4-ffq7, critical, 16 Dec 2026): require `vite-plus` 1.5.1 or later, and Vite 8.3.7,
+              8.2.6, 8.1.7, 7.3.8 or 6.4.6 or later on its line (the advisory names 8.2.5, which npm never
+              published), and keep the dev server on loopback.
           verified_on: "2026-12-12"
         signal:
           source: "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"
@@ -1093,6 +1112,19 @@ areas:
           `--no-dev` (or `--no-default-groups`) to leave them out. `uv sync --locked` fails instead of quietly
           re-resolving when `pyproject.toml` and `uv.lock` disagree. A stdlib-only repo
           (`stack/language/python-stdlib`) needs uv only for that toolchain.
+        how:
+          contract: >-
+            Declare the dev tools in `[dependency-groups] dev`, commit `uv.lock`, install in CI with
+            `uv sync --locked` and run each tool with `uv run --locked`; a production install adds `--no-dev`.
+          traps:
+            - >-
+              `uv sync` builds and installs the repo itself whenever `pyproject.toml` has a `[build-system]` table or
+              `[tool.uv] package = true`; a scripts repo that is not a package leaves `[build-system]` out, sets
+              `package = false`, or syncs with `--no-install-project`.
+            - >-
+              `--frozen` uses `uv.lock` without checking it against `pyproject.toml`, so a dependency added but not
+              locked is silently missing; CI uses `--locked`, which fails instead.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
         pointers:

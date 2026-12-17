@@ -261,11 +261,19 @@ from `railway.*` or `vercel.json`, `release_cutting` from `.changeset/` or `@cha
 or `clickhouse-driver`, and `duckdb-motherduck` from `duckdb`, `@duckdb/node-api`, `@duckdb/duckdb-wasm` or
 `@motherduck/wasm-client`, or the Python `duckdb`, and
 `static_analysis` from fallow, ESLint or Biome config files or packages, `package_manager` `uv` from `uv.lock` in a repo
-with no JS toolchain (no package manager, lockfile, `package.json` dependency or script, Node or Bun pin), and
+with no JS toolchain (no package manager, lockfile, `package.json` dependency or script, Node or Bun pin, or JS project
+in a workspace member or top-level runtime folder; there `uv` is also the package manager fact), and
 `language` `python-stdlib` from a non-web Python repo (below) whose `[project] dependencies`, Poetry main dependencies
 and `requirements.txt` name nothing (a requirements option line such as `-r`, dynamic dependencies, `setup.py` or
-`setup.cfg` leave that unknown, so nothing is detected). `.ci/checks.json` is only listed under infra: it names no
-option and contradicts no record, since a workflow or a person can run the same file. A `stripe` dependency is billing evidence that
+`setup.cfg` leave that unknown, so nothing is detected). In a Python repo with no JS toolchain, `static_analysis`
+`ruff-ty-shellcheck` comes from Ruff, ty and ShellCheck together (Ruff and ty from a `[tool.ruff]` or `[tool.ty]`
+table or one below it, outside multiline strings, `ruff.toml`, `.ruff.toml`, `ty.toml`, or the `ruff` and `ty` Python
+dependencies; ShellCheck from `.shellcheckrc`, `shellcheckrc` or `shellcheck-py`), and `verification`
+`pytest-hypothesis` from the `pytest` and `hypothesis` Python dependencies. ty's `baseline` file, at the path ty's
+config names (`ty.toml` when present, else `[tool.ty]`) or `ty-baseline.json`, is listed as a ratchet baseline.
+`.ci/checks.json` names `ci_runners` `local-webhook-dag` only while the record has no `ci_runners` entry (nor a 0.x
+`runners` or pre-0.30 `stack.defaults` one): it never contradicts a record, `not-applicable` included, since a
+workflow or a person can run the same file. A `stripe` dependency is billing evidence that
 can contradict `not-applicable`, but names no option, because Autumn also runs over Stripe. No package names
 `timescaledb`, which runs over plain Postgres drivers, and `@planetscale/database` is PlanetScale's Vitess/MySQL driver, so
 it never detects `planetscale-postgres`. A

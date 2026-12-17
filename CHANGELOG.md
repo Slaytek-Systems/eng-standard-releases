@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.56.1 (17 Dec 2026)
+
+A patch for Python and shell operations repos and a CRITICAL Vite advisory.
+`stack/package_manager/pnpm-viteplus` gains a trap for GHSA-p4f5-76q4-ffq7: a Vite dev server exposed with
+`--host` or `server.host` runs code sent in a request, so require `vite-plus` 1.5.1 or later (Vite 8.3.7, 8.2.6,
+8.1.7, 7.3.8 or 6.4.6 or later on its line) and keep the dev server on loopback. `eng scan` now records `uv` as the
+package manager fact when `uv.lock` is the only toolchain lockfile, counts a JS project in a workspace member or
+runtime folder as a JS toolchain, names `delivery/ci_runners/local-webhook-dag` from `.ci/checks.json` while the
+record has no `ci_runners` entry (never against a record), and sees Ruff, ty and ShellCheck in
+`verification.static_tools` and ty's baseline in `verification.ratchet_files`. In a Python repo with no JS
+toolchain, Ruff, ty and ShellCheck together name `ruff-ty-shellcheck`, and pytest with Hypothesis names
+`pytest-hypothesis`. The seven options adopted in 0.56.0 gain `how:` contracts and traps checked against their live
+sources, among them uv's `[build-system]` install and `--frozen` versus `--locked`, ty's first-party search roots,
+ratchets that fail on a stale ceiling, pytest's `--import-mode=importlib` for test file names with an extra dot, and
+webhook checks for private repos and same-repo heads made in code. `python-bash-check` keeps the full suite before
+merge for hermetic repos only. No option changes state.
+
 ## 0.56.0 (16 Dec 2026)
 
 A minor for Python and shell operations repos. New adopted options: `stack/language/python-stdlib`
