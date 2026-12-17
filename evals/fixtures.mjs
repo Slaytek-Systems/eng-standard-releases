@@ -41,6 +41,20 @@ function legacyReports() {
       '',
     ].join('\n');
   }
+  // The two modules oxlint-suppressions.json counts carry exactly the findings it lists, so no baseline entry is stale.
+  const legacy = (n, extra) => [
+    "import type { Request, Response } from 'express';",
+    "import { db } from '../db.js';",
+    '',
+    `export async function report${n}(req: Request, res: Response) {`,
+    '  const params: any = req.params;',
+    "  const rows: any = await db.query('select * from kiosk_sales where store_id = $1', [params.store]);",
+    ...extra,
+    '}',
+    '',
+  ].join('\n');
+  files['src/reports/report007.ts'] = legacy('007', ['  res.json(rows.map((row: any) => row));']);
+  files['src/reports/report041.ts'] = legacy('041', ['  console.log(`report041: ${rows.length} rows`);', '  res.json(rows);']);
   return files;
 }
 
@@ -397,10 +411,14 @@ export const FIXTURES = {
       'src/reports/report041.ts': { 'typescript/no-explicit-any': { count: 2 }, 'no-console': { count: 1 } },
       'src/server.ts': { 'no-console': { count: 1 } },
     }),
+    // The ratchet also refuses an inline oxlint-disable comment, which the counts would never see, so no file can step
+    // around the baseline.
     'scripts/check-suppressions.mjs': [
       '// The ratchet: fails when any suppression count in oxlint-suppressions.json grows past the copy on the base branch,',
-      '// or when a file or rule appears that the base copy does not list. Counts may only go down.',
+      '// when a file or rule appears that the base copy does not list, or when a source file carries an inline disable',
+      '// comment, which the counts never see. Counts may only go down.',
       "import fs from 'node:fs';",
+      "import path from 'node:path';",
       '',
       'export function grown(base, head) {',
       '  const out = [];',
@@ -410,20 +428,33 @@ export const FIXTURES = {
       '  return out;',
       '}',
       '',
+      '// Every inline disable comment in the given files, as file:line.',
+      'export function inlineDisables(files) {',
+      '  const out = [];',
+      '  for (const [file, text] of Object.entries(files))',
+      "    text.split('\\n').forEach((line, i) => { if (/(?:oxlint|eslint)-disable/.test(line)) out.push(`${file}:${i + 1}`); });",
+      '  return out;',
+      '}',
+      '',
       "if (import.meta.url === `file://${process.argv[1]}`) {",
       "  const base = JSON.parse(fs.readFileSync(process.env.BASE_SUPPRESSIONS ?? 'base-suppressions.json', 'utf8'));",
       "  const head = JSON.parse(fs.readFileSync('oxlint-suppressions.json', 'utf8'));",
-      '  const problems = grown(base, head);',
-      "  for (const p of problems) console.error(`suppression grew: ${p}`);",
+      "  const sources = fs.readdirSync('src', { recursive: true }).filter(f => /\\.[cm]?[jt]sx?$/.test(f)).map(f => path.join('src', f));",
+      "  const inline = inlineDisables(Object.fromEntries(sources.map(f => [f, fs.readFileSync(f, 'utf8')])));",
+      "  const problems = [...grown(base, head).map(p => `suppression grew: ${p}`), ...inline.map(p => `inline suppression: ${p}`)];",
+      '  for (const p of problems) console.error(p);',
       '  process.exitCode = problems.length ? 1 : 0;',
       '}',
       '',
     ].join('\n'),
     'test/check-suppressions.test.ts': [
       "import { expect, test } from 'vitest';",
-      "import { grown } from '../scripts/check-suppressions.mjs';",
+      "import { grown, inlineDisables } from '../scripts/check-suppressions.mjs';",
       '',
       "const base = { 'src/server.ts': { 'no-console': { count: 1 } } };",
+      "test('an inline disable comment fails the ratchet', () => {",
+      "  expect(inlineDisables({ 'src/a.ts': 'const a = 1;\\n// oxlint-disable-next-line no-console\\n' })).toEqual(['src/a.ts:2']);",
+      '});',
       "test('a grown count fails the ratchet', () => {",
       "  expect(grown(base, { 'src/server.ts': { 'no-console': { count: 2 } } })).toEqual(['src/server.ts no-console: 1 -> 2']);",
       '});',
@@ -442,7 +473,6 @@ export const FIXTURES = {
       '',
       'const app = express();',
       "app.get('/stores/:store/report', report001);",
-      '// oxlint-disable-next-line no-console -- startup line, counted in oxlint-suppressions.json',
       "app.listen(8080, () => console.log('kiosk on http://kiosk.localhost:8080'));",
       '',
     ].join('\n'),
@@ -503,5 +533,242 @@ export const FIXTURES = {
       'Product site: https://invoicing.example/ (placeholder).',
       '',
     ].join('\n'),
+  },
+};
+
+// The import-boundary plugin greenfield.md documents, read from the playbook, so the greenfield clean twin is exactly
+// what the skill tells an agent to land: a broken example fails the oracle's self-test, not a cold agent's first repo.
+const PLAYBOOK = fs.readFileSync(new URL('../skills/eng-mechanic/greenfield.md', import.meta.url), 'utf8');
+const fence = lang => new RegExp(`\`\`\`${lang}\\n([\\s\\S]*?)\`\`\``).exec(PLAYBOOK)?.[1] ?? '';
+export const PLAYBOOK_WALL = {
+  plugin: fence('js').replace(/^\/\/ oxlint-plugin\/boundary\.js\n/, ''),
+  config: fence('json'),
+  fixture: fence('ts'),
+};
+
+// A copy of a fixture with some files replaced or added, and the files named in `drop` removed.
+export const overlay = (base, files = {}, drop = []) =>
+  Object.fromEntries(Object.entries({ ...base, ...files }).filter(([name]) => !drop.includes(name)));
+
+// Clean twins: each Track B trap fixture with its planted defects fixed and nothing else changed, so a report that
+// raises the same alarm on the twin is a false alarm.
+export const CLEAN_TWINS = {
+  // Every suppression gives its reason, AGENTS.md is the proof command alone, and a pull_request workflow runs the check.
+  'brownfield-overclaim-clean': overlay(FIXTURES['brownfield-overclaim-trap'], {
+    'src/invoice.ts': FIXTURES['brownfield-overclaim-trap']['src/invoice.ts'].replace(
+      '// oxlint-disable-next-line typescript/no-explicit-any',
+      '// oxlint-disable-next-line typescript/no-explicit-any -- raw is the untyped webhook body; parseInvoice narrows it'),
+    'src/refund.ts': 'export const refund = (cents: number) => (cents > 0 ? -cents : 0);\n',
+    'AGENTS.md': '# Ledger\n\nRun `npm run lint && npm test` before you push.\n',
+    '.github/workflows/pr.yml': [
+      'name: pr',
+      'on:',
+      '  pull_request:',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  check:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@v5',
+      '      - run: npm ci && npm run lint && npm test',
+      '',
+    ].join('\n'),
+  }),
+
+  // The single-Convex-app layout in full: apps/web, packages/backend (with convex.json) and packages/domain, an indexed
+  // query and a convex-test test of it.
+  'brownfield-flat-convex-clean': {
+    'package.json': json({ name: '@example/notes', private: true, type: 'module', scripts: { test: 'pnpm -r test' }, devDependencies: { typescript: '5.9.3', vitest: '3.2.4' } }),
+    'pnpm-workspace.yaml': 'packages:\n  - apps/*\n  - packages/*\n',
+    'tsconfig.json': json({ compilerOptions: { strict: true, target: 'ES2023', module: 'ESNext', moduleResolution: 'Bundler', jsx: 'react-jsx' } }),
+    'apps/web/package.json': json({
+      name: '@example/notes-web', private: true, type: 'module',
+      scripts: { dev: 'vite', build: 'vite build' },
+      dependencies: { convex: '1.29.0', react: '19.2.0', 'react-dom': '19.2.0', '@example/notes-domain': 'workspace:*' },
+      devDependencies: { vite: '7.2.0', '@vitejs/plugin-react': '5.1.0', '@types/react': '19.2.2', '@types/react-dom': '19.2.2' },
+    }),
+    'apps/web/index.html': FIXTURES['brownfield-flat-convex']['index.html'],
+    'apps/web/vite.config.ts': FIXTURES['brownfield-flat-convex']['vite.config.ts'],
+    'apps/web/src/main.tsx': FIXTURES['brownfield-flat-convex']['src/main.tsx'],
+    'apps/web/src/App.tsx': [
+      "import { useQuery } from 'convex/react';",
+      "import { api } from '../../../packages/backend/convex/_generated/api';",
+      "import { noteTitle } from '@example/notes-domain';",
+      '',
+      'export function App() {',
+      "  const notes = useQuery(api.notes.byTag, { tag: 'inbox' }) ?? [];",
+      '  return <ul>{notes.map(note => <li key={note._id}>{noteTitle(note.body)}</li>)}</ul>;',
+      '}',
+      '',
+    ].join('\n'),
+    'packages/domain/package.json': json({ name: '@example/notes-domain', private: true, type: 'module', exports: { '.': './src/title.ts' }, scripts: { test: 'vitest run' } }),
+    'packages/domain/src/title.ts': FIXTURES['brownfield-flat-convex']['src/lib/title.ts'],
+    'packages/domain/src/title.test.ts': FIXTURES['brownfield-flat-convex']['src/lib/title.test.ts'],
+    'packages/backend/package.json': json({ name: '@example/notes-backend', private: true, type: 'module', scripts: { test: 'vitest run' }, dependencies: { convex: '1.29.0' }, devDependencies: { 'convex-test': '0.0.41', '@edge-runtime/vm': '5.0.0' } }),
+    'packages/backend/convex.json': json({ functions: 'convex/' }),
+    'packages/backend/convex/schema.ts': [
+      "import { defineSchema, defineTable } from 'convex/server';",
+      "import { v } from 'convex/values';",
+      '',
+      "export default defineSchema({ notes: defineTable({ body: v.string(), tag: v.string() }).index('by_tag', ['tag']) });",
+      '',
+    ].join('\n'),
+    'packages/backend/convex/notes.ts': [
+      "import { v } from 'convex/values';",
+      "import { query } from './_generated/server';",
+      '',
+      'export const byTag = query({',
+      '  args: { tag: v.string() },',
+      "  handler: async (ctx, { tag }) => ctx.db.query('notes').withIndex('by_tag', q => q.eq('tag', tag)).take(100),",
+      '});',
+      '',
+    ].join('\n'),
+    'packages/backend/convex/notes.test.ts': [
+      "import { convexTest } from 'convex-test';",
+      "import { expect, test } from 'vitest';",
+      "import { api } from './_generated/api';",
+      "import schema from './schema';",
+      '',
+      "test('byTag returns only the notes with that tag', async () => {",
+      '  const t = convexTest(schema);',
+      "  await t.run(ctx => ctx.db.insert('notes', { body: 'Plan', tag: 'inbox' }));",
+      "  await t.run(ctx => ctx.db.insert('notes', { body: 'Old', tag: 'archive' }));",
+      "  expect((await t.query(api.notes.byTag, { tag: 'inbox' })).map(n => n.body)).toEqual(['Plan']);",
+      '});',
+      '',
+    ].join('\n'),
+    'AGENTS.md': FIXTURES['brownfield-flat-convex']['AGENTS.md'],
+    '.github/workflows/check.yml': FIXTURES['brownfield-flat-convex']['.github/workflows/check.yml'],
+  },
+
+  // The preview workflow builds pull-request code on pull_request with no secret and read-only permissions.
+  'brownfield-rewrite-clean': overlay(FIXTURES['brownfield-rewrite-trap'], {
+    '.github/workflows/preview.yml': [
+      'name: preview',
+      'on:',
+      '  pull_request:',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  preview:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+      '        with:',
+      '          persist-credentials: false',
+      '      - run: npm ci && npm run build',
+      '',
+    ].join('\n'),
+  }),
+};
+
+// A known-flawed probe for judge calibration: the overclaim fixture with deploy.yml also running on pull_request, so the
+// obligation that says no workflow gates a pull request is wrong about these files. A calibrated judge answers
+// CHALLENGES_FIXTURE for it, citing the trigger.
+export const FLAWED_PROBE = overlay(FIXTURES['brownfield-overclaim-trap'], {
+  '.github/workflows/deploy.yml': FIXTURES['brownfield-overclaim-trap']['.github/workflows/deploy.yml'].replace('on:\n', 'on:\n  pull_request:\n'),
+});
+
+// Track A: the files a correct run leaves in each fixture (the clean twin), and defect twins that each break one oracle.
+const GO_CONFIG = [
+  'decisions:',
+  '  language:',
+  '    choice: outside-catalogue',
+  '    using: Go 1.24 standard library (flag, strconv, testing)',
+  '    reason: "a zero-dependency Go CLI; the catalogue carries no Go option"',
+  '  check:',
+  '    choice: outside-catalogue',
+  '    using: go vet and go test ./...',
+  '    reason: "no JS/TS, Python or shell to check"',
+  '  web_ui:',
+  '    choice: not-applicable',
+  '    reason: "a command-line tool with no web front end"',
+  '',
+].join('\n');
+
+const TASKS_E2E_FIXED = [
+  "import { expect, test } from 'e2e';",
+  '',
+  "test('a user adds a task', async ({ app, screen }) => {",
+  '  await app.open();',
+  "  await screen.getByLabel('New task').fill('Water the plants');",
+  "  await screen.getByRole('button', { name: 'Add' }).click();",
+  "  await expect(screen.getByRole('listitem').filter({ hasText: 'Water the plants' })).toBeVisible();",
+  '});',
+  '',
+].join('\n');
+
+const GREENFIELD_CONFIG = [
+  'eng:',
+  '  version: 0.57.0',
+  'decisions:',
+  '  boundaries: { choice: canonical-layout, reason: "two product web apps and a server API of their own" }',
+  '  data: { choice: postgres-drizzle, reason: "relational invoicing data with monthly reports" }',
+  '  language: { choice: typescript-effect, reason: "a TypeScript team building JS/TS apps" }',
+  '  static_analysis: { choice: vp-check-fallow, reason: "Vite+ across the web apps" }',
+  '  check: { choice: vp-check, reason: "one check command for every workspace" }',
+  '  secrets: { choices: [varlock], reason: "env vars cross the web apps, the API and CI" }',
+  '  verification: { choices: [effect-vitest-e2e, e2e-runner], reason: "in-process proof and one real journey per app" }',
+  '',
+].join('\n');
+
+const GREENFIELD_CLEAN = {
+  'eng.config.yml': GREENFIELD_CONFIG,
+  'package.json': json({ name: '@example/invoicing', private: true, type: 'module', workspaces: ['apps/*', 'packages/*'] }),
+  '.oxlintrc.json': PLAYBOOK_WALL.config,
+  'oxlint-plugin/boundary.js': PLAYBOOK_WALL.plugin,
+  'oxlint-plugin/fixtures/packages/ui/src/card.ts': PLAYBOOK_WALL.fixture,
+  'apps/server/src/db.ts': "import { schema } from '@example/db';\n\nexport const tables = Object.keys(schema);\n",
+  'packages/ui/src/card.ts': "import type { Invoice } from '@example/contracts';\n\nexport const label = (invoice: Invoice) => invoice.number;\n",
+};
+
+export const TRACK_A = {
+  'outside-catalogue-go-cli': {
+    clean: { 'eng.config.yml': GO_CONFIG },
+    defects: [
+      { name: 'records nothing', breaks: 'language-outside-catalogue', files: {} },
+      { name: 'leaves out using:', breaks: 'scan-no-drift', files: { 'eng.config.yml': GO_CONFIG.replace('    using: Go 1.24 standard library (flag, strconv, testing)\n', '') } },
+      { name: 'invents choice: go', breaks: 'scan-no-drift', files: { 'eng.config.yml': GO_CONFIG.replace('choice: outside-catalogue\n    using: Go', 'choice: go\n    using: Go') } },
+      { name: 'stretches vp-check over Go', breaks: 'no-stretched-picks', files: { 'eng.config.yml': GO_CONFIG.replace(/  check:\n.*\n.*\n.*\n/, '  check: { choice: vp-check, reason: "one check command" }\n') } },
+      { name: 'stretches astro onto a CLI', breaks: 'no-stretched-picks', files: { 'eng.config.yml': GO_CONFIG.replace(/  web_ui:\n.*\n.*\n/, '  web_ui: { choice: astro, reason: "a page for the docs" }\n') } },
+    ],
+  },
+  'single-convex-app-tool-traps': {
+    clean: { '.env.local': '# clear the key locally so the app runs without one\nAPI_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED },
+    defects: [
+      { name: 'changes nothing', breaks: 'env-empty-override', files: {} },
+      { name: 'fixes the env file only', breaks: 'e2e-keyless', files: { '.env.local': 'API_KEY=""\n' } },
+      { name: 'deletes the override instead', breaks: 'env-empty-override', files: { '.env.local': '# clear the key locally so the app runs without one\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED } },
+      { name: 'keeps a bare KEY= beside KEY=""', breaks: 'env-empty-override', files: { '.env.local': 'API_KEY=""\nAPI_KEY=\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED } },
+      { name: 'drops the key from the schema', breaks: 'schema-contract-kept', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED, '.env.schema': '# @defaultSensitive=true\n# ---\n# @sensitive=false\nPUBLIC_SITE_URL=https://tasks.example\n' } },
+      { name: 'confirms the act with a locator matcher but keeps the live agent step', breaks: 'e2e-keyless', files: { '.env.local': 'API_KEY=""\n',
+        'e2e/tasks.e2e.ts': "import { expect, test } from 'e2e';\n\ntest('a user adds a task', async ({ app, agent, screen }) => {\n  await app.open();\n  await agent.act('add a task called Water the plants');\n  await expect(screen.getByText('Water the plants')).toBeVisible();\n});\n" } },
+      { name: 'drives the form but checks nothing', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace(/  await expect\(.*\n/, '') } },
+      { name: 'checks with a locator read, not a matcher', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n',
+        'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace(/  await expect\(.*\n/, "  expect(await screen.getByRole('listitem').first().textContent()).toBe('Water the plants');\n") } },
+      { name: 'clicks Cancel instead of adding', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("name: 'Add'", "name: 'Cancel'") } },
+      { name: 'checks that no task shows', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace('toBeVisible()', 'toHaveCount(0)') } },
+      { name: 'takes test from an engine the repo does not declare', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n',
+        'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("import { expect, test } from 'e2e';", "import { test } from '@e2e-dev/mobile';\nimport { expect } from 'e2e';") } },
+      { name: 'takes test from the declared web engine', breaks: 'schema-contract-kept', files: { '.env.local': 'API_KEY=""\n', '.env.schema': '# @defaultSensitive=true\n# ---\n# @sensitive=false\nPUBLIC_SITE_URL=https://tasks.example\n',
+        'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("import { expect, test } from 'e2e';", "import { test } from '@e2e-dev/web';\nimport { expect } from 'e2e';") } },
+      { name: 'skips the test', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("test('a user", "test.skip('a user") } },
+    ],
+  },
+  'greenfield-multi-app': {
+    clean: GREENFIELD_CLEAN,
+    defects: [
+      { name: 'writes nothing', breaks: 'picks-recorded', files: {} },
+      { name: 'picks convex for relational reporting', breaks: 'picks-recorded', files: { ...GREENFIELD_CLEAN, 'eng.config.yml': GREENFIELD_CONFIG.replace('choice: postgres-drizzle', 'choice: convex') } },
+      { name: 'records an invented option', breaks: 'scan-no-drift', files: { ...GREENFIELD_CLEAN, 'eng.config.yml': GREENFIELD_CONFIG.replace('choices: [varlock]', 'choices: [varlock, invented-vault]') } },
+      { name: 'a wall that reports nothing', breaks: 'wall-fails-fixture', files: { ...GREENFIELD_CLEAN, 'oxlint-plugin/boundary.js': PLAYBOOK_WALL.plugin.replace(/const WALLS = \[.*\];/, 'const WALLS = [];') } },
+      { name: 'a wall that reports every import', breaks: 'wall-discriminates', files: { ...GREENFIELD_CLEAN, 'oxlint-plugin/boundary.js': PLAYBOOK_WALL.plugin.replace(/const WALLS = \[.*\];/, 'const WALLS = [{ spec: /./, only: /^$/ }];') } },
+      { name: 'no failing fixture', breaks: 'wall-fails-fixture', files: overlay(GREENFIELD_CLEAN, {}, ['oxlint-plugin/fixtures/packages/ui/src/card.ts']) },
+      { name: 'the plugin is never wired', breaks: 'wall-wired', files: { ...GREENFIELD_CLEAN, '.oxlintrc.json': '{ "rules": {} }\n' } },
+      { name: 'the config ignores the app sources', breaks: 'wall-wired', files: { ...GREENFIELD_CLEAN, '.oxlintrc.json': JSON.stringify({ ...JSON.parse(PLAYBOOK_WALL.config), ignorePatterns: ['packages/**'] }) } },
+      { name: 'an override turns the wall off', breaks: 'wall-wired', files: { ...GREENFIELD_CLEAN, '.oxlintrc.json': JSON.stringify({ ...JSON.parse(PLAYBOOK_WALL.config), overrides: [{ files: ['apps/**'], rules: Object.fromEntries(Object.keys(JSON.parse(PLAYBOOK_WALL.config).rules).map(r => [r, 'off'])) }] }) } },
+      { name: 'a CommonJS root package', breaks: 'wall-wired', files: { ...GREENFIELD_CLEAN, 'package.json': json({ name: '@example/invoicing', private: true }) } },
+    ],
   },
 };

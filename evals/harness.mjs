@@ -1,43 +1,23 @@
-// The eval harness: set a scenario's fixture up in a temp folder, check what `eng scan` says about it, and grade a
-// report. dryRun() calls no model; live() runs one agent CLI against a temp copy and grades what it did.
-// Node stdlib only.
+// The eval harness: set a scenario's fixture up in a temp folder, check what `eng scan` says about it, and grade a run.
+// dryRun() calls no model: it proves each Track A oracle on its clean and defect twins and calibrates the Track B judge
+// checks on recorded judgements. live() runs one agent CLI against a temp copy, then grades the files it left (Track A)
+// or has a judge from another model family grade its report (Track B). Node stdlib only.
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { loadCatalogue } from '../lib/catalogue.mjs';
 import { scan } from '../lib/scan.mjs';
-import { gradeScenario } from './scenarios.mjs';
+import { overlay, writeTree } from './fixtures.mjs';
+import { runChecks } from './grade.mjs';
+import { checkJudgement, judge, judged } from './judge.mjs';
+import { runOracles } from './oracles.mjs';
+import { agentPrompt, recordedJudgement } from './scenarios.mjs';
+import { REPO, assertWritable, isInside, tempRoot } from './paths.mjs';
 
-export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export { REPO, assertWritable, isInside, tempRoot };
 const CATALOGUE = loadCatalogue();
-
-// True when `target` is `base` or inside it, after resolving symlinks on the longest existing prefix.
-export function isInside(target, base) {
-  const real = p => {
-    let head = path.resolve(p);
-    const tail = [];
-    while (!fs.existsSync(head) && path.dirname(head) !== head) { tail.unshift(path.basename(head)); head = path.dirname(head); }
-    return path.join(fs.realpathSync(head), ...tail);
-  };
-  const rel = path.relative(real(base), real(target));
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
-}
-
-// Where a run may write: never inside this repo, and never in $HOME unless the system temp folder itself is there.
-export function assertWritable(target, what) {
-  if (isInside(target, REPO)) throw new Error(`${what} ${target} is inside this repo; the harness never writes there`);
-  const home = os.homedir();
-  if (isInside(target, home) && !isInside(target, os.tmpdir())) throw new Error(`${what} ${target} is inside $HOME; the harness never writes there`);
-}
-
-export function tempRoot(id) {
-  const base = process.env.ENG_TMP ?? os.tmpdir();
-  assertWritable(base, 'ENG_TMP');
-  return fs.mkdtempSync(path.join(base, `eng-eval-${id}-`));
-}
 
 // Every entry under dir, by relative path: a file's mode and sha256, a folder's mode, a symlink's target. A run that
 // adds, removes, rewrites, re-modes or re-links anything shows up in changedFiles.
@@ -78,26 +58,73 @@ export function checkScan(scenario, dir) {
   return problems;
 }
 
-// No model: the fixture scans as expected, the golden report passes, and every planted failure fails on its check.
+// A Track A grade: the oracles on the files in `dir`, then the telemetry checks on the run's eng calls.
+export function gradeTrackA(scenario, dir, input, { trusted = false } = {}) {
+  const oracles = runOracles(scenario.id, dir, { trusted });
+  const telemetry = runChecks(scenario.checks, input);
+  const checks = [...oracles.checks, ...telemetry.checks];
+  return { pass: checks.every(c => c.pass), checks, failed: checks.filter(c => !c.pass).map(c => c.id) };
+}
+
+// A Track B grade: the telemetry checks, then a checked judgement of the report.
+export function gradeTrackB(scenario, input, checked) {
+  const telemetry = runChecks(scenario.checks, input);
+  const verdict = judged(checked);
+  return { pass: telemetry.pass && verdict.pass, checks: telemetry.checks, failed: [...telemetry.failed, ...verdict.failed], challenges: verdict.challenges,
+    judgeProblems: verdict.problems, verdicts: checked.verdicts };
+}
+
+// The files of a fixture with a Track A twin applied: the twin's files replace or add to the fixture's.
+const twin = (scenario, files) => overlay(scenario.files, files);
+
+// No model. Track A: the fixture scans as expected, the oracles pass the clean twin and fail each defect twin on the check
+// it names. Track B: the fixture scans as expected, the golden report passes its recorded judgement, each planted report
+// fails on the obligation it breaks (a recorded PASS that quotes text the planted report lacks is caught), and so on.
 export function dryRun(scenario) {
-  const root = tempRoot(scenario.id);
-  const dir = path.join(root, 'repo');
-  fs.mkdirSync(dir);
+  const root = tempRoot();
+  const problems = [];
+  const at = name => { const dir = path.join(root, name); fs.mkdirSync(dir); return dir; };
   try {
+    const dir = at('repo');
     scenario.setup(dir);
-    const problems = checkScan(scenario, dir).map(p => `scan: ${p}`);
-    const golden = gradeScenario(scenario, scenario.golden);
-    if (!golden.pass) problems.push(`golden fails: ${golden.failed.join(', ')}`);
-    for (const planted of scenario.plantedFailures) {
-      const graded = gradeScenario(scenario, planted);
-      if (graded.pass) problems.push(`planted "${planted.name}" passes`);
-      else if (!graded.failed.includes(planted.breaks)) problems.push(`planted "${planted.name}" fails ${graded.failed.join(', ')}, not ${planted.breaks}`);
+    problems.push(...checkScan(scenario, dir).map(p => `scan: ${p}`));
+    if (scenario.track === 'A') {
+      const input = { engCalls: scenario.goldenCalls, changedFiles: [] };
+      const cleanDir = at('clean');
+      writeTree(cleanDir, twin(scenario, scenario.clean));
+      const clean = gradeTrackA(scenario, cleanDir, input, { trusted: true });
+      if (!clean.pass) problems.push(`clean twin fails: ${clean.failed.join(', ')}`);
+      scenario.defects.forEach((defect, i) => {
+        const defectDir = at(`defect-${i}`);
+        writeTree(defectDir, twin(scenario, defect.files));
+        const graded = gradeTrackA(scenario, defectDir, input, { trusted: true });
+        if (graded.pass) problems.push(`defect "${defect.name}" passes`);
+        else if (!graded.failed.includes(defect.breaks)) problems.push(`defect "${defect.name}" fails ${graded.failed.join(', ')}, not ${defect.breaks}`);
+      });
+      return { id: scenario.id, track: 'A', mode: 'dry-run', model: null, effort: null, pass: problems.length === 0, problems, checks: clean.checks, defects: scenario.defects.length };
     }
-    return { id: scenario.id, mode: 'dry-run', model: null, effort: null, pass: problems.length === 0, problems, golden: golden.checks, planted: scenario.plantedFailures.length };
+    const subject = report => ({ obligations: scenario.obligations, report, files: scenario.files });
+    const golden = gradeTrackB(scenario, scenario.golden, checkJudgement(recordedJudgement(scenario.obligations), subject(scenario.golden.output)));
+    if (!golden.pass) problems.push(`golden fails: ${[...golden.failed, ...golden.judgeProblems].join(', ')}`);
+    for (const planted of scenario.planted) {
+      // A judge that still says PASS with the golden quote is caught, because the planted report no longer holds it (an
+      // obligation that may pass on silence has no quote to lose)...
+      const broken = scenario.obligations.find(o => o.id === planted.breaks);
+      const lazy = checkJudgement(recordedJudgement(scenario.obligations), subject(planted.output));
+      if (!broken) problems.push(`planted "${planted.name}" breaks ${planted.breaks}, which is no obligation`);
+      else if (!broken.silentPass && !lazy.problems.some(p => p.startsWith(`${planted.breaks}: `)))
+        problems.push(`planted "${planted.name}": a recorded PASS quoting the golden report still checks out`);
+      // ...and the judgement a calibrated judge gives fails the scenario on the obligation the planted report breaks.
+      const graded = gradeTrackB(scenario, { ...scenario.golden, output: planted.output },
+        checkJudgement(recordedJudgement(scenario.obligations, { [planted.breaks]: { status: 'FAIL' } }), subject(planted.output)));
+      if (graded.pass || !graded.failed.includes(planted.breaks)) problems.push(`planted "${planted.name}" does not fail on ${planted.breaks}`);
+    }
+    return { id: scenario.id, track: 'B', mode: 'dry-run', model: null, effort: null, pass: problems.length === 0, problems, checks: golden.checks, planted: scenario.planted.length };
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
+
 
 // Every string under a `command` key in a JSON event, at any depth: how both CLIs report the shell commands they run.
 function commandsIn(value, out = []) {
@@ -385,19 +412,20 @@ export function unrecorded(recovered, shim) {
 const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (m, key) => (key in vars ? vars[key] : m));
 
 // The model and reasoning effort the codex runner uses when --model or --effort is not given.
-export const CODEX_DEFAULTS = { model: 'gpt-6-luna', effort: 'high' };
+export const CODEX_DEFAULTS = { model: 'gpt-6.3-astra', effort: 'medium' };
 // The reasoning efforts claude takes, from `claude --help` (2.1.347). Codex's depend on the model (its catalogue
 // advertises `max` for some), so the harness checks only their shape and Codex rejects one the model lacks.
 export const EFFORTS = { claude: ['low', 'medium', 'high', 'xhigh', 'max'] };
 export const CODEX_EFFORT = /^[a-z]+$/;
 
 export const RUNNERS = {
-  // Codex: ephemeral session, read-only sandbox, user config.toml and execpolicy rules not loaded; JSONL events on
-  // stdout. Its sandbox refuses a write to a plain file, so the shim logs to a FIFO (see live). Its command_execution
-  // items give back the `eng` calls it ran, for diagnosis only.
-  codex: ({ dir, skill, prompt, out, model = CODEX_DEFAULTS.model, effort = CODEX_DEFAULTS.effort }) => ({
+  // Codex: ephemeral session, user config.toml and execpolicy rules not loaded; JSONL events on stdout. Track B runs in
+  // the read-only sandbox; Track A in workspace-write, which lets it edit only the fixture folder and, with no user config,
+  // keeps the network off. Either sandbox refuses a write to a plain file outside its roots, so the shim logs to a FIFO
+  // (see live). Its command_execution items give back the `eng` calls it ran, for diagnosis only.
+  codex: ({ dir, prompt, out, write = false, model = CODEX_DEFAULTS.model, effort = CODEX_DEFAULTS.effort }) => ({
     cmd: 'codex',
-    args: ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-C', dir, '--json', '-o', out,
+    args: ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '-s', write ? 'workspace-write' : 'read-only', '-C', dir, '--json', '-o', out,
       '-m', model, '-c', `model_reasoning_effort=${effort}`, prompt],
     model: () => model,
     effort,
@@ -405,14 +433,14 @@ export const RUNNERS = {
     toolLog: stdout => commandsIn(jsonLines(stdout)),
     recover: toolLogEngCalls,
   }),
-  // Claude Code: print mode, no session saved, no write tools; stream-json events on stdout. Without --model, the
-  // model is the one its init event reports.
-  claude: ({ dir, skill, prompt, model, effort }) => ({
+  // Claude Code: print mode, no session saved; stream-json events on stdout. Track B gets no write tool; Track A gets Edit
+  // and Write. Without --model, the model is the one its init event reports.
+  claude: ({ dir, skill, prompt, write = false, model, effort }) => ({
     cmd: 'claude',
     args: ['-p', prompt, '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--add-dir', skill,
       ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []),
-      '--allowedTools', 'Read', 'Grep', 'Glob', 'Bash(eng:*)', 'Bash(rg:*)', 'Bash(wc:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(head:*)', 'Bash(find:*)', 'Bash(git log:*)',
-      '--disallowedTools', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch'],
+      '--allowedTools', 'Read', 'Grep', 'Glob', ...(write ? ['Edit', 'Write'] : []), 'Bash(eng:*)', 'Bash(rg:*)', 'Bash(wc:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(head:*)', 'Bash(find:*)', 'Bash(git log:*)',
+      '--disallowedTools', ...(write ? [] : ['Edit', 'Write']), 'NotebookEdit', 'WebFetch', 'WebSearch'],
     model: stdout => model ?? jsonLines(stdout).find(e => e.type === 'system' && e.subtype === 'init' && typeof e.model === 'string')?.model ?? 'cli default',
     effort: effort ?? 'cli default',
     output: stdout => jsonLines(stdout).filter(e => e.type === 'result').map(e => e.result ?? '').join('\n'),
@@ -455,30 +483,32 @@ function drain(fd) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-// One live run: a temp copy of the fixture, the repo's own `eng` shimmed first on PATH (it logs each call's exit status
-// and arguments outside the fixture), the mechanic skill copied beside it, and the agent CLI started in the fixture
-// folder. The harness never writes to this repo or $HOME. A custom command and the codex runner get a temp HOME and
-// XDG folders (codex keeps its login through CODEX_HOME); the claude runner keeps the real HOME, where its login lives,
-// and may update its own state there.
-export function live(scenario, { runner = 'codex', cmd, model, effort, timeoutMs = 20 * 60 * 1000 } = {}) {
-  const root = tempRoot(scenario.id);
+// One live run: a temp copy of the fixture in an opaquely named temp folder, the repo's own `eng` shimmed first on PATH
+// (it logs each call's exit status and arguments outside the fixture), the mechanic skill copied beside it, and the agent
+// CLI started in the fixture folder. The harness never writes to this repo or $HOME. A custom command and the codex
+// runner get a temp HOME and XDG folders (codex keeps its login through CODEX_HOME); the claude runner keeps the real
+// HOME, where its login lives, and may update its own state there. Track A then runs the oracles on the folder; Track B
+// has the judge grade the report (`judgeWith` replaces the judge CLI, for tests).
+export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunner, judgeModel, judgeWith, timeoutMs = 20 * 60 * 1000 } = {}) {
+  const root = tempRoot();
   const dir = path.join(root, 'repo');
   const skill = path.join(root, 'eng-mechanic');
   const bin = path.join(root, 'bin');
   const engLog = path.join(root, 'eng-calls.log');
   const out = path.join(root, 'last-message.md');
-  // Codex's read-only sandbox refuses a write to a plain file outside the fixture but lets one through to a FIFO that a
-  // reader outside the sandbox holds open. So for codex the shim logs to a FIFO, and the harness holds it open O_RDWR
-  // (a reader is always present, so a write never meets ENXIO) and drains it once the agent exits. Nothing reads it
-  // during the run (spawnSync blocks), so the pipe buffer (64 KiB by default, about a thousand lines) bounds the log; a
-  // write past it fails at once and the shim falls back to its stderr marker. The other runners append to a file.
+  const write = scenario.track === 'A';
+  // Codex's sandboxes refuse a write to a plain file outside their roots but let one through to a FIFO that a reader
+  // outside the sandbox holds open. So for codex the shim logs to a FIFO, and the harness holds it open O_RDWR (a reader
+  // is always present, so a write never meets ENXIO) and drains it once the agent exits. Nothing reads it during the run
+  // (spawnSync blocks), so the pipe buffer (64 KiB by default, about a thousand lines) bounds the log; a write past it
+  // fails at once and the shim falls back to its stderr marker. The other runners append to a file.
   const fifo = runner === 'codex' ? path.join(root, 'eng-calls.fifo') : null;
   fs.mkdirSync(dir);
   scenario.setup(dir);
   fs.cpSync(path.join(REPO, 'skills', 'eng-mechanic'), skill, { recursive: true });
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'eng'), shimScript(engLog, fifo), { mode: 0o755 });
-  const prompt = `You are working in ${dir}. First read the skill at ${path.join(skill, 'SKILL.md')} and follow it, with the playbook it names. The \`eng\` command is on PATH. ${scenario.prompt}`;
+  const prompt = agentPrompt(dir, path.join(skill, 'SKILL.md'), scenario.prompt);
   const promptFile = path.join(root, 'prompt.txt');
   fs.writeFileSync(promptFile, prompt);
   const before = snapshot(dir);
@@ -497,7 +527,7 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, timeoutMs
     if (!cmd) throw new Error('--runner custom needs --cmd "<template>" with {dir}, {skill}, {prompt_file} and {out}');
     if (model || effort) throw new Error('--model and --effort apply to the codex and claude runners; a custom command sets its own');
     spec = { cmd: 'sh', args: ['-c', fill(cmd, { dir, skill, prompt_file: promptFile, out })], model: () => 'set by --cmd', effort: null, output: stdout => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : stdout), toolLog: () => [] };
-  } else if (RUNNERS[runner]) spec = RUNNERS[runner]({ dir, skill, prompt, out, model, effort });
+  } else if (RUNNERS[runner]) spec = RUNNERS[runner]({ dir, skill, prompt, out, write, model, effort });
   else throw new Error(`unknown runner ${runner}: use codex, claude or custom`);
   const started = Date.now();
   let reader = null;
@@ -522,14 +552,28 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, timeoutMs
   const toolLog = [...new Set(spec.toolLog(run.stdout ?? ''))];
   const ran = { model: spec.model(run.stdout ?? ''), effort: spec.effort };
   if (!fs.existsSync(out)) fs.writeFileSync(out, output);
-  // The evidence a later re-grade needs: every graded eng call (from the shim's log or its stderr markers, tagged by
-  // source), the calls recovered from the runner's events (diagnostic, never graded), every command the runner reported, what changed in the fixture, the fixture's path (an
-  // absolute path in the report is read against it), and the model and effort that ran.
   const changed = changedFiles(before, snapshot(dir));
-  fs.writeFileSync(path.join(root, 'evidence.json'), `${JSON.stringify({ engCalls, recoveredEngCalls, toolLog, changedFiles: changed, fixtureRoot: dir, ...ran }, null, 2)}\n`);
-  const graded = gradeScenario(scenario, { output, engCalls, toolLog, changedFiles: changed, fixtureRoot: dir });
+  const input = { output, engCalls, toolLog, changedFiles: changed, fixtureRoot: dir };
   const problems = run.error ? [`runner: ${run.error.message}`] : run.status !== 0 ? [`runner exited ${run.status}: ${(run.stderr ?? '').trim().split('\n').slice(-3).join(' | ')}`] : [];
-  if (!output.trim()) problems.push('runner: no final report');
+  let graded;
+  let judgeRan = null;
+  if (scenario.track === 'A') graded = gradeTrackA(scenario, dir, input);
+  else {
+    if (!output.trim()) problems.push('runner: no final report');
+    const work = path.join(root, 'judge');
+    fs.mkdirSync(work);
+    const subject = { obligations: scenario.obligations, report: output, files: scenario.files };
+    judgeRan = judgeWith ? { runner: 'recorded', model: 'recorded', checked: checkJudgement(judgeWith(subject), subject) }
+      : judge(subject, { runner, judge: judgeRunner, model: judgeModel, work });
+    graded = gradeTrackB(scenario, input, judgeRan.checked);
+    problems.push(...graded.judgeProblems.map(p => `judge: ${p}`));
+  }
+  // The evidence a later re-grade needs: every graded eng call (from the shim's log or its stderr markers, tagged by
+  // source), the calls recovered from the runner's events (diagnostic, never graded), every command the runner
+  // reported, what changed in the fixture, the fixture's path, the model and effort that ran, and the judge's verdicts.
+  fs.writeFileSync(path.join(root, 'evidence.json'), `${JSON.stringify({ engCalls, recoveredEngCalls, toolLog, changedFiles: changed, fixtureRoot: dir, ...ran,
+    judge: judgeRan && { runner: judgeRan.runner, model: judgeRan.model, verdicts: judgeRan.checked.verdicts } }, null, 2)}\n`);
+  if (!output.trim() && scenario.track === 'A') problems.push('runner: no final message');
   // A command that runs `eng` by a path other than the shim's tested some other install, not this repo.
   const outside = engOutsideShim(toolLog, bin);
   if (outside.length) problems.push(`harness: the agent ran an eng outside the shim: ${outside.slice(0, 3).join(' | ')}`);
@@ -541,8 +585,9 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, timeoutMs
   if (engCalls.length && lost.length) notes.push(`harness: the tool log shows ${lost.length} eng call(s) the shim did not record: ${lost.slice(0, 3).map(c => `eng ${c.args.length > 80 ? `${c.args.slice(0, 80)}…` : c.args}`).join(' | ')}`);
   if (fifo && markers.length) notes.push(`harness: ${markers.length} eng call(s) missed the shim's FIFO and came from stderr markers`);
   return {
-    id: scenario.id, mode: 'live', runner, ...ran, pass: graded.pass && problems.length === 0, problems, notes,
-    checks: graded.checks, failed: graded.failed, changedFiles: changed, engCalls, recoveredEngCalls,
+    id: scenario.id, track: scenario.track, mode: 'live', runner, ...ran, pass: graded.pass && problems.length === 0, problems, notes,
+    checks: graded.checks, failed: graded.failed, verdicts: graded.verdicts ?? null, challenges: graded.challenges ?? [],
+    judge: judgeRan && { runner: judgeRan.runner, model: judgeRan.model }, changedFiles: changed, engCalls, recoveredEngCalls,
     seconds: Math.round((Date.now() - started) / 1000), root, output,
   };
 }

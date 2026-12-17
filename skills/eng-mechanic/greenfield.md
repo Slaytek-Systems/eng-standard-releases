@@ -37,6 +37,10 @@ area takes every match, as `choices` with one reason. An empty repo has nothing 
 - `stack/system_of_record`: `stack/system_of_record/one-system-of-record` from the start. Name the owning store for each
   fact before the second store exists.
 
+Record every adopted verification default whose `when` fits in `eng.config.yml` too, not only the forks above:
+`verification/static_analysis`, `verification/check`, `verification/verification`, `verification/codebase`,
+`verification/security` and `delivery/ci_gate`.
+
 A `bake-off` option goes in only when the user wants a head-to-head build. A `watchlist` option is named with its
 trigger, never set up in an area that has an adopted pick. An area with no options gets "Not stated in the catalogue." and your labelled judgment.
 

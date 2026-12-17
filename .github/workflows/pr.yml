@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 24
       - run: npm ci
       - run: npm test                                     # the suite; eng runs no command
       - run: for f in .eng/checks/*.sh; do bash "$f" || exit 1; done   # every .eng/checks script; a failing check fails CI
