@@ -2141,7 +2141,7 @@ test('a non-web Python repo matches python-stdlib, uv and local-webhook-dag, and
   const byArea = (list, id) => list.find(q => q.area === id);
   const ops = scratch({
     'pyproject.toml': '[project]\nname = "host-tools"\nrequires-python = ">=3.12"\ndependencies = []\n\n'
-      + '[dependency-groups]\ndev = ["ruff", "ty", "pytest", "hypothesis"]\n',
+      + '[dependency-groups]\ndev = ["ruff", "ty", "shellcheck-py", "pytest", "hypothesis"]\n',
     'uv.lock': 'version = 1\n',
     '.ci/checks.json': '{"checks": []}\n',
     'tools/report.py': 'import json\n',
@@ -2155,7 +2155,10 @@ test('a non-web Python repo matches python-stdlib, uv and local-webhook-dag, and
   assert.deepEqual(byArea(list, 'language').detected.options, ['python-stdlib']);
   assert.equal(byArea(list, 'language').matched, true);
   assert.deepEqual(byArea(list, 'package_manager').detected.options, ['uv']);
-  assert.equal(byArea(list, 'ci_runners').detected, undefined, 'a fact under infra, never an option or evidence');
+  // 0.56.1: with nothing recorded, the check graph names the conductor, and the dev tools name the static and proof picks.
+  assert.deepEqual(byArea(list, 'ci_runners').detected, { options: ['local-webhook-dag'], files: [] });
+  assert.deepEqual(byArea(list, 'static_analysis').detected.options, ['ruff-ty-shellcheck']);
+  assert.deepEqual(byArea(list, 'verification').detected.options, ['pytest-hypothesis']);
 
   // Review r2: a check graph run by hand never rebuts a recorded not-applicable.
   const manual = asked(scratch({
@@ -2213,4 +2216,127 @@ test('a non-web Python repo matches python-stdlib, uv and local-webhook-dag, and
   const js = asked(scratch({ 'package.json': '{"dependencies": {"react": "19.0.0"}}', 'pnpm-lock.yaml': '' }));
   for (const id of WEB) assert.ok(byArea(js, id), `${id} is asked of a JS repo`);
   assert.ok(!(byArea(js, 'package_manager')?.detected?.options ?? []).includes('uv'));
+});
+
+// 0.56.1: an audit of a Python ops repo found uv detected but `package manager none` in the facts, the conductor's check
+// graph naming nothing, and no Python static tool, proof pick or ty baseline seen.
+test('a Python-only repo: uv is its package manager fact, and Ruff, ty, pytest, Hypothesis and the conductor are seen', () => {
+  const asked = dir => questions(CATALOGUE, collectFacts(dir));
+  const byArea = (list, id) => list.find(q => q.area === id);
+  const detected = (list, id) => byArea(list, id)?.detected?.options ?? [];
+  const pyproject = extra => `[project]\nname = "host-tools"\ndependencies = []\n${extra}`;
+
+  // uv.lock fills the package manager fact and the report line only where nothing JS does.
+  const uv = scratch({ 'pyproject.toml': pyproject(''), 'uv.lock': 'version = 1\n' });
+  assert.deepEqual(collectFacts(uv).stack.package_manager,
+    { declared: null, lockfile: 'uv.lock', lockfile_tool: 'uv', lockfiles: ['uv.lock'], id: 'uv' });
+  assert.match(eng(uv, 'scan').stdout, /^stack: package manager uv \(uv\.lock\);/m);
+  for (const files of [
+    { 'package.json': '{"scripts": {"lint": "eslint ."}}' },
+    { 'package-lock.json': '{}' },
+    { '.nvmrc': '24\n' },
+    { 'package.json': '{"packageManager": "pnpm@10.0.0"}' },
+  ]) {
+    const dir = scratch({ 'pyproject.toml': pyproject(''), 'uv.lock': 'version = 1\n', ...files });
+    const pm = collectFacts(dir).stack.package_manager;
+    assert.notEqual(pm.id, 'uv', `${Object.keys(files)[0]}: uv.lock beside JS is tooling`);
+    assert.ok(!pm.lockfiles.includes('uv.lock'));
+    assert.ok(!detected(asked(dir), 'package_manager').includes('uv'));
+  }
+
+  // Ruff, ty and ShellCheck by table, config file or dependency; a ty baseline by its configured path.
+  const tools = scratch({
+    'pyproject.toml': pyproject('\n[tool.ruff.lint]\nselect = ["E"]\n\n[tool.ty.environment]\nroot = [".", "scripts"]\n\n[tool.ty]\nbaseline = "./ci/ty.json"\n'),
+    'ci/ty.json': '{}\n',
+    '.shellcheckrc': 'disable=SC2086\n',
+  });
+  const facts = collectFacts(tools);
+  assert.deepEqual(facts.verification.static_tools, ['ruff', 'shellcheck', 'ty']);
+  assert.deepEqual(facts.verification.ratchet_files, ['ci/ty.json']);
+  assert.deepEqual(detected(asked(tools), 'static_analysis'), ['ruff-ty-shellcheck']);
+  const files = scratch({ 'pyproject.toml': pyproject('\n[dependency-groups]\ndev = ["Ruff"]\n'), 'ty.toml': 'baseline = "ty-baseline.json"\n', 'ty-baseline.json': '{}\n' });
+  assert.deepEqual(collectFacts(files).verification.static_tools, ['ruff', 'ty']);
+  assert.deepEqual(collectFacts(files).verification.ratchet_files, ['ty-baseline.json'], 'listed once');
+  // A baseline path that leaves the repo, or names no file, is not read as one.
+  for (const path of ['../outside.json', '/etc/ty.json', 'missing.json']) {
+    const dir = scratch({ 'pyproject.toml': pyproject(`\n[tool.ty]\nbaseline = "${path}"\n`) });
+    assert.deepEqual(collectFacts(dir).verification.ratchet_files, [], path);
+  }
+  // Ruff alone, Ruff and ty with no ShellCheck, or all three beside a JS toolchain, names no static option.
+  assert.deepEqual(detected(asked(scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n') })), 'static_analysis'), []);
+  assert.deepEqual(detected(asked(scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n\n[tool.ty]\n') })), 'static_analysis'), [], 'review r1: partial');
+  assert.deepEqual(collectFacts(scratch({ shellcheckrc: 'disable=SC2086\n' })).verification.static_tools, ['shellcheck'], 'the undotted rc file');
+  const polyglot = scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n\n[tool.ty]\n'), '.shellcheckrc': '', 'package.json': '{"devDependencies": {"eslint": "9.0.0"}}' });
+  assert.deepEqual(detected(asked(polyglot), 'static_analysis'), ['taste-engines']);
+
+  // Review r1: a JS project in a runtime folder or workspace member is a JS toolchain, so uv.lock is tooling there and
+  // the Python picks name nothing, and existing records stay clear of drift.
+  const nested = {
+    'pyproject.toml': pyproject('\n[dependency-groups]\ndev = ["ruff", "ty", "shellcheck-py", "pytest", "hypothesis"]\n'),
+    'uv.lock': 'version = 1\n',
+    'web/package.json': '{"name": "web", "devDependencies": {"vitest": "4.0.0"}}',
+    'web/package-lock.json': '{}',
+  };
+  const nestedFacts = collectFacts(scratch(nested));
+  assert.deepEqual(nestedFacts.stack.js_dirs, ['web']);
+  assert.equal(nestedFacts.stack.package_manager.id, null);
+  const nestedList = asked(scratch({ ...nested, 'eng.config.yml': 'decisions:\n'
+    + '  static_analysis:\n    choice: taste-engines\n    reason: "synthetic"\n'
+    + '  verification:\n    choices: [e2e-runner]\n    reason: "synthetic"\n' }));
+  for (const area of ['static_analysis', 'verification', 'package_manager'])
+    assert.ok(!nestedList.some(q => q.area === area && q.kind === 'drift'), `${area}: no drift beside a nested JS project`);
+  // Review r1: a header-like line inside a multiline TOML string is not a table, and a recorded not-applicable stands.
+  const template = scratch({
+    'pyproject.toml': pyproject('\n[tool.example]\ntemplate = """\n[tool.ruff]\n[tool.ty]\nbaseline = "ty-baseline.json"\n"""\n'),
+    '.shellcheckrc': '', 'ty-baseline.json': '{}',
+    'eng.config.yml': 'decisions:\n  static_analysis:\n    choice: not-applicable\n    reason: "synthetic: templates only"\n',
+  });
+  assert.deepEqual(collectFacts(template).verification.static_tools, ['shellcheck']);
+  assert.ok(!asked(template).some(q => q.area === 'static_analysis'), 'no drift on not-applicable');
+  // Review r2: an escaped `\"""` stays inside the string, and a `"""` in a comment opens nothing, so real tables stand.
+  const escaped = scratch({
+    'pyproject.toml': pyproject('\n[tool.example]\ntemplate = """\nExample: \\"""\n[tool.ruff]\n[tool.ty]\n"""\n'),
+    '.shellcheckrc': '',
+    'eng.config.yml': 'decisions:\n  static_analysis:\n    choice: not-applicable\n    reason: "synthetic: templates only"\n',
+  });
+  assert.deepEqual(collectFacts(escaped).verification.static_tools, ['shellcheck']);
+  assert.ok(!asked(escaped).some(q => q.area === 'static_analysis'), 'no drift from an escaped delimiter');
+  const commented = scratch({
+    'pyproject.toml': pyproject('\n# docs: write """ for multiline\n[tool.ruff]\nkey = "a # b"\nline = \'it""" is\'\n\n[tool.ty]\nbaseline = "ty.json" # """\n'),
+    'ty.json': '{}',
+  });
+  assert.deepEqual(collectFacts(commented).verification.static_tools, ['ruff', 'ty']);
+  assert.deepEqual(collectFacts(commented).verification.ratchet_files, ['ty.json']);
+  // A multiline string may end with up to two extra quotes, and a literal one takes no escapes.
+  const quotes = scratch({ 'pyproject.toml': pyproject('\n[tool.example]\na = """x""""\nb = \'\'\'c:\\\'\'\'\n\n[tool.ruff]\n') });
+  assert.deepEqual(collectFacts(quotes).verification.static_tools, ['ruff']);
+  // Review r1: as in ty, ty.toml wins over pyproject.toml whole, even when it sets no baseline.
+  const both = { 'pyproject.toml': pyproject('\n[tool.ty]\nbaseline = "from-pyproject.json"\n'), 'from-pyproject.json': '{}', 'from-ty.json': '{}' };
+  assert.deepEqual(collectFacts(scratch({ ...both, 'ty.toml': 'baseline = "from-ty.json"\n' })).verification.ratchet_files, ['from-ty.json']);
+  assert.deepEqual(collectFacts(scratch({ ...both, 'ty.toml': '[rules]\n' })).verification.ratchet_files, []);
+
+  // pytest with Hypothesis names the proof pick; pytest alone does not.
+  const proof = scratch({ 'pyproject.toml': pyproject('\n[dependency-groups]\ndev = ["pytest", "hypothesis"]\n') });
+  assert.deepEqual(detected(asked(proof), 'verification'), ['pytest-hypothesis']);
+  assert.deepEqual(detected(asked(scratch({ 'pyproject.toml': pyproject('\n[dependency-groups]\ndev = ["pytest"]\n') })), 'verification'), []);
+
+  // The check graph names the conductor only while ci_runners records nothing, under its current or its 0.x key.
+  const graph = { 'pyproject.toml': pyproject(''), '.ci/checks.json': '{}\n' };
+  assert.deepEqual(detected(asked(scratch(graph)), 'ci_runners'), ['local-webhook-dag']);
+  for (const record of [
+    'decisions:\n  ci_runners:\n    choice: self-hosted\n    reason: "synthetic"\n',
+    'decisions:\n  ci_runners:\n    choice: not-applicable\n    reason: "synthetic: checks run by hand"\n',
+    'decisions:\n  runners:\n    choice: github-hosted\n    reason: "synthetic"\n',
+  ]) {
+    const list = asked(scratch({ ...graph, 'eng.config.yml': record }));
+    assert.ok(!detected(list, 'ci_runners').includes('local-webhook-dag'), record);
+    assert.ok(!list.some(q => q.area === 'ci_runners' && q.kind === 'drift' && /local-webhook-dag/.test(q.note)), record);
+  }
+  // Review r1: a pre-0.30 stack.defaults runner record hides it too, in the questions and the pointers.
+  const legacy = scratch({ ...graph, 'eng.config.yml': 'stack:\n  defaults:\n    runners: github-hosted\n' });
+  assert.ok(!detected(asked(legacy), 'ci_runners').includes('local-webhook-dag'));
+  const doc = JSON.parse(eng(legacy, 'scan', '--json').stdout);
+  assert.ok(!doc.pointers.some(p => p.option === 'local-webhook-dag'), 'no conductor pointer under a legacy record');
+  assert.ok(JSON.parse(eng(scratch(graph), 'scan', '--json').stdout).pointers.some(p => p.option === 'local-webhook-dag'),
+    'and one when nothing is recorded');
 });

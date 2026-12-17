@@ -444,6 +444,22 @@ areas:
           and memory limits, so one heavy check cannot starve the rest. Results go back as commit statuses that the
           branch's required checks name, so the merge gate stays on GitHub. Like any self-hosted runner, it runs
           whatever code a pull request contains, so it stays off public repos and forks.
+        how:
+          contract: >-
+            Verify `X-Hub-Signature-256` (an HMAC-SHA256 of the raw body) in constant time before parsing, record
+            each `X-GitHub-Delivery` id in the same transaction that queues its checks (a redelivery reuses the id,
+            so it is dropped only once its work is queued, and a restart resumes that work), run `.ci/checks.json`
+            against the exact head SHA, and post one commit status per check under the context name the branch
+            rules require.
+          traps:
+            - >-
+              A rule written only in prose protects nothing: the parser refuses a delivery unless
+              `repository.private` is true and a pull request's `head.repo.full_name` equals `base.repo.full_name`,
+              and refuses one with no `head.repo` too.
+            - >-
+              The signature covers the exact request bytes: computing it over re-serialised JSON fails, and a plain
+              `==` comparison leaks timing.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use across the repos on one operations host, measured 16 Dec 2026"
         pointers:
@@ -452,6 +468,7 @@ areas:
             - "https://docs.github.com/en/rest/commits/statuses"
             - "https://www.sqlite.org/docs.html"
             - "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+          llms_txt: "https://docs.github.com/llms.txt"
         recheck_when: >-
           A repo needs fork pull requests, macOS or Windows checks, or more capacity than the host's lanes hold.
 
@@ -601,12 +618,25 @@ areas:
           becomes a second control surface an agent has to poll, and a forged or replayed Slack message cannot
           approve anything. An incoming webhook URL lets anyone who holds it post to its channel, so keep it in the
           secret store, never in the repo.
+        how:
+          contract: >-
+            Post one JSON message per event, with a `text` field and optional `blocks`, to the webhook URL read
+            from the secret store, linking to the thread, run or pull request where any reply or approval happens.
+          traps:
+            - >-
+              An incoming webhook posts only to the channel chosen when it was installed and cannot delete a message
+              it posted; a notice that must change channel or be removed needs `chat.postMessage` with a bot token.
+            - >-
+              A payload without `text` fails with `no_text`; `invalid_payload` and `action_prohibited` are not
+              retried unchanged.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use for agent and operations notices, measured 16 Dec 2026"
         pointers:
           docs:
             - "https://docs.slack.dev/"
             - "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
+          llms_txt: "https://docs.slack.dev/llms.txt"
         recheck_when: "The team leaves Slack, or a step needs approval from someone away from the workspace."
 
   product_analytics:

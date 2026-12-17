@@ -390,6 +390,29 @@ areas:
           file that a check lets fall but never rise, so the baseline shrinks instead of growing. ShellCheck on a
           large script has peaked at 3.43 GiB of RSS and been killed for running out of memory, so scripts over
           100 KiB stay out of small (2 GiB) CI lanes: they run in a lane with more memory, or are split.
+        how:
+          contract: >-
+            One check runs `ruff check`, `ruff format --check`, `ty check` and `shellcheck -S error`, and compares
+            each tool's suppression count with its committed JSON baseline exactly; every inline suppression names
+            its rule and gives a reason.
+          traps:
+            - >-
+              A script in a flat `scripts/` or `bin/` folder that imports a sibling module runs, because Python puts
+              the script's folder on `sys.path`, but ty searches only the project root and its detected source
+              folders (such as `src/`), not those folders: list them in `[tool.ty.environment]` `root` (with `.`) or
+              `extra-paths`, or ty reports unresolved imports.
+            - >-
+              A ratchet that fails only when a count rises lets a fixed suppression's headroom be spent by a new
+              one: fail when a count falls below its baseline too, until the baseline is lowered in the same change.
+            - >-
+              A blanket `# noqa` or `# ty: ignore` hides every other error on its line: name the rule
+              (`# noqa: E501`, `# ty: ignore[invalid-argument-type]`, `# shellcheck disable=SC2086`), and let
+              `ruff check --extend-select RUF100` and ty's `unused-ignore-comment` flag the ones that suppress
+              nothing.
+            - >-
+              A `# shellcheck disable=` directive right after the shebang applies to the whole script, not just the
+              next command.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
         pointers:
@@ -573,6 +596,20 @@ areas:
           also uses fewer on a smaller host). Hypothesis generates inputs, including the edge cases a hand-written
           example misses, and tries to shrink a failure to its smallest case, which suits the
           parsers and the safety classifiers that decide whether a command may run.
+        how:
+          contract: >-
+            Run `pytest -n auto --maxprocesses 4` with `--import-mode=importlib` in `addopts`, keep fixtures in
+            `conftest.py`, and write property tests with Hypothesis `@given` and its strategies.
+          traps:
+            - >-
+              pytest's default `prepend` import mode imports each test file by its name as a module name, so a name
+              with an extra dot, such as `parse-args.test.py`, reads as a dotted package path and fails to collect
+              (pytest 9.2); `--import-mode=importlib` imports it by path, and `python_files` must list the pattern,
+              since the default is `test_*.py` and `*_test.py`.
+            - >-
+              Under `--import-mode=importlib`, test files cannot import each other or a helper module in the tests
+              folder: shared setup goes in `conftest.py` fixtures, and shared helpers beside the code under test.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
         pointers:
@@ -897,14 +934,27 @@ areas:
         why: >-
           One entry point, run the same way by a developer, an agent and CI, first runs the fast structural checks
           and the Ruff, ty and ShellCheck ratchets (`verification/static_analysis/ruff-ty-shellcheck`), which finish
-          in seconds, and then only the tests that the changed files map to. A change gets its answer quickly. Run the
-          full suite before merge as well, so a file that maps to the wrong tests cannot hide a failure.
+          in seconds, and then only the tests that the changed files map to. A change gets its answer quickly. A
+          hermetic repo, whose tests need nothing from the machine they run on, also runs the full suite before
+          merge, so a file that maps to the wrong tests cannot hide a failure. A repo whose tests touch the host it
+          runs on gates merges on the full structural and static checks plus the selected tests, and runs the full
+          suite on a schedule.
+        how:
+          contract: >-
+            One command, called the same way by a developer, an agent and CI, runs the structural checks and the
+            static ratchets, then the tests the changed files map to, and exits non-zero on the first failure.
+          traps:
+            - >-
+              A changed file that maps to no test selects nothing, so the check passes untested: map such files to a
+              smoke set, or fail the selection when a changed Python or shell file maps to no test.
+          verified_on: "2026-12-17"
         signal:
           source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
         pointers:
           docs:
             - "https://docs.astral.sh/ruff/"
             - "https://docs.pytest.org/"
+          llms_txt: "https://docs.astral.sh/ruff/llms.txt"
         recheck_when: "The changed-file selection misses a failure that the full suite catches."
       - id: tanstack-intent
         name: "`@tanstack/intent`: a CLI that generates, validates and ships an Agent Skill beside an npm package."
