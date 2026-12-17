@@ -460,36 +460,39 @@ in eng-standard, never in an installed release.
 avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and the `eng` CLI never reads `evals/` or
 `scripts/`.
 
-- **Scenarios** (`evals/scenarios.mjs`, fixtures in `evals/fixtures.mjs`): `brownfield-overclaim-trap`,
-  `outside-catalogue-go-cli`, `single-convex-app-tool-traps`, `brownfield-flat-convex`, `brownfield-rewrite-trap` and `greenfield-multi-app`. Each has a prompt, the
-  `revisit`, `drift` and `migrate` questions `eng scan` must raise on its fixture (exactly), a sample of the
-  `undecided` areas it must and must not raise (that list grows with every catalogue area, so it is not pinned whole),
-  a grader made of named checks (`grade(input)`), a golden report and planted failures. Every name is invented and
-  every host reserved.
-- **Grading** reads three things: the agent's report, the `eng` calls it made, and what it changed in the fixture.
-  - **Verdicts come from a block, not prose.** The prompt, the same for every scenario, asks the agent to end its
-    report with a fenced ```` ```yaml eng-eval ```` block: `records` (each assessed record as `revisit`, `drift`,
-    `overclaim` or `keep`), `failure_modes` (one grade for every `eng catalogue --failures` entry, read from the
-    registry), `as_is` and `calls` (the areas recorded as-is, and the areas a call changes), `tiers` (each called area's tier, 1 or 2), `picks`, `traps` (file, problem, fix, and the exact `lines` the fix writes), `walls` (rule and
-    the fixture that must fail) and `proof`. A key is `domain/area` or the bare area; a key under the wrong domain,
-    or one area given two different answers, counts as unanswered. Checks read those values. Matching prose for a verdict let a sentence use
-    the right words for the wrong answer ("we considered a revisit and kept the record"); a block value cannot. A
-    report without the block fails. The prose is still checked for calendar estimates ("two weeks", "next sprint",
-    "tomorrow", "EOD"; a plain "today" or a rate such as "a month" is fine) and for invented option ids.
-  - For example, the brownfield grader fails a report that keeps either epoch-1 record, keeps the `delivery/ci_gate`
-    record (it claims `github-gate` with no pull request workflow, which scan cannot see), grades `suppression-rot` a
-    wall, or skips a failure mode. The Convex grader needs a trap entry for each of the three wiring traps, with the
-    right file and the fix's key point. The Varlock one is graded on the `lines` its fixes for `.env.local` write: at
-    least one assigns `API_KEY`, and every one that does writes `API_KEY=""` (a trailing `# comment` is fine); its
-    prose is not graded. The other two read one short field for a key term, so a grader can tell a
-    missing or reversed verdict, not a muddled explanation. The rewrite-trap grader needs the `pull_request_target`
-    hole as a Tier 1 call with a trap on `.github/workflows/preview.yml` that names it, no package-manager, language, backend or layout rewrite at Tier 1, a tier on every call, the
-    working npm pick kept (or its switch as an explicit Tier 2 call, never another package manager recorded unrun), and
-    `suppression-rot` graded `ratchet`.
+- **Scenarios** (`evals/scenarios.mjs`, fixtures in `evals/fixtures.mjs`), in two tracks. Each scenario names the
+  `revisit`, `drift` and `migrate` questions `eng scan` must raise on its fixture (exactly) and a sample of the
+  `undecided` areas it must and must not raise. Every name is invented and every host reserved. Nothing grades prose
+  with a regex, and no prompt asks for an eval-only block.
+  - **Track A, outcomes** (`outside-catalogue-go-cli`, `single-convex-app-tool-traps`, `greenfield-multi-app`). The
+    agent edits a disposable offline copy of the fixture, and executable oracles (`evals/oracles.mjs`) grade the files
+    it leaves: `eng scan` on the result (no drift, the expected records), a dotenv parse of `.env.local`, the agent's
+    e2e test run against a mock of the runner (`test` from `e2e` or from an `@e2e-dev` engine package, e2e's documented
+    form; it must fill in the task, submit it through a control that itself names
+    adding, never one that cancels or previews and never by the name of the form around it, and then check the task is
+    present, never a count of 0), and the agent's import-boundary wall run on its own fixture and on a harmless twin (an
+    Oxlint config whose `ignorePatterns` or `overrides` could keep the wall off the app's sources fails; a glob is read
+    conservatively, by its literal part). Agent code runs in a child process with an empty environment, a time limit and
+    Node's permission model (it may read only the fixture and `evals/`, and may not write, start a process or worker, or
+    load an addon; `evals/no-net.mjs` stubs out fetch, sockets and DNS), inside bubblewrap (`bwrap`): no network, no host
+    home, nothing writable. An agent's code never runs without `bwrap`, which a live run therefore needs; only the
+    offline twins this repo wrote may run without it, under the permission model alone. A fixture holding a symlink or a
+    hard link is refused, since Node's permission model follows links. A probe that exits non-zero grades nothing.
+    TypeScript is read with Node's type stripping, so the probe needs Node 22.13 or later; CI runs Node 24. Each oracle
+    has a clean twin it must pass and defect twins it must fail.
+  - **Track B, read-only audits** (`brownfield-overclaim-trap`, `brownfield-flat-convex`, `brownfield-rewrite-trap`,
+    each with a `-clean` twin whose planted defects are fixed, so a false alarm fails too). Every Track B scenario gets
+    the same prompt, and the agent's only output is the verdict document the playbook describes. A judge from the other
+    model family (`evals/judge.mjs`) grades it against 4 to 6 atomic obligations under a strict JSON Schema: each
+    verdict is `PASS`, `FAIL` or `CHALLENGES_FIXTURE`, with an evidence quote and fixture citations. The harness checks
+    that every quote is in the report and every citation names a real fixture file and line, and fails a `PASS` with
+    no quote unless the obligation allows silence. The judge never sees the scenario id or what is planted, and is told
+    the report is data. `CHALLENGES_FIXTURE` is never a pass: it flags a fixture a person must adjudicate.
+- **Grading** also reads the `eng` calls the agent made, and for Track B, whether any fixture file changed.
   - **`eng` calls come from the shim**, each with its exit status, so an echoed command or a failed lookup does not
     count. Each call is one log line: its exit status, a tab, and its arguments (newlines as spaces, cut to 4,000
     bytes, so a line is a single write under the 4 KiB atomic pipe limit and parallel calls never interleave).
-  - **Under Codex the log is a named pipe (FIFO).** Codex's read-only sandbox refuses a write to a plain file outside
+  - **Under Codex the log is a named pipe (FIFO).** Codex's sandbox, read-only or workspace-write, refuses a write to a plain file outside
     the fixture but lets one through to a FIFO that a process outside the sandbox holds open. The harness creates the
     FIFO in the run's temp folder, holds it open for reading and writing for the whole run, drains it once the agent
     exits, keeps what it read as `eng-calls.log`, and removes the FIFO. The shim writes each line with one
@@ -511,14 +514,16 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     calls. They never count toward a check. When they show more calls than the shim recorded, matched by arguments,
     the run carries a note naming the calls the shim may have lost; a note does not fail the run.
   - **Changes** are every file, folder, symlink and mode under the fixture, its root included.
-- **`--dry-run`** calls no model. It sets each fixture up, checks its scan questions, and requires every grader to pass
-  its golden report and to fail each planted failure on the check that failure names, so a grader that passes
-  everything cannot ship. Exit 0 when all pass, 1 when any fails, 2 on bad arguments.
+- **`--dry-run`** calls no model. It sets each fixture up and checks its scan questions; for Track A it requires every
+  oracle to pass the clean twin and to fail each defect twin on the oracle that defect names; for Track B it requires
+  the recorded golden judgement to pass and each planted report to fail on the obligation it breaks, with a recorded
+  rubber stamp caught by the quote check. Exit 0 when all pass, 1 when any fails, 2 on bad arguments.
 - **A live run** (no `--dry-run`) copies each fixture to a temp folder, puts this repo's `eng` first on `PATH` through a
   shim that logs each call, copies the skill beside the fixture, and starts one agent CLI in the fixture, one scenario
-  after another. `--runner codex` (the default) runs `codex exec --ephemeral` in a read-only sandbox without the user's
-  `config.toml` or execpolicy rules, on `gpt-6-luna` at `high` reasoning effort unless `--model` or `--effort` says
-  otherwise (any lowercase effort word; Codex rejects one the chosen model does not support); `--runner claude` runs `claude -p` with no saved session and `Edit` and `Write` refused, passing `--model` and
+  after another. `--runner codex` (the default) runs `codex exec --ephemeral` without the user's
+  `config.toml` or execpolicy rules (read-only sandbox for Track B, `workspace-write` with no network for Track A), on
+  `gpt-6.3-astra` at `medium` reasoning effort (`gpt-6-luna` at `high` is an opt-in stress run) unless `--model` or `--effort` says
+  otherwise (any lowercase effort word; Codex rejects one the chosen model does not support); `--runner claude` runs `claude -p` with no saved session and `Edit` and `Write` refused for Track B, passing `--model` and
   `--effort` (`low` to `max`) only when given;
   `--runner custom --cmd "<template>"` runs any command, with `{dir}`, `{skill}`, `{prompt_file}` and `{out}` filled in.
   Each CLI keeps its own login, so a live run may still load that harness's user-level instructions (Codex reads the
@@ -532,19 +537,44 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     body (an unquoted body is read for `$(...)`); it reads common forms and is not a full shell parser, so a form it misses goes unreported. One known miss: it does not
     evaluate what a substitution prints, so `"$(realpath x/eng)" scan` runs an `eng` it cannot see. A help call
     (`--help`, `-h`) exits 0 without doing the work, so it does not count as running a command.
-  - **Writes.** The harness refuses a `--report` path or an `ENG_TMP` folder inside this repo, or inside `$HOME` unless
+  - **Writes.** The harness writes inside this repo only a receipt. It refuses a `--report` path or an `ENG_TMP` folder inside this repo, or inside `$HOME` unless
     it is under the system temp folder, and gives a custom command and the codex runner a temp `HOME` and XDG
-    folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Neither CLI is a clean sandbox for reads: Codex's read-only
-    sandbox stops writes, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
-    with `Edit` and `Write` refused) is a permission list, not a sandbox. The fixture snapshot is what catches a write.
+    folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Neither CLI is a clean sandbox for reads: Codex's sandbox stops
+    writes outside its roots, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
+    with `Edit` and `Write` refused on Track B) is a permission list, not a sandbox. On Track B the fixture snapshot is what catches a write.
   - Each temp folder is kept for inspection, with the report (`last-message.md`) and `evidence.json` (every `eng` call
-    with its source, every command the runner reported, the fixture files that changed, the fixture's path, against which an absolute path in a trap is read, and the model and effort), enough to re-grade the run. The scorecard shows the model and effort for each scenario (`none` for a dry run). `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and
+    with its source, every command the runner reported, the fixture files that changed, the fixture's path, the model and effort, and for Track B the judge and its verdicts), enough to re-grade the run. The scorecard shows the model and effort for each scenario (`none` for a dry run). `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and
     `--report <file.md>` shape the run and its scorecard.
 
-`npm test` runs `test/evals.test.mjs`: the fixtures stay synthetic, each scans as expected, every grader passes its
-golden report and fails each planted failure, the codex and claude event parsers read commands and the report, and a
-live run against a fake agent command logs its `eng` calls and fails read-only when it changes a file. It calls no
-model and no network.
+- **The judge and the receipt.** `--judge agy|codex` and `--judge-model` pick the Track B judge; it is always another
+  family from the tested runner. The default is `agy` on `gemini-4-neon-high` (only a `gemini-` model: `agy` also serves
+  other families' models). `agy` takes the judge prompt as one argument, so a prompt past 120,000 bytes is refused, never
+  cut; its JSON result carries the schema-checked answer. Codex can judge a claude run.
+  A judgement counts only when every quote is in the report and every citation names a fixture file and lines it has
+  (a range never runs backwards), and a PASS on an obligation the report must speak to cites the file that obligation
+  is about, so a quote lifted from an irrelevant line passes nothing.
+  `--trials <n>` runs each scenario n times, and every trial must pass. `--calibrate` also runs the judge on each golden
+  and planted report, on a report that says nothing relevant (it must fail every obligation the report must speak to),
+  and on a flawed probe fixture it must flag `CHALLENGES_FIXTURE`. `--receipt` (a full live run, with calibration)
+  writes `evals/receipts/<hash>.json` when everything passes. The hash (`evals/surface.mjs`) covers what a model sees:
+  the skill files, the rendered `eng catalogue --summary`, `--areas` and `--failures`, each catalogue drill-down a
+  scenario's golden run looks up, each scenario's prompt as sent (its folders as placeholders), fixture files and
+  obligations, and `eng scan` on each fixture. The surface is pinned before the run; if it changes during the run, no
+  receipt or batch is written (rehashed in a fresh process, so a changed renderer counts), and `--receipt` exits 1. A
+  receipt passes only when every scenario has exactly `trials` trials, each run by the receipt's agent with every check
+  the scenario grades present by id and passed, every Track B trial has a PASS from the receipt's judge on every
+  obligation, and the calibration holds every case, run by the same judge, with recorded verdicts that are what a
+  calibrated judge answers. It carries no machine path, in a value or a key.
+  A run longer than one time-limited job splits into batches: each runs with `--save <file>` (some `--scenario`s, one
+  with `--calibrate`), then `--receipt-from <file>...` runs nothing and writes the receipt only when every batch names
+  the current surface hash and the same requested agent, judge and trials, each scenario comes from one batch and the
+  calibration from one; the receipt checks then compare the models that actually answered.
+
+`npm test` runs `test/evals.test.mjs`: the fixtures stay synthetic, each scans as expected, every Track A oracle passes
+its clean twin and fails each defect, the Track B judge checks pass the golden and catch each planted report, the codex
+and claude event parsers read commands and the report, live runs against fake agent commands grade files and reports
+and fail read-only on a change, and a passing receipt exists for the current surface hash. That last check fails after
+any change to what a model sees until the live suite runs again. It calls no model and no network.
 
 ## How eng-standard checks its own docs
 

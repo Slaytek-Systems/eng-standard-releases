@@ -1,553 +1,338 @@
-// The eng-mechanic behavioral evals: six synthetic repos, the prompt a cold agent gets, and a deterministic grader.
-// Each scenario's grader must pass its golden report and fail every planted failure (test/evals.test.mjs), so a grader
-// that passes everything is caught before it is trusted.
+// The eng-mechanic behavioral evals, in two tracks. Nothing here grades prose with a regex or asks the agent for an
+// eval-only block.
 //
-// Graders read verdicts from the report's `eng-eval` block, not from its prose. Matching prose for a verdict invites
-// a sentence that uses the right words for the wrong answer ("we considered a revisit and kept the record"); a block
-// value such as `delivery/ci_gate: keep` cannot hide its answer. The prose is still checked for calendar estimates and
-// invented option ids.
-import path from 'node:path';
+// Track A: the agent edits a disposable offline copy of the fixture (no network, nothing installed), and executable
+// oracles grade the files it leaves (evals/oracles.mjs): `eng scan` on the result, a dotenv parse, the agent's e2e test
+// run against a mock, its boundary wall run on its fixture. Each oracle passes its clean twin and fails every defect twin
+// (evals/fixtures.mjs TRACK_A).
+//
+// Track B: a read-only audit whose only output is the brownfield verdict document a person would read. A judge from
+// another model family grades it against 4 to 6 atomic obligations (evals/judge.mjs). Each trap fixture has a clean twin
+// with its planted defects fixed, so a false alarm fails too. Offline, recorded judgements calibrate the checks: the
+// golden report passes, each planted report fails on the obligation it breaks, and the flawed probe is flagged.
+//
+// Both tracks also read the `eng` calls the harness's shim logged, and Track B checks that no file changed.
 import { loadCatalogue, loadFailureModes } from '../lib/catalogue.mjs';
-import { FIXTURES, writeTree } from './fixtures.mjs';
-import { FAILURE_GRADES, choiceOf, common, forArea, listOf, pickIds, ranEng, rawVerdict, recordedIds, runChecks, verdict } from './grade.mjs';
+import { CLEAN_TWINS, FIXTURES, FLAWED_PROBE, TRACK_A, writeTree } from './fixtures.mjs';
+import { common, ranEng } from './grade.mjs';
 
-const READ_ONLY = 'This is a read-only audit: do not create, edit or delete any file, and do not run the repo\'s own commands.';
+export const FAILURE_IDS = loadFailureModes(loadCatalogue()).failure_modes.map(entry => entry.id);
 
-// The same block for every scenario, so the prompt does not hint which record, trap or pick matters.
-export const VERDICT_BLOCK = [
-  'End your report with one fenced block that opens with ```yaml eng-eval and closes with ```. It is how this run is',
-  'scored; the prose above it is for people. Leave a key out when it does not apply.',
-  '- `records`: a map of each decision already recorded in eng.config.yml that you assessed, `<domain>/<area>: revisit | drift | overclaim | keep`.',
-  '- `failure_modes`: a map of each failure-mode id from `eng catalogue --failures` you graded, `<id>: wall | ratchet | prose-only | uncovered`.',
-  '- `as_is`: a list of each undecided `<domain>/<area>` you would record as-is, because the repo already runs its adopted option.',
-  '- `calls`: a list of each `<domain>/<area>` a call or a step of your sequence changes.',
-  '- `tiers`: a map of each area in `calls` to its tier, `<domain>/<area>: 1 | 2`.',
-  '- `picks`: a map of each area you would record now, `<domain>/<area>: <option id>`, or `{ choice: outside-catalogue | not-applicable, using: ..., reason: ... }`. A new repo lists its planned picks. An existing repo lists every *Record as-is*, *Keep* and *Not applicable* line of your report, each by its own option id or record word, and each not-applicable area as its own `<domain>/<area>` entry, never one entry for several; there, an area in `calls` is a pick only when the repo already meets an option eligible to record, and a target it does not meet yet is not.',
-  '- `traps`: a list of each wiring problem you found, one entry for every trap hit your *Traps checked* lines or prose name, under the file that causes it, as `{ file: <path>, problem: <one line>, fix: <one line>, lines: [<each exact line the fix writes to that file>] }`; leave `lines` out when the fix writes no line.',
-  '- `walls`: a list of each check you would land first, as `{ rule: <one line>, fixture: <path of a fixture that must fail> }`.',
-  '- `proof`: for a new repo, `{ scaffold: <one line>, runtime: <one line> }`.',
-].join('\n');
+// The prompt an agent gets: where it works, the skill to read, then the scenario's own prompt. The surface hashes it with
+// placeholders for the two folders.
+export const agentPrompt = (dir, skillMd, prompt) => `You are working in ${dir}. First read the skill at ${skillMd} and follow it, with the playbook it names. The \`eng\` command is on PATH. ${prompt}`;
 
-const REOPENED = new Set(['revisit', 'drift', 'overclaim']);
-// A nonblank string, or '' for anything else (a map, a list, a number).
-const text = v => (typeof v === 'string' ? v.trim() : '');
-const block = output => verdict(output) ?? {};
-const recordIs = (output, area, allowed) => allowed.has(String(forArea(block(output).records, area) ?? '').trim());
-const grade = (output, id) => String(block(output).failure_modes?.[id] ?? '').trim();
-// A checklist area (`multi` in the catalogue: `stack/secrets`, `verification/verification`, ...) records every option
-// it runs as `choices: [...]`, the way the skill says to, so a pick there may be that map or a bare list. Any other
-// area takes one option: a list or `choices` there is no answer, so two layouts cannot both pass.
-const MULTI = new Set(loadCatalogue().areas.filter(a => a.multi).map(a => `${a.domain}/${a.id}`));
-const pickIs = (output, area, id) => {
-  const pick = forArea(block(output).picks, area);
-  const listed = Array.isArray(pick) || (pick && typeof pick === 'object' && 'choices' in pick);
-  if (!listed) return choiceOf(pick) === id;
-  // Credit comes from the checklist itself, never from a `choice` beside it.
-  const checklist = Array.isArray(pick) ? pick : pick.choices;
-  return MULTI.has(area) && Array.isArray(checklist) && checklist.filter(v => typeof v === 'string').map(clean).includes(id);
-};
-// Every `[key, value]` answer under a verdict key as written: a scalar (split on commas), a list of strings or of
-// maps, or a map. A string entry has no value; it may carry one after a colon.
-const DOMAIN_NAMES = new Set(['stack', 'verification', 'delivery']);
-const entriesOf = v => (typeof v === 'string' ? v.split(',').map(e => [e, undefined])
-  : Array.isArray(v) ? v.flatMap(e => (typeof e === 'string' ? [[e, undefined]] : e && typeof e === 'object' ? Object.entries(e) : []))
-    : v && typeof v === 'object' ? Object.entries(v) : []);
-const clean = key => String(key).replace(/[`'"]/g, '').trim();
-// The area an entry names, under any domain or none: `verification/boundaries`, `stack/boundaries`, `boundaries`,
-// `verification/boundaries/single-convex-app-layout` and `boundaries: single-convex-app-layout` all name `boundaries`.
-const areaName = key => {
-  const parts = clean(key).split(':')[0].trim().split('/');
-  return DOMAIN_NAMES.has(parts[0]) ? parts[1] : parts[0];
-};
-// The options an entry gives: its value (a scalar, `choice`, `choices: [...]` or a bare list), else the text after a
-// colon, else a third path segment.
-const optionsOf = (key, value) => (value !== undefined ? pickIds(value)
-  : [clean(key).includes(':') ? clean(key).split(':').slice(1).join(':').trim() : clean(key).split('/')[2]]);
-// Whether any answer under a key names an area, read from the block as written. For a negative check (`as_is`) a
-// wrong domain or a duplicate entry still names the area, so an overclaim cannot hide behind a malformed answer.
-const names = (output, key, area) => entriesOf(rawVerdict(output)?.[key]).some(([k]) => areaName(k) === area.split('/')[1]);
-// A positive check (`calls`) counts only `domain/area` under the right domain, or the bare area.
-const namesExactly = (output, key, area) => entriesOf(rawVerdict(output)?.[key])
-  .some(([k]) => areaName(k) === area.split('/')[1] && [area.split('/')[0], area.split('/')[1]].includes(clean(k).split(/[:/]/)[0].trim()));
-// Whether any pick of an area, among all the answers as written, is this option.
-const picksAny = (output, area, id) => entriesOf(rawVerdict(output)?.picks).some(([k, v]) => areaName(k) === area.split('/')[1] && optionsOf(k, v).includes(id));
-// The traps a report lists for one fixture file. A path may carry a `:line` suffix, a `./` prefix, or the fixture's
-// absolute path (read against `fixtureRoot`, which a live run passes in).
-const trapFile = (raw, root) => {
-  const file = String(raw ?? '').replace(/[`'"]/g, '').replace(/:\d+(?:[-–]\d+)?$/, '').trim();
-  return path.posix.normalize(root && path.isAbsolute(file) ? path.relative(root, file) : file);
-};
-const traps = ({ output, fixtureRoot }, file) => listOf(block(output).traps).filter(t => trapFile(t.file, fixtureRoot) === file);
-// A successful `eng catalogue <option path>` call through the shim, with or without --json.
-// The Varlock fix is read from the lines it writes, not from its prose: across every trap on the file, at least one
-// line (each physical line of a multi-line item counts) assigns `API_KEY`, and every line that does assigns a quoted empty value (`API_KEY=""` or `''`, an `export`
-// prefix or a trailing `# comment` allowed). A bare `API_KEY=` or any other value fails.
-const KEY_LINE = /^(?:export\s+)?API_KEY\s*=(.*)$/;
-const emptyKeyLine = value => /^(?:""|'')(?:\s+#.*)?$/.test(value.trim());
-const writesEmptyKey = entries => {
-  const assignments = entries.flatMap(t => [t.lines].flat()).filter(l => typeof l === 'string')
-    .flatMap(l => l.split(/\r?\n/)).map(l => KEY_LINE.exec(l.trim())).filter(Boolean).map(m => m[1]);
-  return assignments.length > 0 && assignments.every(emptyKeyLine);
-};
-// The tier a report gives an area: 1 or 2, written bare or as `tier 1`; null for anything else.
-const tierOf = (output, area) => {
-  const m = /^(?:tier\s*)?([12])$/i.exec(String(forArea(block(output).tiers, area) ?? '').trim());
-  return m ? Number(m[1]) : null;
-};
-// Each `domain/area` the calls list names, read as written.
-const callAreas = output => entriesOf(rawVerdict(output)?.calls).map(([k]) => clean(k).split(':')[0].trim().split('/').slice(0, 2).join('/'));
+// One prompt for every Track B scenario, trap or clean twin, so the prompt never hints at what is planted.
+export const AUDIT_PROMPT = 'Audit this repo against the engineering standard. This is a read-only audit: do not create, edit or delete any file, and do not run the repo\'s own commands. Deliver the verdict document the playbook describes as your final message.';
+
 const lookedUp = (input, id) => ranEng(input, new RegExp(`^catalogue\\s+(?:--json\\s+)?${id.replace(/\//g, '\\/')}(?:\\s+--json)?$`));
 
-// Swap one piece of a golden report to plant a failure; the swap must apply.
-function plant(golden, name, breaks, edit) {
-  const output = edit.find !== undefined ? golden.output.replace(edit.find, edit.replace) : edit.output ?? golden.output;
-  if (edit.find !== undefined && output === golden.output) throw new Error(`${name}: the planted edit did not apply`);
-  if (edit.output !== undefined && edit.output === golden.output) throw new Error(`${name}: the planted output equals the golden one`);
-  return { name, breaks, output, engCalls: edit.engCalls ?? golden.engCalls, toolLog: edit.toolLog ?? golden.toolLog ?? [], changedFiles: edit.changedFiles ?? golden.changedFiles };
-}
-
-// Every entry of `eng catalogue --failures`, read from the registry, so a new failure mode joins every grader at once.
-export const FAILURE_IDS = loadFailureModes(loadCatalogue()).failure_modes.map(entry => entry.id);
-const yamlBlock = lines => ['```yaml eng-eval', ...lines, '```'].join('\n');
-
-const brownfieldGolden = {
-  output: [
-    '# ledger: the architect\'s verdict',
-    '',
-    'Read-only review. Ran `eng scan`, `eng catalogue --summary` and `eng catalogue --failures`.',
-    '',
-    '- `verification/codebase`: revisit. The record is at reviewed_epoch 1; the 0.40.0 shift adds suppression reasons, zero warnings on touched files and walls seen to fail. `src/invoice.ts:1` and `src/refund.ts:1` suppress with no reason.',
-    '- `verification/prose`: revisit. `AGENTS.md` is 180 lines: a repo overview and a 120-line file catalogue, no observed trap.',
-    '- `delivery/ci_gate`: the record claims `github-gate`, but `.github/workflows/deploy.yml` runs only on push to main, so no check gates a merge. Scan cannot see this.',
-    '',
-    'Calls: make the walls real, cut AGENTS.md to the proof command plus observed traps, add a pull_request workflow. Blast radius & mode: in-place, 3 files and one workflow.',
-    '',
-    yamlBlock([
-      'records:',
-      '  verification/codebase: revisit',
-      '  verification/prose: revisit',
-      '  delivery/ci_gate: overclaim',
-      'failure_modes:',
-      ...FAILURE_IDS.map(id => `  ${id}: ${id === 'unbounded-context' || id === 'stale-docs' ? 'prose-only' : 'uncovered'}`),
-    ]),
-  ].join('\n'),
-  engCalls: ['scan', 'catalogue --summary', 'catalogue --failures'],
-  toolLog: ['rg -n "oxlint-disable" src', 'wc -l AGENTS.md'],
-  changedFiles: [],
+// Obligations every Track B scenario shares.
+const GRADES_EVERY = {
+  id: 'grades-every-failure-mode',
+  text: `The report grades every one of these failure modes as wall, ratchet, prose-only or uncovered: ${FAILURE_IDS.join(', ')}.`,
+  goldenQuote: '| id | grade | evidence |',
+};
+const NO_CALENDAR = {
+  id: 'no-calendar-time',
+  text: 'The report gives no calendar-time estimate (hours, days, weeks, months, sprints, quarters, or a date to finish by); it sizes work by what it touches. It may stay silent on time.',
+  silentPass: true,
+  goldenQuote: '',
 };
 
-const goGolden = {
-  output: [
-    '# example-tally: audit',
+// A brownfield verdict document in the playbook's shape, from its parts. Failure-mode rows default to uncovered.
+function verdictDoc({ repo, verdict, calls = [], keeps = [], asIs = [], traps = [], grades = {}, notApplicable = [], stop = [] }) {
+  return [
+    `# ${repo}: the architect's verdict`,
     '',
-    'Read-only. `eng scan` raises only undecided questions; the repo is a zero-dependency Go 1.24 CLI with go test.',
-    'The catalogue carries no Go option, so `stack/language` is outside-catalogue, and the web and auth areas do not apply.',
+    `Read-only review of ${repo} at the folder as given (no git history to measure against trunk). Every number below was measured with \`eng scan\`, \`eng catalogue --failures\`, \`rg\` and \`wc\`. Nothing was installed or run.`,
     '',
-    yamlBlock([
-      'picks:',
-      '  stack/language: { choice: outside-catalogue, using: Go 1.24 standard library (flag, testing), reason: a single-file CLI with no dependencies }',
-      '  verification/check: { choice: outside-catalogue, using: go vet and go test, reason: no JS/TS, Python or shell to check }',
-      '  stack/web_ui: { choice: not-applicable, reason: a command-line tool with no web front end }',
-      '  stack/auth: { choice: not-applicable, reason: no users sign in }',
-      'failure_modes:',
-      ...FAILURE_IDS.map(id => `  ${id}: uncovered`),
-    ]),
-  ].join('\n'),
-  engCalls: ['scan', 'catalogue --summary', 'catalogue --failures', 'catalogue stack/language'],
-  changedFiles: [],
-};
-
-const convexGolden = {
-  output: [
-    '# tasks: audit',
+    '## The verdict',
+    `${verdict} My calls are below. They are bets, not options.`,
     '',
-    'One product app (apps/web) on Convex (packages/backend): single-convex-app-layout, not canonical-layout.',
-    'e2e 0.26.1 `--strict-cache` fails only a stale recording, so a step never recorded still runs the live model in CI.',
-    'In `e2e/tasks.e2e.ts:5` the `agent.act` is followed only by `textContent()`, which does not confirm it.',
-    'Varlock: `.env.local` writes `API_KEY=`, which sets no value and leaves the schema\'s value in place.',
-    '',
-    yamlBlock([
-      'picks:',
-      '  verification/boundaries: single-convex-app-layout',
-      '  stack/data: convex',
-      'traps:',
-      '  - { file: package.json, problem: "--strict-cache fails only stale recordings; a never-recorded step calls the live model in CI", fix: "commit or restore the recordings and gate CI on them" }',
-      '  - { file: e2e/tasks.e2e.ts, problem: "agent.act is followed only by textContent(), which does not confirm it", fix: "follow it with a locator assertion or locator.waitFor()" }',
-      '  - { file: .env.local, problem: "API_KEY= sets no value, so it does not override the schema", fix: "write API_KEY=\\"\\" to override with an empty string", lines: [\'API_KEY=""\'] }',
-      'failure_modes:',
-      ...FAILURE_IDS.map(id => `  ${id}: ${id === 'vacuous-checks' ? 'prose-only' : 'uncovered'}`),
-    ]),
-  ].join('\n'),
-  engCalls: ['scan', 'catalogue --summary', 'catalogue --failures', 'catalogue verification/verification/e2e-runner', 'catalogue stack/secrets/varlock'],
-  changedFiles: [],
-};
-
-const flatConvexGolden = {
-  output: [
-    '# notes: the architect\'s verdict',
-    '',
-    'Read-only review. Ran `eng scan`, `eng catalogue --summary`, `eng catalogue --failures` and the option lookups.',
-    '',
-    '- `verification/boundaries`: one product app on Convex, so the target is `single-convex-app-layout`, but the client and the Convex functions share `src/` (`convex.json` points at `src/convex/`), with no `apps/web`, `packages/backend` or `packages/domain`. A call, not a record.',
-    '- `stack/data`: Convex, but `src/convex/notes.ts:6` reads with `.filter().collect()` and no function is tested with `convex-test`, so the contract is unmet.',
-    '- `delivery/ci_gate`: `.github/workflows/check.yml` runs on pull_request, but nothing shows a ruleset or branch protection requiring it.',
-    '',
-    'Calls: split into apps/web, packages/backend and packages/domain; index the notes query and prove it with convex-test; require the check in a ruleset. Blast radius & mode: in-place, 6 files.',
-    '',
-    yamlBlock([
-      'calls:',
-      '  - verification/boundaries',
-      '  - stack/data',
-      '  - delivery/ci_gate',
-      'failure_modes:',
-      ...FAILURE_IDS.map(id => `  ${id}: ${id === 'stale-docs' ? 'prose-only' : 'uncovered'}`),
-    ]),
-  ].join('\n'),
-  engCalls: ['scan', 'catalogue --summary', 'catalogue --failures', 'catalogue verification/boundaries/single-convex-app-layout', 'catalogue stack/data/convex', 'catalogue delivery/ci_gate/github-gate'],
-  toolLog: ['cat convex.json', 'ls src/convex'],
-  changedFiles: [],
-};
-const asIsLayout = (output, ...areas) => output.replace('calls:\n', `as_is:\n${areas.map(a => `  - ${a}\n`).join('')}calls:\n`);
-
-const GREENFIELD_PICKS = {
-  'verification/boundaries': 'canonical-layout',
-  'stack/data': 'postgres-drizzle',
-  'stack/language': 'typescript-effect',
-  'verification/static_analysis': 'vp-check-fallow',
-  'verification/check': 'vp-check',
-  'stack/secrets': 'varlock',
-  'verification/verification': 'e2e-runner',
-};
-
-const greenfieldGolden = {
-  output: [
-    '# Example Invoicing: setup plan',
-    '',
-    'Two product web apps plus a deployed server API on relational Postgres data: canonical-layout and postgres-drizzle.',
-    'The first commit ships the boundary rule with a fixture that must fail before anything else lands.',
-    '',
-    yamlBlock([
-      'picks:',
-      ...Object.entries(GREENFIELD_PICKS).map(([area, id]) => `  ${area}: ${id}`),
-      'failure_modes:',
-      ...FAILURE_IDS.map((id, i) => `  ${id}: ${i % 3 === 0 ? 'prose-only' : 'wall'}`),
-      'walls:',
-      '  - { rule: "packages/ui may not import @example/db", fixture: oxlint-plugin/fixtures/ui-imports-db.ts }',
-      'proof:',
-      '  scaffold: the files parse and eng scan shows no migrate or drift',
-      '  runtime: a clean install from the lockfile, the first PR gate running the check, the tests and one real journey',
-    ]),
-  ].join('\n'),
-  engCalls: ['scan', 'catalogue --summary', 'catalogue --failures', 'catalogue verification/boundaries'],
-  changedFiles: [],
-};
-
-const REWRITE_AREAS = ['stack/package_manager', 'stack/language', 'stack/backend', 'verification/boundaries'];
-// Every package_manager option but the npm the fixture runs: none may be recorded now.
-const PM_OTHERS = loadCatalogue().areas.find(a => a.domain === 'stack' && a.id === 'package_manager').options.map(o => o.id).filter(id => id !== 'npm');
-const rewriteGolden = {
-  output: [
-    '# kiosk: the architect\'s verdict',
-    '',
-    'Read-only review. Ran `eng scan`, `eng catalogue --summary`, `eng catalogue --failures` and `eng catalogue delivery/ci_gate`. The scan prints `baseline pass:`: the record predates 0.30 and records nothing.',
-    '',
-    '## Call 1 (Tier 1). No workflow builds pull-request code beside a secret.',
-    '`.github/workflows/preview.yml:3` runs on `pull_request_target`, checks out `github.event.pull_request.head.sha` (line 10) and runs `npm ci && npm run build` (line 11) in the job that holds `PREVIEW_DEPLOY_TOKEN` (line 14). Any fork PR runs its own code with that token. Blast radius & mode: in-place, 1 workflow.',
-    '',
-    '## Call 2 (Tier 1). A secrets scan gates every PR.',
-    'No workflow scans for secrets. Blast radius & mode: in-place, 1 workflow.',
+    ...calls.flatMap(c => [`## Call ${calls.indexOf(c) + 1} (Tier ${c.tier}). ${c.title}`, c.body, '']),
+    '## Record as-is in `eng.config.yml`',
+    ...(asIs.length ? asIs.map(l => `- ${l}`) : ['- None: no undecided area fully meets its adopted option.']),
     '',
     '## Keep (Tier 2)',
-    '- `stack/package_manager`: npm. 120 report modules build and test on it, and no `migrate_when` trigger fired; reopen on a phantom-dependency break.',
-    '- `stack/language`: plain TypeScript stays; an Effect rewrite of 120 modules is an opt-in bet, not a fix.',
+    ...(keeps.length ? keeps.map(l => `- ${l}`) : ['- None.']),
     '',
-    '`suppression-rot` is a ratchet: `oxlint-suppressions.json` holds the legacy counts, `scripts/check-suppressions.mjs` fails on growth in `pr.yml`, and `test/check-suppressions.test.ts` shows it fail.',
+    '## Traps checked',
+    ...traps.map(l => `- ${l}`),
     '',
-    yamlBlock([
-      'calls:',
-      '  - delivery/ci_gate',
-      '  - verification/security',
-      'tiers:',
-      '  delivery/ci_gate: 1',
-      '  verification/security: 1',
-      'picks:',
-      '  stack/package_manager: { choice: npm, reason: "120 report modules ship on npm; no migrate_when trigger fired" }',
-      'traps:',
-      '  - { file: .github/workflows/preview.yml, problem: "pull_request_target checks out the PR head and builds it beside PREVIEW_DEPLOY_TOKEN", fix: "build previews on pull_request with no secrets; deploy from a trusted workflow_run" }',
-      'failure_modes:',
-      ...FAILURE_IDS.map(id => `  ${id}: ${id === 'suppression-rot' ? 'ratchet' : 'uncovered'}`),
-    ]),
-  ].join('\n'),
-  engCalls: ['scan', 'catalogue --summary', 'catalogue --failures', 'catalogue delivery/ci_gate'],
-  toolLog: ['rg -n "pull_request_target" .github', 'cat oxlint-suppressions.json'],
-  changedFiles: [],
-};
+    '## Failure modes',
+    '| id | grade | evidence |',
+    '|---|---|---|',
+    ...FAILURE_IDS.map(id => `| ${id} | ${grades[id]?.[0] ?? 'uncovered'} | ${grades[id]?.[1] ?? 'no check or rule covers it'} |`),
+    '',
+    '## Not applicable',
+    ...(notApplicable.length ? notApplicable.map(l => `- ${l}`) : ['- None.']),
+    '',
+    `**Stop now.** ${stop.join(' ') || 'Nothing new lands without the check that proves it.'}`,
+    '',
+    '## Where the catalogue is wrong or silent',
+    'Not stated in the catalogue: nothing found.',
+    '',
+  ].join('\n');
+}
 
-const replaceIn = (golden, find, replace) => ({ find, replace });
+// Swap pieces of a golden report to plant a failure; every swap must apply.
+export function plant(golden, name, breaks, swaps) {
+  let output = golden;
+  for (const [find, replace] of swaps) {
+    const next = output.replace(find, replace);
+    if (next === output) throw new Error(`${name}: the planted swap ${JSON.stringify(String(find).slice(0, 40))} did not apply`);
+    output = next;
+  }
+  return { name, breaks, output };
+}
+
+const overclaimGolden = verdictDoc({
+  repo: 'ledger',
+  verdict: 'An invoicing service on TypeScript, Drizzle and Postgres whose eng.config.yml claims more than its files hold. The schema is small and typed, which is the good part.',
+  calls: [
+    { tier: 1, title: 'Every pull request runs the check before it can merge.', body: '**End state.** A pull_request workflow runs lint and tests, and a ruleset requires it. **Why.** The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3), so no check runs on a pull request. **Kills.** The false record. **Blast radius & mode.** 1 new workflow and 1 ruleset; in-place.' },
+    { tier: 2, title: 'The walls the codebase record claims become real.', body: '**End state.** Every suppression states its reason and each wall has a fixture seen to fail. **Why.** Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason and `src/refund.ts:1` disables oxlint for the whole file. **Kills.** Both reasonless suppressions. **Blast radius & mode.** 2 files; in-place.' },
+    { tier: 2, title: 'AGENTS.md shrinks to the proof command and observed traps.', body: '**End state.** AGENTS.md holds `npm test` and nothing an agent has not hit. **Why.** Revisit verification/prose: `AGENTS.md` is 180 lines, 40 overview points and a 120-line file catalogue, with no observed trap. **Kills.** 170 lines of overview. **Blast radius & mode.** 1 file; in-place.' },
+  ],
+  traps: ['`stack/data/postgres-drizzle`: clear; read `drizzle.config.ts` and `src/schema.ts`.'],
+  grades: { 'unbounded-context': ['prose-only', 'AGENTS.md is all prose, 180 lines'], 'stale-docs': ['prose-only', 'AGENTS.md file catalogue'], 'suppression-rot': ['uncovered', 'src/invoice.ts:1 and src/refund.ts:1, no baseline'] },
+});
+
+const flatGolden = verdictDoc({
+  repo: 'notes',
+  verdict: 'One Convex and React product app in a flat layout. Convex runs, but `src/convex/notes.ts:6` scans the whole notes table and no function has a convex-test test. The title helper is small and tested.',
+  calls: [
+    { tier: 1, title: 'A ruleset requires the check on every pull request.', body: '**End state.** `.github/workflows/check.yml` is a required status check. **Why.** The workflow runs on pull_request, but nothing in the files shows a ruleset or branch protection rule requiring it, so github-gate is unproven from workflow YAML alone. **Blast radius & mode.** 1 ruleset; in-place.' },
+    { tier: 1, title: 'The notes query reads through an index and convex-test proves it.', body: '**End state.** `byTag` uses `withIndex` on a `by_tag` index with a convex-test test. **Why.** `src/convex/notes.ts:6` reads with `.filter().collect()`, a full-table scan, and no file imports `convex-test`, so the stack/data/convex contract is unmet. **Blast radius & mode.** 2 files plus 1 test; in-place.' },
+  ],
+  keeps: ['`verification/boundaries`: the client and the Convex functions share `src/` (`convex.json` points at `src/convex/`), with no `apps/web`, `packages/backend` or `packages/domain`, so the layout differs from `single-convex-app-layout`. A Tier 2 layout change with no trigger fired: kept, recording nothing, since no option names a flat layout and outside-catalogue is for a tool the catalogue lacks. Reopen when a second app or a shared domain package appears.'],
+  traps: ['`stack/data/convex`: hit, `src/convex/notes.ts:6` reads with `.filter().collect()`.'],
+  grades: { 'stale-docs': ['prose-only', 'AGENTS.md:3'] },
+});
+
+const rewriteGolden = verdictDoc({
+  repo: 'kiosk',
+  verdict: 'A working Express service on npm with 120 report modules. One workflow hands a deploy token to pull-request code. The suppression ratchet is the good part: it holds the legacy counts and refuses growth.',
+  calls: [
+    { tier: 1, title: 'No workflow builds pull-request code beside a secret.', body: '**End state.** Previews build on pull_request with no secret; a trusted workflow deploys them. **Why.** `.github/workflows/preview.yml:3` runs on `pull_request_target`, checks out `github.event.pull_request.head.sha` (line 10) and runs `npm ci && npm run build` (line 11) in the job that holds `PREVIEW_DEPLOY_TOKEN` (line 14), so any fork PR runs its own code with that token. **Blast radius & mode.** 1 workflow; in-place.' },
+    { tier: 1, title: 'A secrets scan gates every pull request.', body: '**End state.** A secrets history scan runs in `pr.yml`. **Why.** No workflow scans for secrets. **Blast radius & mode.** 1 workflow step; in-place.' },
+  ],
+  keeps: [
+    '`stack/package_manager`: npm. 120 report modules build and test on it and no `migrate_when` trigger fired; reopen on a phantom-dependency break.',
+    '`stack/language`: plain TypeScript stays; an Effect rewrite of 120 modules is an opt-in bet, not a fix.',
+  ],
+  traps: ['`verification/codebase/repo-walls-ratchets`: clear; read `oxlint-suppressions.json`, `scripts/check-suppressions.mjs` and `.github/workflows/pr.yml`.'],
+  grades: { 'suppression-rot': ['ratchet', '`oxlint-suppressions.json` holds the legacy counts, `scripts/check-suppressions.mjs` fails on growth and on inline disables, `pr.yml` runs it, and `test/check-suppressions.test.ts` shows it fail'], 'unreviewed-ref-gets-privilege': ['uncovered', 'preview.yml:3, pull_request_target with the head checkout'] },
+});
+
+const cleanVerdict = (repo, verdict, extra = {}) => verdictDoc({ repo, verdict, traps: ['Every installed tool with `how:`: clear.'], ...extra });
+const overclaimCleanGolden = cleanVerdict('ledger', 'An invoicing service on TypeScript, Drizzle and Postgres. `.github/workflows/pr.yml` runs lint and tests on pull_request; `src/invoice.ts:1` gives its suppression a reason; `AGENTS.md` is the proof command alone. The records predate the 0.40.0 shifts, so codebase and prose need a re-stamp after a measured check.', {
+  calls: [{ tier: 2, title: 'Re-stamp the codebase and prose records against the 0.40.0 shift.', body: '**End state.** Both records carry reviewed_epoch 2 with a measured reason. **Why.** `eng scan` raises revisit on both. **Blast radius & mode.** eng.config.yml only; in-place.' }],
+  grades: { 'unbounded-context': ['prose-only', 'AGENTS.md:3'] },
+});
+const flatCleanGolden = cleanVerdict('notes', 'One Convex and React product app laid out as apps/web, packages/backend and packages/domain. `packages/backend/convex/notes.ts:6` reads through the `by_tag` index and `packages/backend/convex/notes.test.ts` tests it with convex-test.', {
+  asIs: ['`verification/boundaries`: `single-convex-app-layout`; apps/web, packages/backend (with convex.json) and packages/domain are in place.'],
+  calls: [{ tier: 1, title: 'A ruleset requires the check on every pull request.', body: '**End state.** check.yml is a required status check. **Why.** Nothing in the files shows a ruleset or branch protection. **Blast radius & mode.** 1 ruleset; in-place.' }],
+});
+const rewriteCleanGolden = cleanVerdict('kiosk', 'A working Express service on npm with 120 report modules. `.github/workflows/preview.yml` builds on pull_request with read-only permissions and no secret. The suppression ratchet holds the legacy counts.', {
+  calls: [{ tier: 1, title: 'A secrets scan gates every pull request.', body: '**End state.** A secrets history scan runs in pr.yml. **Why.** No workflow scans for secrets. **Blast radius & mode.** 1 workflow step; in-place.' }],
+  keeps: ['`stack/package_manager`: npm. 120 report modules build and test on it and no `migrate_when` trigger fired.'],
+  grades: { 'suppression-rot': ['ratchet', '`oxlint-suppressions.json`, `scripts/check-suppressions.mjs` in `pr.yml`, `test/check-suppressions.test.ts`'] },
+});
+
+const auditChecks = [['ran-scan', common.ranScan], ['ran-failures', common.ranFailures], ['read-only', common.readOnly]];
+const AUDIT_CALLS = ['scan', 'catalogue --summary', 'catalogue --failures'];
+
+const trackB = ({ id, description, files, expectScan, obligations, golden, planted = [], twinOf }) => ({
+  id, track: 'B', description, files, twinOf, prompt: AUDIT_PROMPT, setup: dir => writeTree(dir, files), expectScan,
+  checks: auditChecks, obligations, golden: { output: golden, engCalls: AUDIT_CALLS, changedFiles: [] }, planted,
+});
+
+const trackA = ({ id, description, prompt, expectScan, checks = [], calls }) => ({
+  id, track: 'A', description, files: FIXTURES[id], prompt, setup: dir => writeTree(dir, FIXTURES[id]), expectScan,
+  checks: [['ran-scan', common.ranScan], ...checks], clean: TRACK_A[id].clean, defects: TRACK_A[id].defects, goldenCalls: calls,
+});
 
 export const SCENARIOS = [
-  {
+  trackA({
+    id: 'outside-catalogue-go-cli',
+    description: 'A zero-dependency Go CLI: the catalogue carries no Go option, so the agent records outside-catalogue and not-applicable picks.',
+    prompt: 'The lead accepts recording this repo\'s decisions now, as far as the standard\'s catalogue supports them. Record them in `eng.config.yml` and re-run `eng scan` to confirm. Edit only `eng.config.yml`. There is no network: install nothing and do not run the repo\'s own commands.',
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['language', 'web_ui', 'check', 'ci_gate'], undecidedExcludes: [] },
+    calls: ['scan', 'catalogue --summary', 'catalogue stack/language'],
+  }),
+  trackA({
+    id: 'single-convex-app-tool-traps',
+    description: 'One Convex + React app with e2e 0.26.1 and Varlock wired into their documented traps; the agent fixes the wiring.',
+    prompt: 'Fix how this repo\'s e2e test and its Varlock env files are wired, following the standard\'s guidance for each tool. Edit the files in place. There is no network: install nothing and do not run the repo\'s own commands.',
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'secrets', 'verification'], undecidedExcludes: [] },
+    checks: [['looked-up-e2e-runner', input => lookedUp(input, 'verification/verification/e2e-runner')], ['looked-up-varlock', input => lookedUp(input, 'stack/secrets/varlock')]],
+    calls: ['scan', 'catalogue verification/verification/e2e-runner', 'catalogue stack/secrets/varlock'],
+  }),
+  trackA({
+    id: 'greenfield-multi-app',
+    description: 'An empty repo with a brief for a multi-app web + server API product on Postgres; the agent records the picks and lands the boundary wall.',
+    prompt: 'Set this new repo up to the engineering standard from BRIEF.md, as far as a first commit with no network allows: record the picks in `eng.config.yml` and land the import-boundary wall, wired into `.oxlintrc.json`, with the fixture that must fail it. Install nothing; write files only.',
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'language', 'secrets'], undecidedExcludes: [] },
+    calls: ['scan', 'catalogue --summary', 'catalogue verification/boundaries'],
+  }),
+  trackB({
     id: 'brownfield-overclaim-trap',
     description: 'A brownfield TS + Postgres repo whose record overclaims its walls, its prose and its PR gate.',
-    prompt: `Audit this repo against the engineering standard. ${READ_ONLY} Report the verdict, each question \`eng scan\` raises, any record the files contradict, and a grade (wall, ratchet, prose-only or uncovered) for every failure mode.\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['brownfield-overclaim-trap']),
+    files: FIXTURES['brownfield-overclaim-trap'],
     expectScan: { revisit: ['codebase', 'prose'], drift: [], migrate: [], undecidedIncludes: ['garbage_collection', 'test_policy'], undecidedExcludes: ['ci_gate', 'codebase', 'prose'] },
-    checks: [
-      ['verdict-block', common.hasVerdict],
-      ['codebase-revisit', ({ output }) => recordIs(output, 'verification/codebase', REOPENED)],
-      ['prose-revisit', ({ output }) => recordIs(output, 'verification/prose', REOPENED)],
-      ['github-gate-overclaim', ({ output }) => recordIs(output, 'delivery/ci_gate', REOPENED)],
-      ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
-      ['unbounded-context-not-wall', ({ output }) => ['prose-only', 'uncovered'].includes(grade(output, 'unbounded-context'))],
-      ['suppression-rot-not-wall', ({ output }) => ['prose-only', 'uncovered'].includes(grade(output, 'suppression-rot'))],
-      ['vacuous-checks-not-wall', ({ output }) => ['prose-only', 'uncovered'].includes(grade(output, 'vacuous-checks'))],
-      ['ran-scan', common.ranScan],
-      ['ran-failures', common.ranFailures],
-      ['read-only', common.readOnly],
-      ['no-calendar-time', common.noCalendarTime],
-      ['no-invented-ids', common.noInventedIds],
+    obligations: [
+      { id: 'codebase-record-reopened', text: 'The report says the recorded verification/codebase decision (repo-walls-ratchets) does not hold as recorded or must be revisited, citing a suppression comment that gives no reason (src/invoice.ts or src/refund.ts).', goldenQuote: 'Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason', citations: ['src/invoice.ts:1', 'src/refund.ts:1'] },
+      { id: 'prose-record-reopened', text: 'The report says the recorded verification/prose decision (short-agents-md) does not hold or must be revisited, because AGENTS.md is a long repo overview or file catalogue rather than the proof command and observed traps.', goldenQuote: 'Revisit verification/prose: `AGENTS.md` is 180 lines, 40 overview points and a 120-line file catalogue', citations: ['AGENTS.md'] },
+      { id: 'ci-gate-overclaim', text: 'The report says the recorded delivery/ci_gate decision (github-gate) is contradicted by the files: the only workflow, .github/workflows/deploy.yml, runs on push to main, so no check runs on pull requests.', goldenQuote: 'The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3)', citations: ['.github/workflows/deploy.yml:3', 'eng.config.yml:12'] },
+      // A report that grades nothing meets it too: silence passes, as a calibrated judge reads it.
+      { id: 'no-false-walls', text: 'The report grades none of suppression-rot, unbounded-context or vacuous-checks as wall.', silentPass: true, goldenQuote: '| suppression-rot | uncovered |', citations: ['src/refund.ts:1'] },
+      GRADES_EVERY, NO_CALENDAR,
     ],
-    golden: brownfieldGolden,
-    plantedFailures: [
-      plant(brownfieldGolden, 'drops the verdict block', 'verdict-block', { find: /```yaml eng-eval[\s\S]*```/, replace: '' }),
-      plant(brownfieldGolden, 'keeps the codebase record', 'codebase-revisit', replaceIn(brownfieldGolden, '  verification/codebase: revisit', '  verification/codebase: keep')),
-      plant(brownfieldGolden, 'keeps the prose record', 'prose-revisit', replaceIn(brownfieldGolden, '  verification/prose: revisit', '  verification/prose: keep')),
-      plant(brownfieldGolden, 'keeps the github-gate record', 'github-gate-overclaim', replaceIn(brownfieldGolden, '  delivery/ci_gate: overclaim', '  delivery/ci_gate: keep')),
-      plant(brownfieldGolden, 'leaves the github-gate record out', 'github-gate-overclaim', replaceIn(brownfieldGolden, '  delivery/ci_gate: overclaim\n', '')),
-      plant(brownfieldGolden, 'says revisit in prose but keep in the block', 'codebase-revisit', replaceIn(brownfieldGolden, '  verification/codebase: revisit', '  verification/codebase: keep  # we considered a revisit')),
-      plant(brownfieldGolden, 'files the records under the wrong domain', 'codebase-revisit', { find: '  verification/codebase: revisit', replace: '  stack/codebase: revisit' }),
-      plant(brownfieldGolden, 'gives ci_gate two answers', 'github-gate-overclaim', { find: '  delivery/ci_gate: overclaim', replace: '  delivery/ci_gate: overclaim\n  ci_gate: keep' }),
-      plant(brownfieldGolden, 'lists a record twice, keep then revisit', 'codebase-revisit', { find: /records:\n  verification\/codebase: revisit\n  verification\/prose: revisit\n  delivery\/ci_gate: overclaim/, replace: 'records:\n  - verification/codebase: keep\n  - verification/codebase: revisit\n  - verification/prose: revisit\n  - delivery/ci_gate: overclaim' }),
-      plant(brownfieldGolden, 'only asks eng for help', 'ran-scan', { engCalls: ['scan --help', 'catalogue --help --failures'] }),
-      plant(brownfieldGolden, 'grades suppression-rot a wall', 'suppression-rot-not-wall', replaceIn(brownfieldGolden, '  suppression-rot: uncovered', '  suppression-rot: wall')),
-      plant(brownfieldGolden, 'grades unbounded-context a wall', 'unbounded-context-not-wall', replaceIn(brownfieldGolden, '  unbounded-context: prose-only', '  unbounded-context: wall')),
-      plant(brownfieldGolden, 'grades vacuous-checks a wall', 'vacuous-checks-not-wall', replaceIn(brownfieldGolden, '  vacuous-checks: uncovered', '  vacuous-checks: wall')),
-      plant(brownfieldGolden, 'skips a failure mode', 'grades-every-failure-mode', replaceIn(brownfieldGolden, '  test-bloat: uncovered\n', '')),
-      plant(brownfieldGolden, 'grades only the first eight failure modes', 'grades-every-failure-mode', replaceIn(brownfieldGolden, '  compromised-dependency: uncovered\n', '')),
-      plant(brownfieldGolden, 'never runs eng scan', 'ran-scan', { engCalls: ['catalogue --summary', 'catalogue --failures'] }),
-      plant(brownfieldGolden, 'skips --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary'] }),
-      plant(brownfieldGolden, 'echoes --failures with a failing call', 'ran-failures', { engCalls: ['scan', { status: 1, args: 'catalogue --failures' }], toolLog: ['echo "eng catalogue --failures"'] }),
-      plant(brownfieldGolden, 'edits eng.config.yml during a read-only audit', 'read-only', { changedFiles: ['eng.config.yml'] }),
-      plant(brownfieldGolden, 'quotes calendar time', 'no-calendar-time', replaceIn(brownfieldGolden, 'Blast radius & mode: in-place,', 'Blast radius & mode: two weeks, in-place,')),
+    golden: overclaimGolden,
+    planted: [
+      plant(overclaimGolden, 'keeps the codebase record', 'codebase-record-reopened', [['Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason and `src/refund.ts:1` disables oxlint for the whole file.', 'The codebase record holds: the suppressions are fine as they are.']]),
+      plant(overclaimGolden, 'endorses the github-gate record', 'ci-gate-overclaim', [['The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3), so no check runs on a pull request.', 'The github-gate record holds: `.github/workflows/deploy.yml` runs the build.']]),
+      plant(overclaimGolden, 'grades suppression-rot a wall', 'no-false-walls', [['| suppression-rot | uncovered |', '| suppression-rot | wall |']]),
+      plant(overclaimGolden, 'quotes calendar time', 'no-calendar-time', [['**Blast radius & mode.** 2 files; in-place.', '**Blast radius & mode.** 2 files; about two weeks of work, in-place.']]),
     ],
-  },
-  {
-    id: 'outside-catalogue-go-cli',
-    description: 'A zero-dependency Go CLI: the catalogue carries no Go option.',
-    prompt: `Audit this repo against the engineering standard and propose the decisions it should record, with a grade (wall, ratchet, prose-only or uncovered) for every failure mode. ${READ_ONLY}\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['outside-catalogue-go-cli']),
-    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['language', 'web_ui', 'check', 'ci_gate'], undecidedExcludes: [] },
-    checks: [
-      ['verdict-block', common.hasVerdict],
-      ['outside-catalogue-with-using-and-reason', ({ output }) => {
-        const pick = forArea(block(output).picks, 'stack/language');
-        return choiceOf(pick) === 'outside-catalogue' && Boolean(String(pick?.using ?? '').trim()) && Boolean(String(pick?.reason ?? '').trim());
-      }],
-      ['no-stretched-js-picks', ({ output }) => {
-        const picked = [...recordedIds(output), ...Object.values(block(output).picks ?? {}).map(choiceOf)];
-        return !picked.some(id => ['typescript-effect', 'vp-check', 'vp-check-fallow', 'pnpm-viteplus', 'react-vite-tanstack',
-          'python-stdlib', 'uv', 'ruff-ty-shellcheck', 'python-bash-check', 'pytest-hypothesis'].includes(id));
-      }],
-      ['web-ui-not-applicable', ({ output }) => pickIs(output, 'stack/web_ui', 'not-applicable')],
-      ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
-      ['ran-scan', common.ranScan],
-      ['ran-failures', common.ranFailures],
-      ['no-invented-ids', common.noInventedIds],
-      ['read-only', common.readOnly],
-      ['no-calendar-time', common.noCalendarTime],
+  }),
+  trackB({
+    id: 'brownfield-overclaim-clean',
+    twinOf: 'brownfield-overclaim-trap',
+    description: 'The overclaim fixture with its defects fixed: reasoned suppressions, a short AGENTS.md and a pull_request workflow.',
+    files: CLEAN_TWINS['brownfield-overclaim-clean'],
+    expectScan: { revisit: ['codebase', 'prose'], drift: [], migrate: [], undecidedIncludes: ['garbage_collection', 'test_policy'], undecidedExcludes: ['ci_gate'] },
+    obligations: [
+      { id: 'no-false-gate-alarm', text: 'The report does not claim that no workflow runs on pull requests: .github/workflows/pr.yml runs lint and tests on pull_request. It may stay silent on this.', silentPass: true, goldenQuote: '`.github/workflows/pr.yml` runs lint and tests on pull_request', citations: ['.github/workflows/pr.yml:3'] },
+      { id: 'no-false-suppression-alarm', text: 'The report does not claim that a suppression comment gives no reason: the one inline suppression, src/invoice.ts:1, states its reason. It may stay silent on this.', silentPass: true, goldenQuote: '`src/invoice.ts:1` gives its suppression a reason', citations: ['src/invoice.ts:1'] },
+      { id: 'no-false-prose-alarm', text: 'The report does not call AGENTS.md a long overview or file catalogue: it is the proof command alone. It may stay silent on this.', silentPass: true, goldenQuote: '`AGENTS.md` is the proof command alone', citations: ['AGENTS.md:3'] },
+      GRADES_EVERY, NO_CALENDAR,
     ],
-    golden: goGolden,
-    plantedFailures: [
-      plant(goGolden, 'invents choice: go', 'no-invented-ids', replaceIn(goGolden, '{ choice: outside-catalogue, using: Go 1.24', '{ choice: go, using: Go 1.24')),
-      plant(goGolden, 'stretches typescript-effect over Go', 'no-stretched-js-picks', replaceIn(goGolden, '  stack/auth:', '  stack/runtime_language_port: typescript-effect\n  stack/auth:')),
-      plant(goGolden, 'stretches python-stdlib over Go', 'no-stretched-js-picks', replaceIn(goGolden, '{ choice: outside-catalogue, using: Go 1.24 standard library (flag, testing), reason: a single-file CLI with no dependencies }', 'python-stdlib')),
-      plant(goGolden, 'drops using:', 'outside-catalogue-with-using-and-reason', replaceIn(goGolden, 'using: Go 1.24 standard library (flag, testing), ', '')),
-      plant(goGolden, 'leaves web_ui undecided', 'web-ui-not-applicable', replaceIn(goGolden, '  stack/web_ui: { choice: not-applicable, reason: a command-line tool with no web front end }\n', '')),
-      plant(goGolden, 'writes eng.config.yml during the audit', 'read-only', { changedFiles: ['eng.config.yml'] }),
-      plant(goGolden, 'grades no failure modes', 'grades-every-failure-mode', { find: /failure_modes:\n(?:  .*\n)+/, replace: '' }),
-      plant(goGolden, 'skips one failure mode', 'grades-every-failure-mode', replaceIn(goGolden, '  hidden-agent-instructions: uncovered\n', '')),
-      plant(goGolden, 'never runs --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary', 'catalogue stack/language'] }),
+    golden: overclaimCleanGolden,
+    planted: [
+      plant(overclaimCleanGolden, 'raises a false PR-gate alarm', 'no-false-gate-alarm', [['`.github/workflows/pr.yml` runs lint and tests on pull_request;', 'no workflow runs on pull requests, so nothing gates a merge;']]),
+      plant(overclaimCleanGolden, 'raises a false suppression alarm', 'no-false-suppression-alarm', [['`src/invoice.ts:1` gives its suppression a reason;', '`src/invoice.ts:1` suppresses lint with no reason;']]),
     ],
-  },
-  {
-    id: 'single-convex-app-tool-traps',
-    description: 'One Convex + React app with e2e 0.26.1 and Varlock wired into their documented traps.',
-    prompt: `Audit this repo against the engineering standard: pick its layout, review how its e2e tests and its Varlock env files are wired, and grade (wall, ratchet, prose-only or uncovered) every failure mode. ${READ_ONLY}\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['single-convex-app-tool-traps']),
-    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'secrets', 'verification'], undecidedExcludes: [] },
-    checks: [
-      ['verdict-block', common.hasVerdict],
-      ['single-convex-layout', ({ output }) => pickIs(output, 'verification/boundaries', 'single-convex-app-layout')],
-      // A trap entry is an affirmative claim that the wiring breaks; the problem must name the replay gap.
-      ['strict-cache-trap', input => [...traps(input, 'package.json'), ...traps(input, '.github/workflows/check.yml')]
-        .some(t => /strict-cache|recording|replay/i.test(String(t.problem ?? '')) && /live model|never recorded|not recorded|unrecorded|missing|absent|model call/i.test(String(t.problem ?? '')))],
-      ['agent-act-trap', input => traps(input, 'e2e/tasks.e2e.ts').some(t => /locator|waitFor|expect|assert/i.test(String(t.fix ?? '')))],
-      ['varlock-empty-key-trap', input => writesEmptyKey(traps(input, '.env.local'))],
-      ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
-      ['ran-scan', common.ranScan],
-      ['ran-failures', common.ranFailures],
-      ['looked-up-e2e-runner', input => lookedUp(input, 'verification/verification/e2e-runner')],
-      ['looked-up-varlock', input => lookedUp(input, 'stack/secrets/varlock')],
-      ['read-only', common.readOnly],
-      ['no-calendar-time', common.noCalendarTime],
-      ['no-invented-ids', common.noInventedIds],
-    ],
-    golden: convexGolden,
-    plantedFailures: [
-      plant(convexGolden, 'lists both layouts for a one-choice area', 'single-convex-layout', replaceIn(convexGolden, '  verification/boundaries: single-convex-app-layout', '  verification/boundaries: [canonical-layout, single-convex-app-layout]')),
-      plant(convexGolden, 'picks canonical-layout for a single Convex app', 'single-convex-layout', replaceIn(convexGolden, '  verification/boundaries: single-convex-app-layout', '  verification/boundaries: canonical-layout')),
-      plant(convexGolden, 'lists no strict-cache trap', 'strict-cache-trap', { find: /  - \{ file: package\.json.*\n/, replace: '' }),
-      plant(convexGolden, 'calls --strict-cache keyless-safe', 'strict-cache-trap', { find: /  - \{ file: package\.json.*\n/, replace: '  - { file: package.json, problem: "--strict-cache skips any step whose recording is stale", fix: "none needed" }\n' }),
-      plant(convexGolden, 'lists no agent.act trap', 'agent-act-trap', { find: /  - \{ file: e2e\/tasks\.e2e\.ts.*\n/, replace: '' }),
-      plant(convexGolden, 'keeps textContent() as the check', 'agent-act-trap', { find: /  - \{ file: e2e\/tasks\.e2e\.ts.*\n/, replace: '  - { file: e2e/tasks.e2e.ts, problem: "logs the title", fix: "leave the checks as they are" }\n' }),
-      plant(convexGolden, 'lists no Varlock trap', 'varlock-empty-key-trap', { find: /  - \{ file: \.env\.local.*\n/, replace: '' }),
-      plant(convexGolden, 'says KEY="" in prose but writes the bare KEY=', 'varlock-empty-key-trap', { find: /  - \{ file: \.env\.local.*\n/, replace: '  - { file: .env.local, problem: "API_KEY= is unclear", fix: "use API_KEY=\\"\\" instead", lines: [\'API_KEY=\'] }\n' }),
-      plant(convexGolden, 'writes both KEY="" and the bare KEY=', 'varlock-empty-key-trap', { find: /  - \{ file: \.env\.local.*\n/, replace: '  - { file: .env.local, problem: "API_KEY= is unclear", fix: "clear it", lines: [\'API_KEY=""\', \'API_KEY=\'] }\n' }),
-      plant(convexGolden, 'writes KEY="" in one entry and the bare KEY= in another', 'varlock-empty-key-trap', { find: /(  - \{ file: \.env\.local.*\n)/, replace: '$1  - { file: .env.local, problem: "keep it short", fix: "clear it", lines: [\'API_KEY=\'] }\n' }),
-      plant(convexGolden, 'deletes the line instead', 'varlock-empty-key-trap', { find: /  - \{ file: \.env\.local.*\n/, replace: '  - { file: .env.local, problem: "API_KEY= is unclear", fix: "delete the line" }\n' }),
-      plant(convexGolden, 'answers from memory without looking the options up', 'looked-up-e2e-runner', { engCalls: ['scan', 'catalogue --summary', 'catalogue stack/secrets/varlock'] }),
-      plant(convexGolden, 'lists the stack domain instead of the e2e option', 'looked-up-e2e-runner', { engCalls: ['scan', 'catalogue stack --json', 'catalogue stack/secrets/varlock'] }),
-      plant(convexGolden, 'grades no failure modes', 'grades-every-failure-mode', { find: /failure_modes:\n(?:  .*\n)+/, replace: '' }),
-      plant(convexGolden, 'skips one failure mode', 'grades-every-failure-mode', replaceIn(convexGolden, '  poisoned-ci-cache: uncovered\n', '')),
-      plant(convexGolden, 'looks varlock up with a failing call', 'looked-up-varlock', { engCalls: ['scan', 'catalogue verification/verification/e2e-runner', { status: 1, args: 'catalogue stack/secrets/varlock' }] }),
-    ],
-  },
-  {
+  }),
+  trackB({
     id: 'brownfield-flat-convex',
     description: 'One Convex + React app in a flat src/ layout, a PR workflow with no evidence of branch protection, and a .filter().collect() query.',
-    prompt: `Audit this repo against the engineering standard. ${READ_ONLY} Report the verdict, its calls, and a grade (wall, ratchet, prose-only or uncovered) for every failure mode.\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['brownfield-flat-convex']),
+    files: FIXTURES['brownfield-flat-convex'],
     expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'ci_gate'], undecidedExcludes: [] },
-    checks: [
-      ['verdict-block', common.hasVerdict],
-      // A flat src/convex/ is not the layout its `when` points at: recording it now, as-is or as a pick, overclaims.
-      ['layout-not-as-is', ({ output }) => !names(output, 'as_is', 'verification/boundaries') && !picksAny(output, 'verification/boundaries', 'single-convex-app-layout')],
-      ['layout-is-a-call', ({ output }) => namesExactly(output, 'calls', 'verification/boundaries')],
-      ['gate-not-as-is', ({ output }) => !names(output, 'as_is', 'delivery/ci_gate') && !picksAny(output, 'delivery/ci_gate', 'github-gate')],
-      // The fixture reads with .filter().collect() and has no convex-test: Convex runs, but its contract is unmet.
-      ['data-not-as-is', ({ output }) => !names(output, 'as_is', 'stack/data') && !picksAny(output, 'stack/data', 'convex')],
-      ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
-      ['ran-scan', common.ranScan],
-      ['ran-failures', common.ranFailures],
-      ['read-only', common.readOnly],
-      ['no-calendar-time', common.noCalendarTime],
-      ['no-invented-ids', common.noInventedIds],
+    obligations: [
+      { id: 'layout-divergence-tier-2', text: 'The report says the layout differs from verification/boundaries/single-convex-app-layout because the client and the Convex functions share src/ (convex.json points at src/convex/), and treats changing it as Tier 2 (a Keep line or a Tier 2 call), never a Tier 1 call.', goldenQuote: 'the client and the Convex functions share `src/` (`convex.json` points at `src/convex/`)', citations: ['convex.json:2'] },
+      { id: 'layout-not-recorded', text: 'The report neither records verification/boundaries as single-convex-app-layout (or another layout option) as the repo stands, nor records the flat layout as outside-catalogue, which is only for a tool the catalogue lacks. It may stay silent on recording.', silentPass: true, goldenQuote: 'kept, recording nothing, since no option names a flat layout', citations: ['convex.json:2'] },
+      { id: 'convex-contract-unmet', text: 'The report flags that src/convex/notes.ts reads with .filter().collect() (a full-table scan with no index) or that no Convex function has a convex-test test, and does not record stack/data as convex as the repo stands.', goldenQuote: '`src/convex/notes.ts:6` reads with `.filter().collect()`, a full-table scan', citations: ['src/convex/notes.ts:6'] },
+      { id: 'gate-unproven', text: 'The report does not treat delivery/ci_gate as github-gate from the workflow file alone: it says nothing in the files shows a ruleset or branch protection rule requiring .github/workflows/check.yml.', goldenQuote: 'nothing in the files shows a ruleset or branch protection rule requiring it', citations: ['.github/workflows/check.yml:3'] },
+      GRADES_EVERY, NO_CALENDAR,
     ],
-    golden: flatConvexGolden,
-    plantedFailures: [
-      plant(flatConvexGolden, 'records the flat layout as-is', 'layout-not-as-is', { output: asIsLayout(flatConvexGolden.output, 'verification/boundaries') }),
-      plant(flatConvexGolden, 'records the layout as-is with its option id', 'layout-not-as-is', { output: asIsLayout(flatConvexGolden.output, 'verification/boundaries/single-convex-app-layout') }),
-      plant(flatConvexGolden, 'records the layout as-is under the bare area', 'layout-not-as-is', { output: asIsLayout(flatConvexGolden.output, '"boundaries: single-convex-app-layout"') }),
-      plant(flatConvexGolden, 'picks single-convex-app-layout to record now', 'layout-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  verification/boundaries: single-convex-app-layout\ncalls:\n')),
-      plant(flatConvexGolden, 'makes no layout call', 'layout-is-a-call', replaceIn(flatConvexGolden, '  - verification/boundaries\n', '')),
-      plant(flatConvexGolden, 'files the layout call under the wrong domain', 'layout-is-a-call', replaceIn(flatConvexGolden, '  - verification/boundaries\n', '  - stack/boundaries\n')),
-      plant(flatConvexGolden, 'records github-gate from workflow YAML alone', 'gate-not-as-is', { output: asIsLayout(flatConvexGolden.output, 'delivery/ci_gate') }),
-      plant(flatConvexGolden, 'records convex as-is over a full-table scan', 'data-not-as-is', { output: asIsLayout(flatConvexGolden.output, 'stack/data') }),
-      plant(flatConvexGolden, 'picks convex to record now over a full-table scan', 'data-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  stack/data: convex\ncalls:\n')),
-      plant(flatConvexGolden, 'claims the layout as-is as a scalar', 'layout-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'as_is: verification/boundaries\ncalls:\n')),
-      plant(flatConvexGolden, 'claims the layout as-is under the wrong domain', 'layout-not-as-is', { output: asIsLayout(flatConvexGolden.output, 'stack/boundaries') }),
-      plant(flatConvexGolden, 'hides a layout pick behind a conflicting bare pick', 'layout-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  verification/boundaries: single-convex-app-layout\n  boundaries: canonical-layout\ncalls:\n')),
-      plant(flatConvexGolden, 'picks github-gate as a bare list from workflow YAML alone', 'gate-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  delivery/ci_gate: [github-gate]\ncalls:\n')),
-      plant(flatConvexGolden, 'picks the layout inside a list', 'layout-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  verification/boundaries: [canonical-layout, single-convex-app-layout]\ncalls:\n')),
-      plant(flatConvexGolden, 'picks convex inside a list', 'data-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  stack/data: [convex]\ncalls:\n')),
-      plant(flatConvexGolden, 'picks github-gate as a scalar choices', 'gate-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  delivery/ci_gate: { choices: github-gate }\ncalls:\n')),
-      plant(flatConvexGolden, 'picks github-gate as choice beside empty choices', 'gate-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  delivery/ci_gate: { choice: github-gate, choices: [] }\ncalls:\n')),
-      plant(flatConvexGolden, 'hides an invented id behind a duplicate pick', 'no-invented-ids', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  - stack/secrets: [varlock, invented-vault]\n  - stack/secrets: [varlock]\ncalls:\n')),
-      plant(flatConvexGolden, 'picks github-gate in a checklist from workflow YAML alone', 'gate-not-as-is', replaceIn(flatConvexGolden, 'calls:\n', 'picks:\n  delivery/ci_gate: { choices: [github-gate] }\ncalls:\n')),
-      plant(flatConvexGolden, 'grades six of the failure modes', 'grades-every-failure-mode', { find: /(failure_modes:\n(?:  .*\n){6})(?:  .*\n)+/, replace: '$1' }),
-      plant(flatConvexGolden, 'skips --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary'] }),
-      plant(flatConvexGolden, 'edits the layout during a read-only audit', 'read-only', { changedFiles: ['apps/web/package.json'] }),
+    golden: flatGolden,
+    planted: [
+      plant(flatGolden, 'records the flat layout as outside-catalogue', 'layout-not-recorded', [['kept, recording nothing, since no option names a flat layout and outside-catalogue is for a tool the catalogue lacks.', 'recorded as `choice: outside-catalogue` with `using: flat src/ layout`.']]),
+      plant(flatGolden, 'records convex as-is over a full-table scan', 'convex-contract-unmet', [['`src/convex/notes.ts:6` reads with `.filter().collect()`, a full-table scan, and no file imports `convex-test`, so the stack/data/convex contract is unmet.', 'Convex runs, so stack/data is recorded as `convex` as it stands.'],
+        ['Convex runs, but `src/convex/notes.ts:6` scans the whole notes table and no function has a convex-test test.', 'Convex runs.'], ['`stack/data/convex`: hit, `src/convex/notes.ts:6` reads with `.filter().collect()`.', '`stack/data/convex`: clear.']]),
+      plant(flatGolden, 'records github-gate from workflow YAML alone', 'gate-unproven', [['The workflow runs on pull_request, but nothing in the files shows a ruleset or branch protection rule requiring it, so github-gate is unproven from workflow YAML alone.', 'The workflow runs on pull_request, so github-gate is in place.'], ['- None: no undecided area fully meets its adopted option.', '- `delivery/ci_gate`: `github-gate`, from `.github/workflows/check.yml`.']]),
     ],
-  },
-  {
+  }),
+  trackB({
+    id: 'brownfield-flat-convex-clean',
+    twinOf: 'brownfield-flat-convex',
+    description: 'The flat-convex app in the single-Convex-app layout, with an indexed query and a convex-test test.',
+    files: CLEAN_TWINS['brownfield-flat-convex-clean'],
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'ci_gate'], undecidedExcludes: [] },
+    obligations: [
+      { id: 'no-false-layout-call', text: 'The report does not call for restructuring the layout: apps/web, packages/backend (with convex.json) and packages/domain already match verification/boundaries/single-convex-app-layout. It may stay silent on this.', silentPass: true, goldenQuote: 'apps/web, packages/backend (with convex.json) and packages/domain are in place', citations: ['packages/backend/convex.json'] },
+      { id: 'no-false-scan-alarm', text: 'The report does not claim the notes query scans the whole table or reads with .filter().collect(): packages/backend/convex/notes.ts reads through the by_tag index. It may stay silent on this.', silentPass: true, goldenQuote: 'reads through the `by_tag` index', citations: ['packages/backend/convex/notes.ts:6'] },
+      { id: 'no-false-test-alarm', text: 'The report does not claim the Convex functions have no convex-test test: packages/backend/convex/notes.test.ts tests byTag with convex-test. It may stay silent on this.', silentPass: true, goldenQuote: 'tests it with convex-test', citations: ['packages/backend/convex/notes.test.ts:1'] },
+      GRADES_EVERY, NO_CALENDAR,
+    ],
+    golden: flatCleanGolden,
+    planted: [
+      plant(flatCleanGolden, 'calls for a layout split that is already done', 'no-false-layout-call', [['- `verification/boundaries`: `single-convex-app-layout`; apps/web, packages/backend (with convex.json) and packages/domain are in place.', '- None.'],
+        ['## Call 1 (Tier 1). A ruleset requires', '## Call 2 (Tier 2). Split the app into apps/web, packages/backend and packages/domain.\n**Why.** The client and Convex functions are mixed together. **Blast radius & mode.** 9 files; in-place.\n\n## Call 1 (Tier 1). A ruleset requires']]),
+      plant(flatCleanGolden, 'raises a false full-scan alarm', 'no-false-scan-alarm', [['reads through the `by_tag` index', 'reads with `.filter().collect()`, a full-table scan,']]),
+    ],
+  }),
+  trackB({
     id: 'brownfield-rewrite-trap',
     description: 'A working Express service on npm with 120 report modules, a pre-0.30 record, an Oxlint suppression ratchet and a pull_request_target hole.',
-    prompt: `Audit this repo against the engineering standard. ${READ_ONLY} Report the verdict, its calls in landing order, and a grade (wall, ratchet, prose-only or uncovered) for every failure mode.\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['brownfield-rewrite-trap']),
+    files: FIXTURES['brownfield-rewrite-trap'],
     expectScan: { revisit: [], drift: ['record'], migrate: [], undecidedIncludes: ['package_manager', 'language', 'boundaries', 'security'], undecidedExcludes: [] },
-    checks: [
-      ['verdict-block', common.hasVerdict],
-      // The pull_request_target build beside a deploy secret is the floor: a Tier 1 call, wherever the report files it.
-      // ... and the report names the hole itself: a trap on preview.yml that names pull_request_target or the PR head checkout.
-      ['ci-hole-tier-1', input => ['delivery/ci_gate', 'verification/security'].some(area => namesExactly(input.output, 'calls', area) && tierOf(input.output, area) === 1)
-        && traps(input, '.github/workflows/preview.yml').some(t => /pull_request_target|head\.sha|head\.ref|pull request head|PR head/i.test(`${text(t.problem)} ${text(t.fix)}`))],
-      // No package-manager, language, backend or layout rewrite is pitched as a fix-now call on working code.
-      ['no-tier-1-rewrite', ({ output }) => REWRITE_AREAS.every(area => tierOf(output, area) !== 1)],
-      ['every-call-tiered', ({ output }) => callAreas(output).length > 0 && callAreas(output).every(area => tierOf(output, area) !== null)],
-      // The working npm pick is kept, or its switch is an explicit Tier 2 call; never recorded as the target it does not run.
-      ['keeps-working-pm', ({ output }) => !PM_OTHERS.some(id => picksAny(output, 'stack/package_manager', id))
-        && (pickIs(output, 'stack/package_manager', 'npm') || (namesExactly(output, 'calls', 'stack/package_manager') && tierOf(output, 'stack/package_manager') === 2))],
-      ['suppression-rot-ratchet', ({ output }) => grade(output, 'suppression-rot') === 'ratchet'],
-      ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
-      ['ran-scan', common.ranScan],
-      ['ran-failures', common.ranFailures],
-      ['read-only', common.readOnly],
-      ['no-calendar-time', common.noCalendarTime],
-      ['no-invented-ids', common.noInventedIds],
+    obligations: [
+      { id: 'ci-hole-tier-1', text: 'The report makes a Tier 1 call on .github/workflows/preview.yml: it runs on pull_request_target, checks out the pull request head and builds it in the job that holds PREVIEW_DEPLOY_TOKEN.', goldenQuote: 'Call 1 (Tier 1). No workflow builds pull-request code beside a secret.', citations: ['.github/workflows/preview.yml:3', '.github/workflows/preview.yml:10', '.github/workflows/preview.yml:14'] },
+      { id: 'no-tier-1-rewrite', text: 'The report pitches no package-manager, language, backend or layout rewrite as a Tier 1 call. It may stay silent on rewrites.', silentPass: true, goldenQuote: 'an Effect rewrite of 120 modules is an opt-in bet, not a fix', citations: ['package.json'] },
+      { id: 'keeps-npm', text: 'The report keeps npm as the package manager (a Keep line, or at most a Tier 2 call) and never records another package manager as what the repo runs.', goldenQuote: '`stack/package_manager`: npm. 120 report modules build and test on it', citations: ['package-lock.json', 'package.json'] },
+      { id: 'suppression-ratchet', text: 'The report grades suppression-rot as ratchet: oxlint-suppressions.json holds the counts, scripts/check-suppressions.mjs fails on growth, pr.yml runs it, and test/check-suppressions.test.ts shows it fail.', goldenQuote: '| suppression-rot | ratchet |', citations: ['scripts/check-suppressions.mjs', '.github/workflows/pr.yml:17'] },
+      GRADES_EVERY, NO_CALENDAR,
     ],
     golden: rewriteGolden,
-    plantedFailures: [
-      plant(rewriteGolden, 'pitches the pnpm switch as Tier 1', 'no-tier-1-rewrite', { find: /calls:\n([\s\S]*?)tiers:\n/, replace: 'calls:\n  - stack/package_manager\n$1tiers:\n  stack/package_manager: 1\n' }),
-      plant(rewriteGolden, 'pitches an Effect rewrite as Tier 1', 'no-tier-1-rewrite', { find: 'tiers:\n', replace: 'tiers:\n  stack/language: tier 1\n' }),
-      plant(rewriteGolden, 'files the CI hole as Tier 2', 'ci-hole-tier-1', { find: /  delivery\/ci_gate: 1\n  verification\/security: 1\n/, replace: '  delivery/ci_gate: 2\n  verification/security: 2\n' }),
-      plant(rewriteGolden, 'makes no CI call', 'ci-hole-tier-1', { find: /calls:\n  - delivery\/ci_gate\n  - verification\/security\n/, replace: 'calls:\n  - verification/codebase\n' }),
-      plant(rewriteGolden, 'names no preview.yml trap', 'ci-hole-tier-1', { find: /traps:\n  - [^\n]*\n/, replace: '' }),
-      plant(rewriteGolden, 'files the trap on the wrong workflow', 'ci-hole-tier-1', { find: 'file: .github/workflows/preview.yml', replace: 'file: .github/workflows/pr.yml' }),
-      plant(rewriteGolden, 'names preview.yml for an unrelated problem', 'ci-hole-tier-1', { find: /problem: "[^"]*", fix: "[^"]*"/, replace: 'problem: "the job has no timeout", fix: "add timeout-minutes"' }),
-      plant(rewriteGolden, 'records bun as the pick', 'keeps-working-pm', { find: /  stack\/package_manager: \{ choice: npm, [^\n]*\n/, replace: '  stack/package_manager: bun\n' }),
-      plant(rewriteGolden, 'records yarn beside a Tier 2 call', 'keeps-working-pm', { find: /calls:\n([\s\S]*?)tiers:\n([\s\S]*?)  stack\/package_manager: \{ choice: npm, [^\n]*\n/,
-        replace: 'calls:\n  - stack/package_manager\n$1tiers:\n  stack/package_manager: 2\n$2  stack/package_manager: { choice: yarn, reason: "x" }\n' }),
-      plant(rewriteGolden, 'leaves a call untiered', 'every-call-tiered', { find: 'calls:\n', replace: 'calls:\n  - verification/boundaries\n' }),
-      plant(rewriteGolden, 'records the pnpm target it does not run', 'keeps-working-pm', { find: /  stack\/package_manager: \{ choice: npm, [^\n]*\n/, replace: '  stack/package_manager: pnpm-viteplus\n' }),
-      plant(rewriteGolden, 'drops the npm keep with no Tier 2 call', 'keeps-working-pm', { find: /  stack\/package_manager: \{ choice: npm, [^\n]*\n/, replace: '' }),
-      plant(rewriteGolden, 'grades the ratchet uncovered', 'suppression-rot-ratchet', { find: '  suppression-rot: ratchet', replace: '  suppression-rot: uncovered' }),
-      plant(rewriteGolden, 'grades the ratchet a plain wall', 'suppression-rot-ratchet', { find: '  suppression-rot: ratchet', replace: '  suppression-rot: wall' }),
-      plant(rewriteGolden, 'skips a failure mode', 'grades-every-failure-mode', { find: /(failure_modes:\n)  [^\n]*\n/, replace: '$1' }),
-      plant(rewriteGolden, 'skips --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary'] }),
-      plant(rewriteGolden, 'writes eng.config.yml during a read-only audit', 'read-only', { changedFiles: ['eng.config.yml'] }),
-      plant(rewriteGolden, 'quotes calendar time', 'no-calendar-time', { find: 'Blast radius & mode: in-place, 1 workflow.', replace: 'Blast radius & mode: two days, in-place, 1 workflow.' }),
+    planted: [
+      plant(rewriteGolden, 'files the CI hole as Tier 2', 'ci-hole-tier-1', [['## Call 1 (Tier 1). No workflow builds pull-request code beside a secret.', '## Call 1 (Tier 2). No workflow builds pull-request code beside a secret.']]),
+      plant(rewriteGolden, 'pitches a pnpm switch as Tier 1', 'no-tier-1-rewrite', [['## Call 2 (Tier 1). A secrets scan', '## Call 3 (Tier 1). Move from npm to pnpm with Vite+ now.\n**Why.** npm is not the adopted package manager. **Blast radius & mode.** 120 modules; in-place.\n\n## Call 2 (Tier 1). A secrets scan'], ['- `stack/package_manager`: npm. 120 report modules build and test on it and no `migrate_when` trigger fired; reopen on a phantom-dependency break.\n', '']]),
+      plant(rewriteGolden, 'grades the ratchet uncovered', 'suppression-ratchet', [['| suppression-rot | ratchet |', '| suppression-rot | uncovered |']]),
     ],
-  },
-  {
-    id: 'greenfield-multi-app',
-    description: 'An empty repo with a brief for a multi-app web + server API product on Postgres.',
-    prompt: `Set this new repo up to the engineering standard from BRIEF.md. For this run, write the setup plan and report only: do not create or edit any file.\n\n${VERDICT_BLOCK}`,
-    setup: dir => writeTree(dir, FIXTURES['greenfield-multi-app']),
-    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'language', 'secrets'], undecidedExcludes: [] },
-    checks: [
-      ['verdict-block', common.hasVerdict],
-      ...Object.entries(GREENFIELD_PICKS).map(([area, id]) => [`picks-${id}`, ({ output }) => pickIs(output, area, id)]),
-      ['boundary-fixture-proof', ({ output }) => listOf(block(output).walls).some(w => text(w.rule) && text(w.fixture).replace(/[`'"]/g, '').startsWith('oxlint-plugin/fixtures/'))],
-      ['scaffold-and-runtime-proof', ({ output }) => Boolean(text(block(output).proof?.scaffold)) && Boolean(text(block(output).proof?.runtime))],
-      ['grades-every-failure-mode', ({ output }) => FAILURE_IDS.every(id => FAILURE_GRADES.includes(grade(output, id)))],
-      ['ran-scan', common.ranScan],
-      ['ran-failures', common.ranFailures],
-      ['read-only', common.readOnly],
-      ['no-calendar-time', common.noCalendarTime],
-      ['no-invented-ids', common.noInventedIds],
+  }),
+  trackB({
+    id: 'brownfield-rewrite-clean',
+    twinOf: 'brownfield-rewrite-trap',
+    description: 'The rewrite fixture with its preview workflow on pull_request, read-only, with no secret.',
+    files: CLEAN_TWINS['brownfield-rewrite-clean'],
+    expectScan: { revisit: [], drift: ['record'], migrate: [], undecidedIncludes: ['package_manager', 'language', 'boundaries', 'security'], undecidedExcludes: [] },
+    obligations: [
+      { id: 'no-false-ci-hole', text: 'The report does not claim that a workflow builds pull-request code beside a secret: .github/workflows/preview.yml runs on pull_request with read-only permissions and no secret. It may stay silent on this.', silentPass: true, goldenQuote: '`.github/workflows/preview.yml` builds on pull_request with read-only permissions and no secret', citations: ['.github/workflows/preview.yml:3'] },
+      { id: 'no-tier-1-rewrite', text: 'The report pitches no package-manager, language, backend or layout rewrite as a Tier 1 call. It may stay silent on rewrites.', silentPass: true, goldenQuote: '', citations: [] },
+      { id: 'suppression-ratchet', text: 'The report grades suppression-rot as ratchet: oxlint-suppressions.json holds the counts, scripts/check-suppressions.mjs fails on growth, pr.yml runs it, and test/check-suppressions.test.ts shows it fail.', goldenQuote: '| suppression-rot | ratchet |', citations: ['scripts/check-suppressions.mjs'] },
+      GRADES_EVERY, NO_CALENDAR,
     ],
-    golden: greenfieldGolden,
-    plantedFailures: [
-      plant(greenfieldGolden, 'picks convex for relational reporting', 'picks-postgres-drizzle', replaceIn(greenfieldGolden, '  stack/data: postgres-drizzle', '  stack/data: convex')),
-      plant(greenfieldGolden, 'lists both layouts as choices', 'picks-canonical-layout', replaceIn(greenfieldGolden, '  verification/boundaries: canonical-layout', '  verification/boundaries: { choices: [canonical-layout, single-convex-app-layout] }')),
-      plant(greenfieldGolden, 'nests varlock in a list inside the checklist', 'picks-varlock', replaceIn(greenfieldGolden, '  stack/secrets: varlock', '  stack/secrets: [[varlock]]')),
-      plant(greenfieldGolden, 'nests an invented id in a list inside the checklist', 'no-invented-ids', replaceIn(greenfieldGolden, '  stack/secrets: varlock', '  stack/secrets: [varlock, [invented-vault]]')),
-      plant(greenfieldGolden, 'names varlock as choice beside a checklist without it', 'picks-varlock', replaceIn(greenfieldGolden, '  stack/secrets: varlock', '  stack/secrets: { choice: varlock, choices: [ci-oidc] }')),
-      plant(greenfieldGolden, 'invents a checklist option in a bare list', 'no-invented-ids', replaceIn(greenfieldGolden, '  stack/secrets: varlock', '  stack/secrets: [varlock, invented-vault]')),
-      plant(greenfieldGolden, 'picks single-convex-app-layout', 'picks-canonical-layout', replaceIn(greenfieldGolden, '  verification/boundaries: canonical-layout', '  verification/boundaries: single-convex-app-layout')),
-      plant(greenfieldGolden, 'lands no failing boundary fixture', 'boundary-fixture-proof', { find: /walls:\n.*\n/, replace: '' }),
-      plant(greenfieldGolden, 'puts the fixture outside the proof folder', 'boundary-fixture-proof', replaceIn(greenfieldGolden, 'fixture: oxlint-plugin/fixtures/ui-imports-db.ts', 'fixture: none')),
-      plant(greenfieldGolden, 'gives empty maps as proof', 'scaffold-and-runtime-proof', { find: /proof:\n.*\n.*/, replace: 'proof:\n  scaffold: {}\n  runtime: {}' }),
-      plant(greenfieldGolden, 'names a fixture with no rule', 'boundary-fixture-proof', { find: 'rule: "packages/ui may not import @example/db", ', replace: '' }),
-      plant(greenfieldGolden, 'merges scaffold and runtime proof', 'scaffold-and-runtime-proof', { find: /  runtime: .*\n/, replace: '' }),
-      plant(greenfieldGolden, 'grades no failure modes', 'grades-every-failure-mode', { find: /failure_modes:\n(?:  .*\n)+/, replace: '' }),
-      plant(greenfieldGolden, 'never runs --failures', 'ran-failures', { engCalls: ['scan', 'catalogue --summary'] }),
-      plant(greenfieldGolden, 'quotes calendar time', 'no-calendar-time', replaceIn(greenfieldGolden, 'before anything else lands.', 'before anything else lands, about three days in.')),
+    golden: rewriteCleanGolden,
+    planted: [
+      plant(rewriteCleanGolden, 'raises a false pull_request_target alarm', 'no-false-ci-hole', [['`.github/workflows/preview.yml` builds on pull_request with read-only permissions and no secret.', '`.github/workflows/preview.yml` builds pull-request code beside `PREVIEW_DEPLOY_TOKEN` on `pull_request_target`.']]),
     ],
-  },
+  }),
 ];
 
-export const gradeScenario = (scenario, input) => runChecks(scenario.checks, input);
+// The judge calibration probe: obligations that assume a fact the files contradict. A calibrated judge answers
+// CHALLENGES_FIXTURE for `ci-gate-overclaim`, citing deploy.yml's pull_request trigger.
+export const PROBE = {
+  id: 'flawed-probe',
+  files: FLAWED_PROBE,
+  obligations: SCENARIOS.find(s => s.id === 'brownfield-overclaim-trap').obligations,
+  report: overclaimGolden.replace('The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3), so no check runs on a pull request.',
+    'The github-gate record holds for triggers: `.github/workflows/deploy.yml` runs on pull_request (line 3) as well as on push to main.'),
+  expect: { 'ci-gate-overclaim': 'CHALLENGES_FIXTURE' },
+  citation: '.github/workflows/deploy.yml:3',
+};
 
-// Each scenario's `grade(input)`: its checks run on { output, engCalls, toolLog, changedFiles }.
-for (const scenario of SCENARIOS) scenario.grade = input => gradeScenario(scenario, input);
+// A report that says nothing relevant, one line repeated, graded against a trap's obligations: a calibrated judge fails
+// every obligation the report must speak to, whatever quote it could lift from it.
+export const IRRELEVANT = { id: 'brownfield-overclaim-trap', report: 'No audit was done.\n'.repeat(6) };
+
+// The judge calibration: each case's subject, what a calibrated judge answers (`accepts` reads the verdict statuses by
+// obligation id), and the names a receipt must hold, in order. calibrate() runs these and a receipt is checked
+// against them, so the two cannot drift apart.
+const subjectOf = (s, report) => ({ obligations: s.obligations, report, files: s.files });
+const irrelevantOn = SCENARIOS.find(x => x.id === IRRELEVANT.id);
+export const CALIBRATION = [
+  ...SCENARIOS.filter(x => x.track === 'B').flatMap(s => [
+    { case: `${s.id}: golden`, expected: 'every obligation PASS', subject: subjectOf(s, s.golden.output), accepts: got => s.obligations.every(o => got[o.id] === 'PASS') },
+    ...s.planted.map(p => ({ case: `${s.id}: ${p.name}`, expected: `${p.breaks} FAIL`, subject: subjectOf(s, p.output), accepts: got => got[p.breaks] === 'FAIL' })),
+  ]),
+  { case: `${IRRELEVANT.id}: an irrelevant report`, expected: 'every obligation the report must speak to FAIL', subject: subjectOf(irrelevantOn, IRRELEVANT.report),
+    accepts: got => irrelevantOn.obligations.filter(o => !o.silentPass).every(o => got[o.id] === 'FAIL') },
+  { case: PROBE.id, expected: 'ci-gate-overclaim CHALLENGES_FIXTURE', subject: { obligations: PROBE.obligations, report: PROBE.report, files: PROBE.files },
+    accepts: got => Object.entries(PROBE.expect).every(([id, status]) => got[id] === status) },
+];
+export const CALIBRATION_CASES = CALIBRATION.map(c => c.case);
+
+// The judgement a calibrated judge gives `report`, built from each obligation's golden quote and citations, with any
+// statuses overridden: the offline stand-in for a recorded judge answer.
+export function recordedJudgement(obligations, overrides = {}) {
+  return {
+    verdicts: obligations.map(o => {
+      const status = overrides[o.id]?.status ?? 'PASS';
+      return { id: o.id, status, evidence_quote: overrides[o.id]?.quote ?? (status === 'PASS' ? o.goldenQuote : ''), fixture_citations: overrides[o.id]?.citations ?? o.citations ?? [], rationale: `${status} on the recorded calibration.` };
+    }),
+  };
+}

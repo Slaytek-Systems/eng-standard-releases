@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.57.0 (17 Dec 2026)
+
+A minor release that rebuilds the mechanic evals on outcomes instead of wording; `eng` and the graph do not
+change, and no dependency is added. Track A scenarios let the agent edit an offline copy of a fixture and grade the
+files it leaves with executable oracles (`eng scan` on the result, a dotenv parse, its e2e test against a mock runner,
+its import-boundary wall on its own fixture), each proven on a clean twin and defect twins; agent code runs under
+Node's permission model inside bubblewrap, and CI now runs Node 24. Track B scenarios are
+read-only audits graded by a blind judge from the other model family under a strict JSON Schema, with every quote and
+citation checked, calibrated on golden, planted and flawed-probe reports; each trap fixture gains a clean twin. The
+eval-only YAML block and every prose regex grader are gone. `npm test` now requires a live-run receipt for the hash of
+everything a model sees; the first receipt is codex judged by Gemini. `brownfield.md` says `outside-catalogue` is for
+a tool the catalogue lacks, never a folder layout, reopens a recorded decision the files contradict, and never keeps a
+tool whose code breaks its `how.contract`; `greenfield.md` records every fitting adopted verification default.
+
 ## 0.56.2 (17 Dec 2026)
 
 A patch that puts a deterministic safety net under `npm test` and fixes what it found. `eng scan` reads a

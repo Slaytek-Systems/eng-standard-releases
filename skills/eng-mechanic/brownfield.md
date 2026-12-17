@@ -17,9 +17,10 @@ decisive end state backed by numbers you measured, in landing order. A plan some
     CI gates, unguarded data-loss or auth holes, and a `rejected` option whose `why` is a security or data-loss hazard.
     Blast radius never excuses these.
   - **Tier 2, stack, layout and paradigm shifts: an opt-in bet.** A package-manager, monorepo-layout or paradigm rewrite
-    across working code. Default to a *Keep* line: record the working pick (its option id, or `choice: outside-catalogue`
-    with `using:` and `reason:`) with the trigger that reopens it. Make it a call only when a `migrate_when` trigger
-    fired, measured pain argues for it, or the owner asks. Any other `rejected` option in use is a Tier 2 removal call, never a keep.
+    across working code. Default to a *Keep* line with its reopening trigger, recording the pick by its option id, or as
+    `choice: outside-catalogue` with `using:` only for a tool the catalogue lacks; a layout no option names records nothing.
+    Make it a call only when a `migrate_when` trigger fired, measured pain argues for it, or the owner asks. Any other
+    `rejected` option in use is a Tier 2 removal call, never a keep.
   - Greenfield repos and net-new modules take the adopted pick at full strength.
 
 ## Diagnostic instincts
@@ -56,6 +57,11 @@ code, layout and enforcement already satisfy the adopted option's `name` and `ho
 fits. A flat `src/convex/` is not `verification/boundaries/single-convex-app-layout`, which needs `apps/web`,
 `packages/backend` and `packages/domain`. Workflow YAML alone is not `delivery/ci_gate/github-gate`, which needs an
 active ruleset or branch protection rule. A partial match differs from the adopted option: a call or a named step.
+Reopen any recorded decision whose `reason:` or choice the files contradict (a suppression with no reason under
+`repo-walls-ratchets`, an oversized `AGENTS.md` under `short-agents-md`): call it a revisit and cite the evidence. A
+reason after `--` on the suppression itself (`// oxlint-disable-next-line <rule> -- <reason>`) is a stated reason. Never
+keep an adopted tool as-is when its code breaks the option's `how.contract` (`.filter().collect()` on Convex is a Tier 1
+fix), and run `eng catalogue verification/boundaries` before calling a layout unlisted.
 An option eligible to record (never `rejected`) that the repo fully meets is recorded even when a call improves it.
 
 ## 2. Measure what the scan cannot see
@@ -75,7 +81,7 @@ line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each sch
 | Domain shape | Flat folders by file count, largest modules by lines, exported functions with no caller, status flags patched from many places |
 | Process bloat | Files under `docs/`, agent and harness folders, `AGENTS.md` lines with no observed failure behind them or that a check could enforce, its commit count, the most-changed files in `git log` |
 | Verification wiring | Which tests and e2e suites CI actually runs; checks that pin a count instead of a behaviour; for each repo-owned wall, the fixture or test that shows it fail, or none (then its call's first proof step plants a violation and watches the wall fail) |
-| Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), ratchet (a wall on every new line beside a tracked legacy baseline that only shrinks, such as the scan's `ratchet baselines`, with the check that rejects growth seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. Every uncovered one lands in a call or under **Stop now** |
+| Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), ratchet (a wall on every new line beside a tracked legacy baseline that only shrinks, such as the scan's `ratchet baselines`, with the check that rejects growth seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. In a read-only audit, a committed test that makes the growth check fail (cited `path:line`) counts as seen to fail. Every uncovered one lands in a call or under **Stop now** |
 | Dead references | Commands, scripts or tools the docs name that no longer exist |
 | Verification loop | The scan's `pstack:` line: repo `verify-*` and formal verify skills, and whether a schedule runs them and `maintain-verification-skill`. Open each skill and check its feature map against the app's current routes and commands |
 
