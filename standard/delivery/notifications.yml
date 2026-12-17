@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: notifications
+question: "How should this repo's agents and services notify developers and ask them for approvals?"
+epoch: 2
+shifts:
+  - release: "0.56.0"
+    note: >-
+      `slack-one-way` is adopted, so a repo that recorded Slack notices as outside-catalogue records
+      `slack-one-way` instead.
+    wakes: [outside-catalogue]
+options:
+  - id: slack-one-way
+    name: "One-way Slack notices that deep-link back to the agent's workspace, where any reply or approval happens"
+    state: adopted
+    when: "A team already on Slack whose agents and services must tell a developer something happened."
+    why: >-
+      A notice posted to a Slack channel, through an incoming webhook or a bot token, reaches the developer
+      where they already read messages, and its link opens the exact thread, run or pull request in the agent's
+      own workspace. Approvals and replies happen there, in the workspace's native prompts, so Slack never
+      becomes a second control surface an agent has to poll, and a forged or replayed Slack message cannot
+      approve anything. An incoming webhook URL lets anyone who holds it post to its channel, so keep it in the
+      secret store, never in the repo.
+    how:
+      contract: >-
+        Post one JSON message per event, with a `text` field and optional `blocks`, to the webhook URL read
+        from the secret store, linking to the thread, run or pull request where any reply or approval happens.
+      traps:
+        - >-
+          An incoming webhook posts only to the channel chosen when it was installed and cannot delete a message
+          it posted; a notice that must change channel or be removed needs `chat.postMessage` with a bot token.
+        - >-
+          A payload without `text` fails with `no_text`; `invalid_payload` and `action_prohibited` are not
+          retried unchanged.
+      verified_on: "2026-12-17"
+    signal:
+      source: "Production use for agent and operations notices, measured 16 Dec 2026"
+    pointers:
+      docs:
+        - "https://docs.slack.dev/"
+        - "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
+      llms_txt: "https://docs.slack.dev/llms.txt"
+    recheck_when: "The team leaves Slack, or a step needs approval from someone away from the workspace."

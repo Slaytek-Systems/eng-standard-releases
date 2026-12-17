@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: prose
+question: "What should this repo's agent instructions look like?"
+epoch: 2
+shifts:
+  - release: "0.40.0"
+    note: >-
+      Two studies found context files do not reliably raise agent results (arXiv 2602.11988: no general
+      improvement in task success, over 20% more inference cost on average; a REALM 2026 workshop ablation: no
+      measurable change in correctness within its bound), so AGENTS.md moved from
+      a line budget to a rule lifecycle: observed traps only, promoted to checks and then deleted.
+    wakes: [short-agents-md]
+options:
+  - id: short-agents-md
+    name: >-
+      AGENTS.md holds only observed traps, each tied to a real failure, plus the one command that proves a
+      change; no repo overview or file catalogue. A rule that repeats is promoted to a check or hook and then
+      deleted from the prose. CLAUDE.md contains @AGENTS.md. One canonical skills/ folder, symlinked into
+      whichever harness folders the repo uses.
+    state: adopted
+    when: "Any repo that agents work in."
+    why: >-
+      A harness that loads AGENTS.md pays for each line in every session. A study of context files found they
+      do not generally improve task success while adding over 20% to inference cost on average, that repository
+      overviews do not help, and that the files are useful for non-standard coding practices. A second, smaller
+      ablation found context strategy did not measurably move correctness on either of two agents, within a
+      10 to 15 point equivalence bound. So the file
+      keeps only the traps agents have
+      actually hit, and a rule a check can enforce moves into the check.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      docs:
+        - "https://agents.md/"
+        - "https://code.claude.com/docs/en/memory"
+        - "https://arxiv.org/abs/2602.11988"
+        - "https://aclanthology.org/2026.realm-1.5/"
+    recheck_when: "A line has no failure behind it, a rule repeats in review, or a harness changes its path."

@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: olap
+question: "Where should this repo run analytical, columnar, or time-series queries?"
+optional: true
+options:
+  - id: clickhouse
+    name: "ClickHouse: a column-oriented SQL database for analytics, open source or ClickHouse Cloud."
+    state: watchlist
+    when: >-
+      Huge append-only streams (events, logs, metrics) need sub-second aggregations over billions of rows, and
+      a pipeline can batch the inserts.
+    why: >-
+      ClickHouse stores each column on its own, so an aggregation reads only the columns it touches; its docs
+      show 100 million rows filtered and grouped in under a tenth of a second. The same layout makes row-level
+      change expensive: `ALTER TABLE ... UPDATE` and `DELETE` are mutations that rewrite whole data parts, and
+      every synchronous insert writes a part, so it needs batched ingestion (thousands of rows per insert, or
+      server-side async inserts) rather than a write per request.
+      Not enough evidence yet to adopt it: no Slaytek app has event volume that indexed Postgres cannot serve.
+    signal:
+      source: "Research 16 Dec 2026: ClickHouse docs (overview, JS client, insert strategy, mutations)"
+    pointers:
+      docs:
+        - "https://clickhouse.com/docs/intro"
+        - "https://clickhouse.com/docs/integrations/javascript"
+        - "https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy"
+        - "https://clickhouse.com/docs/best-practices/avoid-mutations"
+    recheck_when: >-
+      An app's event or log volume outgrows indexed Postgres aggregates, or a report needs sub-second answers
+      over billions of rows.
+  - id: duckdb-motherduck
+    name: "DuckDB (in-process columnar SQL) with MotherDuck (serverless DuckDB in the cloud)."
+    state: watchlist
+    when: >-
+      Reports or agent analytics over Parquet files or a modest dataset, run inside the app's own process or in
+      a serverless warehouse, with data that arrives in batches rather than as a stream.
+    why: >-
+      DuckDB runs analytical SQL inside the app process, the way SQLite runs transactional SQL, and queries
+      Parquet files directly, locally or over HTTPS, so a report needs no database server. MotherDuck runs the
+      same engine as a serverless warehouse that gives each user or agent its own compute instance, with a
+      free tier. Both are built for bulk work, and many small transactions are not a design goal, so neither
+      takes high-frequency streaming writes. Opened in-process, one process at a time may write a database
+      file; more processes write through one DuckDB that serves it over the Quack remote protocol (first in
+      DuckDB 1.5.3, polished in 2.0). In Node.js the current client is `@duckdb/node-api`. Not enough evidence yet to adopt it: no
+      Slaytek app has a reporting workload that Postgres cannot serve.
+    signal:
+      source: "Research 16 Dec 2026: DuckDB 2.0 docs (concurrency, Quack, Node Neo client, Parquet) and MotherDuck docs"
+    pointers:
+      docs:
+        - "https://duckdb.org/docs/2.0/connect/concurrency.html"
+        - "https://duckdb.org/docs/2.0/quack/overview.html"
+        - "https://duckdb.org/docs/stable/clients/node_neo/overview"
+        - "https://duckdb.org/docs/stable/data/parquet/overview"
+        - "https://motherduck.com/docs/getting-started/"
+    recheck_when: >-
+      An app needs reports or agent analytics heavier than its Postgres or Convex store should run, over data
+      that arrives in batches.
+  - id: timescaledb
+    name: "TimescaleDB: a Postgres extension for time-series analytics, by Tiger Data."
+    state: watchlist
+    when: >-
+      Time-series data (metrics, readings, events by time) needs fast time-bucketed aggregates and SQL joins to
+      the app's relational tables, inside the Postgres it already runs.
+    why: >-
+      TimescaleDB splits a table into time chunks (hypertables) and adds a compressed columnstore (Hypercore)
+      and continuous aggregates that refresh only what changed, so time-series queries speed up without a
+      second database and plain SQL still joins the app's other tables. Most of that is in the Community
+      Edition under the Tiger Data License (TSL): the Apache 2 Edition has hypertables and `time_bucket` but no
+      columnstore, continuous aggregates, retention policies or jobs, and it is the edition PlanetScale Postgres
+      ships. Not enough evidence yet to adopt it: no
+      Slaytek app has time-series volume that plain Postgres indexes and partitions cannot serve.
+    signal:
+      source: "Research 16 Dec 2026: Tiger Data edition comparison, TimescaleDB repo, PlanetScale extension list"
+    pointers:
+      docs:
+        - "https://www.tigerdata.com/docs/get-started/choose-your-path/timescaledb-editions"
+        - "https://github.com/timescale/timescaledb"
+        - "https://planetscale.com/docs/postgres/extensions"
+    recheck_when: >-
+      An app's time-series tables outgrow plain Postgres indexes and partitions, or a host it uses ships the
+      Community Edition.

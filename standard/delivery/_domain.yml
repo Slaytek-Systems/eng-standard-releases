@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../schemas/standard-domain.schema.json
+# Domain 3 of the standard's 3-domain decision graph: how code moves safely from idea to production.
+# Each area is its own file beside this one, standard/delivery/<area>.yml; this file lists them in the order every
+# listing prints them. Every option carries a live pointer, never a snapshot of code, commands or tutorial text.
+# eng scan and eng catalogue read this graph; it is the standard's only catalogue.
+version: 1
+domain: delivery
+areas:
+  - ci_gate
+  - ci_runners
+  - environments
+  - observability
+  - notifications
+  - product_analytics
+  - release_cutting
+  - review_triage
+  - delivery_roles
+  - pre_prod_gates
+  - reversibility
+  - upstream_brain

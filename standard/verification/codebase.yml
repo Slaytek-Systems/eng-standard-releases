@@ -1,0 +1,126 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: codebase
+question: "How should this repo bake types, layout and contracts into the codebase?"
+epoch: 2
+shifts:
+  - release: "0.40.0"
+    note: >-
+      repo-walls-ratchets now also requires a written reason on every suppression, failure messages that say
+      how to fix the problem, touched files linted to zero warnings, stale baseline entries failing, and every
+      wall, inherited ones too, seen to fail; a repo that met the old rule may not meet these.
+    wakes: [repo-walls-ratchets]
+options:
+  - id: repo-walls-ratchets
+    name: >-
+      Types, layout, contracts and boundary lint baked into the repo. Ratchets that only go down
+      (mechanism decided; numbers open, measure first). Greenfield gets every wall on day one;
+      brownfield gets baselines that hold existing findings, so a finding outside the baseline fails and so
+      does a baseline entry whose finding is gone. Every suppression states its reason, every failure message
+      says how to fix the problem, files a change touches lint to zero warnings (existing ones included), and
+      every wall is seen to fail.
+    state: adopted
+    when: "Any repo that wants mechanical trust walls."
+    why: >-
+      Types, layout rules, contracts and boundary lint stop slow drift that no single PR shows, because
+      each violation fails a check. A ratchet lets a brownfield repo adopt a wall today: existing findings
+      sit in a baseline, findings outside it fail, and the baseline shrinks as they are fixed. Touched files
+      are the exception: a change leaves each file it touches clean.
+    how:
+      contract: >-
+        Each wall is a repo-owned check that fails the build. A baseline or exception file only shrinks: a count
+        above its ceiling fails, and so does an entry whose finding is gone. Each suppression states its reason
+        beside it. Each failure message tells the agent how to fix the problem, not just what broke. A file a
+        change touches is linted to zero warnings, not just zero errors.
+      traps:
+        - >-
+          A wall nobody has seen fail may pass whether or not the problem is there: plant a violation, watch the
+          check fail with its fix-it message, then remove it. Inherited brownfield checks need this as much as
+          new ones.
+        - >-
+          An agent allowed to raise a threshold or add a suppression may take that route to green, as one
+          published experiment saw with a complexity limit: put ceiling, suppression and exception changes first
+          in review, and let the ratchet refuse growth.
+        - >-
+          A count ceiling that is never lowered leaves room for new findings once old ones are fixed; an exact
+          baseline entry whose finding is gone can hide that same finding when it returns. Fail on stale entries
+          and lower the ceiling with the count.
+      verified_on: "2026-12-11"
+    signal:
+      source: "Layers 4 and 7 decisions (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://oxc.rs/docs/guide/usage/linter/"
+        - "https://fallow.tools/"
+      llms_txt:
+        - "https://oxc.rs/llms.txt"
+        - "https://fallow.tools/llms.txt"
+    recheck_when: "After measuring our own codebases for ratchet numbers."
+  - id: t3-json-budget
+    name: "T3 Code's JSON budget + test + base-compare + opt-in label"
+    state: watchlist
+    when: "A repo wants T3 Code's ratchet shape."
+    why: >-
+      T3 Code keeps its ratchet budgets in a JSON file, checks them in a test against the base branch, and
+      lets a PR raise a budget only with an opt-in label. Not enough evidence yet to make it a default:
+      ratchet numbers have not been measured on other codebases.
+    signal:
+      source: "Layers 4 and 7 decisions (27 Nov 2026)"
+    pointers:
+      muse: "https://github.com/pingdotgg/t3code"
+    recheck_when: "After measuring our own codebases for ratchet numbers."
+  - id: rune-literals
+    name: "Rune's literals"
+    state: rejected
+    when: "Never."
+    why: >-
+      Rune's literal limits were set for one Rust codebase with its own size and history. Copied into
+      another repo, they set limits nobody measured there, so they either block healthy code or let drift
+      through.
+    signal:
+      source: "Layers 4 and 7 decisions (27 Nov 2026)"
+    pointers:
+      muse: "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
+    recheck_when: "Not stated in the catalogue."
+  - id: oxlint-anti-slop-rules
+    name: >-
+      Cloudflare's shared oxlint config (which has taken in most of the anti-slop rules), plus a repo-owned
+      gate that fails a diagnostic of any severity on the files a change adds or edits.
+    state: watchlist
+    when: "Agents keep adding fallbacks to a JS/TS repo."
+    why: >-
+      Agents tend to defend against a local failure instead of making the bad state impossible. A shared rule
+      set catches the common shapes; the preset makes its enabled rules errors. Gating only touched files lets
+      a brownfield repo adopt it without a cleanup first; opencode does this with its own warn-level anti-slop
+      plugin, failing on the GUI-package TypeScript files a branch adds or edits. Watchlist, not a default: the preset needs oxlint's type-aware backend, and no repo
+      here has measured its false positives yet.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      tooling:
+        - "https://github.com/cloudflare/oxlint-config"
+        - "https://github.com/dmmulroy/anti-slop"
+      muse: "https://github.com/anomalyco/opencode/blob/dev/script/lint-changed.ts"
+    recheck_when: "A repo here runs the preset on touched files for a month and counts its false positives."
+  - id: doc-code-bidirectional-check
+    name: >-
+      A repo-owned check that derives facts from the code and fails when the docs disagree: for example, an
+      error reference that lists every error code the source raises and no other, and docs that name only
+      released versions or the pending next one.
+    state: watchlist
+    when: "Docs name codes or versions users act on."
+    why: >-
+      Docs go stale silently, and an agent reads a stale page as truth. A check that compares the two directly
+      fails the change that causes the drift, where a sweep only finds it later. The e2e runner reads its error
+      codes from source and fails when its error reference misses an agent or runner code or names an unknown
+      one, or its engine page misses an engine code; and it fails when docs prose names a version of one of its
+      packages that no changelog or manifest lists and no pending changeset will release. Watchlist: each check is
+      written for one repo's docs, so there is no tool to adopt, only the shape.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      muse:
+        - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-error-codes.ts"
+        - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-docs-versions.ts"
+    recheck_when: "A second repo here needs the same check, so the shape can be shared."

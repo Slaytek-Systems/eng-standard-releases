@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: data_shape
+question: "How should this repo define and check shared data contracts?"
+options:
+  - id: effect-schema-contracts
+    name: >-
+      Effect Schema contracts in a shared packages/contracts; generated and contract-drift
+      checks.
+    state: adopted
+    when: "The repo has shared data contracts."
+    why: >-
+      One Effect Schema per shared contract gives both the static type and the runtime parser, so data
+      that crosses a boundary is checked where it enters instead of trusted. Type checking catches
+      incompatible type changes. Contract tests catch runtime constraints that leave the TypeScript type
+      unchanged. On Convex this is not a second schema: Convex's `v.*` validators run in its Rust core,
+      and the adapter compiles the Effect Schema's encoded side down to them, so the contract is written
+      once while app code keeps the decoded types and refinements.
+    signal:
+      source: "Layer 4 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://effect.website/docs/v4/schema/introduction"
+    recheck_when: "Not stated in the catalogue."

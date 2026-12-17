@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: garbage_collection
+question: "How should this repo sweep for slow drift from its golden principles between features?"
+options:
+  - id: golden-principle-sweep
+    name: >-
+      A recurring agent task that scans the repo against its written golden principles and for stale docs,
+      and opens small, targeted fix-up pull requests.
+    state: watchlist
+    when: "Copied patterns drift faster than review catches."
+    why: >-
+      Agents copy the patterns already in the repo, uneven ones included, so drift builds up between features.
+      OpenAI reports running background Codex tasks that scan for deviations from golden principles and open
+      refactoring pull requests, and a doc-gardening agent for stale docs. Watchlist: one team's report, it
+      costs model runs, and a check that fails the change is cheaper wherever one can be written.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      docs:
+        - "https://openai.com/index/harness-engineering/"
+        - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
+    recheck_when: "A repo here runs a sweep and counts the fix-up pull requests it merges."

@@ -1,0 +1,272 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: ci_gate
+question: "Where should this repo's merge gate live?"
+# A checklist: a repo records every option it runs as choices: [...], not one choice.
+multi: true
+epoch: 2
+shifts:
+  - release: "0.48.0"
+    note: >-
+      `merge-queue` moves from adopted to watchlist. GitHub offers a merge queue only on organization-owned repos
+      that are public or private on GitHub Enterprise Cloud, never on a personal repo or a private repo on GitHub
+      Free or Team, and no Slaytek build has run one. A repo that recorded it confirms its plan offers one and
+      that every required check reports on the queue's commit (in GitHub Actions, on `merge_group`), or drops it.
+    wakes: [merge-queue]
+options:
+  - id: github-gate
+    name: "GitHub branch protection enforces the required merge checks."
+    state: adopted
+    when: "Any repo with a merge gate."
+    why: >-
+      Branch protection on GitHub blocks a merge until the required checks pass, for every author, human
+      or agent. A gate in a local tool, or a request to run the checks, can be skipped. GitHub accepts
+      successful, skipped and neutral check conclusions, so require a check that explicitly fails when
+      mandatory work was skipped, and configure bypass actors explicitly. Where the checks run is a separate choice, made in `delivery/ci_runners`.
+    how:
+      contract: >-
+        Require the merge checks on the branch they protect with a ruleset or branch protection, include a required
+        check that fails when mandatory work was skipped, and name every bypass actor explicitly.
+      traps:
+        - >-
+          A workflow skipped by a path, branch or commit-message filter leaves its required check Pending, which
+          blocks the merge; a job skipped by `if:` reports Success, and a job whose `needs` failed is skipped and
+          may not block. Gate on one job that runs with `if: always()` and fails unless every `needs` result is
+          `success`.
+        - >-
+          Give each job a name that is unique across workflows, since a shared name makes the required check
+          ambiguous; and checks from a `workflow_dispatch` run on the pull request's head branch do not satisfy a
+          ruleset's required check.
+        - >-
+          `GET /repos/{owner}/{repo}/rules/branches/{branch}` returns only active ruleset rules, not rules in
+          `evaluate` or `disabled` rulesets; legacy protection is read from `branches/{branch}/protection`, and a
+          private repo on GitHub Free gets 403 from both.
+        - >-
+          What the plan allows: branch protection and rulesets work on public repos on every plan and on private
+          repos on GitHub Pro (personal), Team or Enterprise Cloud; a private repo on GitHub Free, personal or
+          organization, has neither. A merge queue exists only on organization-owned repos that are public or
+          private on Enterprise Cloud, never on a personal repo or a private Free or Team organization repo; there,
+          on a plan with branch protection or rulesets, require branches to be up to date before merging and land
+          one pull request at a time (`delivery/delivery_roles/four-role-stateless-lander`). A private Free repo
+          can enforce none of this: one lander merging at a time is a convention there, not a gate GitHub enforces.
+        - >-
+          Legacy branch protection does not bind admins unless "Do not allow bypassing the above settings" is on;
+          rulesets bind everyone not on a bypass list, and where rulesets and protection overlap, the most
+          restrictive version of each rule applies.
+      verified_on: "2026-12-12"
+    signal:
+      source: >-
+        Decisions 28 Nov 2026 (GitHub is the gate) and 30 Nov 2026 (eng's merge machinery
+        removed)
+    pointers:
+      docs:
+        - "https://docs.github.com/en/actions"
+        - "https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks"
+        - "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets"
+        - "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets"
+        - "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches"
+        - "https://docs.github.com/en/rest/repos/rules"
+      llms_txt: "https://docs.github.com/llms.txt"
+    recheck_when: "Not stated in the catalogue."
+  - id: sha-pinned-zizmor
+    name: "A GitHub Actions workflow lockfile (`gh actions-lock`) with Require lockfile, or full-SHA pins where a lockfile is not possible; zizmor as a required check."
+    state: adopted
+    when: "Any repo with GitHub Actions workflows."
+    why: >-
+      A tag on a third-party action can be moved to new code, so a workflow that names a tag runs whatever the
+      tag points at on the day it runs. A workflow lockfile (`.github/workflows/actions.lock`, generally
+      available since 28 Oct 2026) records the exact commit for every action and its transitive
+      dependencies, Dependabot updates it in the same pull request, and the Require lockfile policy blocks
+      workflows that are not onboarded; GitHub's docs say it supersedes SHA pinning for repos that adopt it.
+      Reusable workflow calls are not locked: pin each by full commit SHA, and under Require lockfile the
+      called workflow itself must be onboarded to the lockfile in its own repository, or the caller's run is
+      blocked, whatever its pins. A repo that cannot adopt a lockfile, or that calls a reusable workflow that
+      cannot be onboarded in its own repository, stays outside Require lockfile and pins every action by full SHA instead; either way an
+      update becomes a reviewed diff. zizmor 1.32.0 or later also reads lockfiles (experimental
+      support). zizmor reads the workflow files and fails the check on the risky
+      patterns a reviewer skims past, such as unpinned actions, template injection and over-broad permissions.
+      Run it as a required check so findings that meet the configured failure threshold block merging.
+    how:
+      guide: >-
+        `gh skill install github/gh-actions-lock` installs the gh-actions-lock agent skill, and
+        `gh extension install github/gh-actions-lock` installs the extension it drives.
+      contract: >-
+        Lock actions in `.github/workflows/actions.lock` under the Require lockfile policy, or pin every action by
+        full commit SHA where a lockfile is not possible, and run zizmor as a required check whose findings at the
+        configured threshold block merging.
+      traps:
+        - >-
+          zizmor-action v0.9.2 defaults to `advanced-security: true`, which uploads SARIF, so findings do not fail the job,
+          and zizmor 1.33.1 with `--format=sarif` does not use its findings exit codes; set `advanced-security: false` for a
+          failing check, or block merges on code scanning results with a ruleset.
+        - >-
+          With no GitHub token supplied (none of `GH_TOKEN`, `GITHUB_TOKEN` or `ZIZMOR_GITHUB_TOKEN` set and no
+          `--gh-token`), zizmor falls back to offline mode with only a warning and skips its online audits, such as `impostor-commit`,
+          `known-vulnerable-actions` and `stale-action-refs`.
+        - >-
+          Since zizmor 1.20.0, the default `unpinned-uses` policy wants a commit SHA pin on remote actions,
+          `actions/*` included, in workflows a lockfile does not cover. Workflow lockfiles do not lock reusable
+          workflow calls or Docker images.
+        - >-
+          zizmor's default persona does not report a container image pinned only by a tag other than `latest`;
+          pin images by `@sha256:` digest.
+        - >-
+          `actions/checkout` v7.0.0 and its 20 Jul 2026 backports (v6.1.0, v5.1.0, v4.4.0) refuse to check out
+          fork pull request code under `pull_request_target` or `workflow_run` unless `allow-unsafe-pr-checkout`
+          is `true`; a SHA pinned to an earlier release has no such refusal.
+        - >-
+          A workflow with no `permissions:` block can get an `excessive-permissions` finding, and an
+          `actions/checkout` step without `persist-credentials: false` an `artipacked` one.
+        - >-
+          Since zizmor 1.24.0, `secrets-outside-env` findings appear only with the `auditor` persona.
+        - >-
+          A workflow triggered by a branch push uses the workflow file from the pushed commit, so a workflow pushed
+          on a branch can run before any pull request check sees it; workflow execution protections limit who and which events can
+          start a workflow.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (SHA pins plus zizmor in frontier workflows)"
+    pointers:
+      docs:
+        - "https://docs.zizmor.sh/"
+        - "https://docs.zizmor.sh/usage/"
+        - "https://docs.zizmor.sh/audits/"
+        - "https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles"
+        - "https://docs.github.com/en/actions/reference/security/secure-use"
+        - "https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target"
+        - "https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution"
+      llms_txt: "https://docs.github.com/llms.txt"
+      skill: "https://github.com/github/gh-actions-lock/blob/main/skills/gh-actions-lock/SKILL.md"
+      tooling:
+        - "https://github.com/github/gh-actions-lock"
+        - "https://github.com/zizmorcore/zizmor"
+        - "https://github.com/zizmorcore/zizmor-action"
+    recheck_when: "Lockfiles cover reusable workflow calls, or zizmor stops shipping releases."
+  - id: split-build-oidc-publish
+    name: >-
+      Secret-free build and test jobs; signing and publishing in separate environment-gated OIDC workflows; a
+      remote cache that pull requests can only read.
+    state: adopted
+    when: "A repo publishes packages or deploys from CI."
+    why: >-
+      A build or test job runs code from the pull request, so any secret it can reach is a secret that pull
+      request can steal. Run pull request code on isolated runners with read-only permissions and no secrets.
+      Publish from a protected environment using short-lived OIDC credentials where the target supports them,
+      so no long-lived token sits in the repo; on GitHub Actions, npm trusted publishing needs a GitHub-hosted
+      runner. Test a staging dist-tag before promotion, with a switch that stops it. Give pull requests
+      read-only cache access and restrict writes to trusted default-branch jobs, so untrusted code cannot seed
+      outputs that later builds trust.
+    how:
+      contract: >-
+        Pull request workflows get no `id-token: write` and no publish secrets; publish only artifacts handed over
+        from the build job.
+      traps:
+        - >-
+          Grant `id-token: write` on the publish job only, never at workflow level, where every build and test job
+          could mint an OIDC token.
+        - >-
+          npm trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later, and Node 22.24.0 bundles npm
+          10.9.9 (Node 24.24.0 bundles 11.21.3), so a Node 22 publish job must upgrade npm first.
+        - >-
+          npm checks the workflow filename (case-sensitive, with its `.yml` or `.yaml`; the calling workflow's
+          name under `workflow_call`, where both workflows need `id-token: write`) and that `package.json`
+          `repository.url` matches the repo only at publish time, which can surface as `ENEEDAUTH`; self-hosted
+          runners are not supported.
+        - >-
+          `npm dist-tag` over OIDC needs npm 11.21.0 or later (12.2.0 or later on npm 12) and "Allow npm dist-tag"
+          on the trusted publisher, which is off by default.
+        - >-
+          Trusted publishing adds npm provenance without `--provenance` only for a public package published from a
+          public repository.
+        - >-
+          `pypa/gh-action-pypi-publish` v1.14.3 cannot use trusted publishing inside a reusable workflow, and calling
+          it from a composite action or a job with `container:` is unsupported.
+        - >-
+          On GitHub Free, Pro and Team, environment required reviewers work only in public repos, and deployment
+          branch rules reach private repos only on Pro and Team; a branch rule for `refs/pull/*/merge` lets
+          `pull_request` runs deploy.
+        - >-
+          A publish job that restores a cache written by a pull request workflow can run that pull request's code:
+          TanStack's release job restored a cache poisoned from a fork and published 84 malicious versions with
+          its own OIDC identity. Restore no such cache in the publish job.
+        - >-
+          Environment secrets are available only to jobs that reference the environment.
+        - >-
+          Trusted publishing proves which workflow published, not that anyone reviewed the commit it built: a
+          compromised maintainer account pushed two unsigned commits and a tag to `54yyyu/zotero-mcp`, and its
+          unchanged `release.yml`, whose `pypi` environment had no protection rules and which PyPI's trusted
+          publisher did not require, published a malicious `zotero-mcp-server` 0.18.1 with a valid attestation
+          (GHSA-997x-r2vh-w8r5). Let a tag ruleset block creating or moving every tag the publish workflow
+          accepts, except by the release automation; give its environment required reviewers where the plan
+          allows, and name that environment in the trusted publisher.
+      verified_on: "2026-12-15"
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows)"
+    pointers:
+      docs:
+        - "https://docs.github.com/en/actions/concepts/security/openid-connect"
+        - "https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments"
+        - "https://docs.npmjs.com/trusted-publishers/"
+        - "https://docs.npmjs.com/generating-provenance-statements/"
+        - "https://docs.pypi.org/trusted-publishers/security-model/"
+        - "https://tanstack.com/blog/npm-supply-chain-compromise-postmortem"
+        - "https://github.com/advisories/GHSA-997x-r2vh-w8r5"
+      llms_txt: "https://docs.github.com/llms.txt"
+      muse:
+        - "https://github.com/Effect-TS/effect"
+        - "https://github.com/pingdotgg/t3code"
+    recheck_when: "The package registry or deploy target stops accepting OIDC credentials."
+  - id: merge-queue
+    name: >-
+      A GitHub merge queue, which GitHub offers only on organization-owned repos that are public or private on
+      GitHub Enterprise Cloud: never on a personal repo, or a private repo on GitHub Free or Team.
+    state: watchlist
+    when: >-
+      Only an organization-owned repo that is public, or private on GitHub Enterprise Cloud, merging several
+      pull requests an hour; elsewhere GitHub has no merge queue to turn on.
+    why: >-
+      Two pull requests can each pass against an old `main` and still break it once both land. A merge queue
+      tests each pull request on top of the ones ahead of it before it merges, so `main` only receives
+      combinations that passed, and every required check must also report on the queue's commit (in GitHub
+      Actions, run on the `merge_group` event) or the queue waits on checks that never start. It is on the
+      watchlist, not adopted: GitHub offers it only on organization-owned repos that are public or on Enterprise
+      Cloud, and no Slaytek build has run one. A private repo on GitHub Pro or Team serializes merges under
+      `delivery/ci_gate/github-gate` (branches required to be up to date, one lander merging at a time:
+      `delivery/delivery_roles/four-role-stateless-lander`), or, on a Team organization, uses a paid third-party
+      queue such as Graphite Merge Queue (Graphite's Team plan or above, its GitHub App on the organization,
+      enforced through branch protection or rulesets, never beside GitHub's own queue). A private repo on GitHub
+      Free can enforce neither: one lander merging at a time is a convention there, not a gate.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (merge queues for high agent pull request volume)"
+    pointers:
+      docs:
+        - "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue"
+        - "https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-a-pull-request-with-a-merge-queue"
+        - "https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests"
+        - "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows"
+        - "https://graphite.com/docs/graphite-merge-queue"
+        - "https://graphite.com/docs/set-up-merge-queue"
+        - "https://graphite.com/pricing"
+      llms_txt: "https://docs.github.com/llms.txt"
+    recheck_when: >-
+      A Slaytek build on an eligible repo runs a merge queue and measures queue wait against the broken-main fixes
+      it saves.
+  - id: ci-egress-firewall
+    name: "An egress allow list for CI jobs: StepSecurity Harden-Runner or GitHub's native egress firewall."
+    state: bake-off
+    when: >-
+      CI jobs hold secrets or publish credentials.
+    why: >-
+      A compromised step can send secrets to any host the runner can reach, whatever the token permissions and
+      action pins. An egress allow list in block mode limits which hosts a job can reach. Harden-Runner's free Community tier
+      does not support private repositories, and GitHub's native egress firewall is a technical preview for
+      GitHub-hosted Linux runners. Not enough evidence yet to make it a default.
+    signal:
+      source: "Research 12 Dec 2026: agentic-era security forensics (Harden-Runner v2.24.0; GitHub native egress firewall technical preview)"
+    pointers:
+      docs:
+        - "https://docs.stepsecurity.io/github-actions/harden-runner"
+        - "https://github.com/github-early-access/actions-native-egress-firewall"
+      tooling: "https://github.com/step-security/harden-runner"
+    recheck_when: "One repo runs an egress allow list in block mode for a month, sees it deny a host outside the list, and counts the hosts it had to add."

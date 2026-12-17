@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: boundaries
+question: "How should this repo lay out apps and packages, and enforce the boundaries?"
+options:
+  - id: canonical-layout
+    name: "Canonical layout: apps, packages, infra, scripts, docs; boundaries as lint rules."
+    state: adopted
+    when: >-
+      A JS/TS repo that is not a single Convex app: 2+ product apps (web, mobile, desktop or marketing) or
+      a web app with its own deployed server API.
+    why: >-
+      A fixed layout says where a file belongs: apps for web, server, mobile, desktop and marketing;
+      packages for contracts, shared, client runtime, db and ui; infra; a root oxlint plugin; scripts,
+      where every TypeScript file has a test; docs; and the eng config. Every agent and engineer then
+      places a file without reading prose. Boundaries written as lint rules fail the check when code
+      imports across a wall, instead of relying on review to notice.
+    signal:
+      source: "Layer 7 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://oxc.rs/docs/guide/usage/linter/"
+        - "https://fallow.tools/"
+    recheck_when: "A real repo can't follow it."
+  - id: single-convex-app-layout
+    name: >-
+      Single Convex app layout: apps/web for the client, packages/backend for Convex functions,
+      packages/domain for pure models and Effect Schemas, and optional apps/server for an Effect
+      worker or warehouse.
+    state: adopted
+    when: >-
+      One product app on Convex; an optional Effect worker or warehouse in apps/server is not a second
+      product app.
+    why: >-
+      One Convex app does not need the full multi-app layout, which would add folders and boundaries with
+      nothing on the other side. Keeping pure domain models and Effect Schemas in packages/domain, out of
+      the Convex functions, lets them run and test without a Convex deployment. The Convex functions in
+      packages/backend are proven in-process with `convex-test`, which runs them against a mock of the backend
+      inside Vitest.
+    signal:
+      source: "Matt, 6 Dec 2026 (brownfield review)"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/"
+        - "https://docs.convex.dev/testing/convex-test"
+    recheck_when: "Not stated in the catalogue."

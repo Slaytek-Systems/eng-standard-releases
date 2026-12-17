@@ -1,0 +1,119 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: billing
+question: "How should this repo handle billing, subscriptions and entitlements?"
+options:
+  - id: stripe-billing-entitlements
+    name: "Stripe Billing with Entitlements and Meters, and typed webhooks applied through an outbox."
+    state: adopted
+    when: >-
+      The app charges for subscriptions or usage, and the company can act as merchant and file its own VAT
+      or sales tax.
+    why: >-
+      Stripe Billing runs subscriptions, invoices and usage meters, and Entitlements reports which features a
+      subscription grants, so access follows the subscription instead of a hand-kept flag. The company remains
+      the merchant, owns its customer data and owns the webhook state machine. Stripe retries and can reorder
+      deliveries, so verify and deduplicate each incoming event, reconcile out-of-order deliveries against
+      current Stripe state, and commit any downstream outbox messages with the resulting local state. Stripe
+      charges a percentage of billing volume.
+    how:
+      contract: >-
+        Verify and deduplicate each incoming webhook event, reconcile out-of-order deliveries against current
+        Stripe state, and commit any downstream outbox messages with the resulting local state.
+      traps:
+        - >-
+          A framework that parses and re-serializes the body can change the signed bytes and break
+          `Stripe-Signature` verification; verify against the raw request body.
+        - >-
+          Stripe does not guarantee delivery order, can deliver an event more than once, and can describe one
+          change in two separate events, and a snapshot event's `created` is in whole seconds; skip repeat
+          deliveries by event ID, keep downstream effects idempotent, and re-read current state from Stripe
+          instead of ordering by `created`.
+        - >-
+          An `entitlements.active_entitlement_summary.updated` event carries a paged list (`has_more`), so page
+          through `entitlements.activeEntitlements.list` before replacing a customer's grants.
+        - >-
+          `stripe` 23.3.0 defaults to API version `2026-11-18.endive` unless `apiVersion` is set, but a snapshot
+          event's payload follows the webhook endpoint's API version, or else the account's default when the event
+          occurs, so check the endpoint's version separately.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Stripe Billing, Entitlements and Meters)"
+    pointers:
+      docs:
+        - "https://docs.stripe.com/billing"
+        - "https://docs.stripe.com/billing/entitlements"
+        - "https://docs.stripe.com/webhooks"
+        - "https://docs.stripe.com/api/versioning"
+      llms_txt: "https://docs.stripe.com/llms.txt"
+      skill: "https://docs.stripe.com/.well-known/skills/stripe-best-practices/SKILL.md"
+    recheck_when: "Stripe changes Billing pricing, or the webhook outbox becomes the app's main source of bugs."
+  - id: autumn
+    name: "Autumn: credits, seats, limits, trials and top-ups as config over Stripe."
+    state: bake-off
+    when: >-
+      Pricing changes often across credits, seats, limits, trials, overage or prepaid top-ups, and the
+      team would rather not build that ledger over Stripe itself.
+    why: >-
+      Autumn defines pricing in `autumn.config.ts` and exposes calls to attach plans, check access and track
+      usage, so the app asks whether a customer may use a feature instead of reading Stripe objects. An agent can
+      provision a sandbox without an existing account and drive it over MCP. On service failures, `check()`
+      allows access and `track()` returns a fallback by default, so an Autumn outage does not lock users out.
+      Not enough evidence yet to make it a default: the core is closed with no self-host, its Effect adapter is
+      unproven, and pricing moves from free at $25,000 of monthly billing volume to $375 a month on Pro. It ships
+      a Convex component, `@useautumn/convex`, but no app has proven it, and its 0.0.23 release declares
+      `autumn-js` ^0.1.24 as a peer, not the 1.x SDK, so that is not yet evidence here.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (autumn-js 1.6.109, atmn 2.0.352)"
+    pointers:
+      docs:
+        - "https://docs.useautumn.com/"
+        - "https://useautumn.com/pricing"
+    recheck_when: "One app measures access and usage accounting during an Autumn outage."
+  - id: polar-mor
+    name: "Polar as merchant of record."
+    state: watchlist
+    when: >-
+      The app sells self-serve worldwide, and the company has no finance function to register and file VAT
+      or sales tax.
+    why: >-
+      A merchant of record sells on the company's behalf, so it registers, collects and files VAT and sales tax
+      and handles refunds and disputes, which a small team cannot do in every country. Polar is open source and
+      ships an MCP server and a TanStack Start adapter. Not enough evidence yet to make it a default: its starter
+      fee of 5% plus 50 cents per sale costs more than direct Stripe, and no app has measured it.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Polar starter pricing)"
+    pointers:
+      docs: "https://polar.sh/docs"
+      tooling: "https://github.com/polarsource/polar"
+    recheck_when: "One app sells abroad and compares Polar's fees with its tax filing cost."
+  - id: metronome-orb
+    name: "Metronome or Orb for committed-spend contracts."
+    state: watchlist
+    when: "Enterprise contracts commit spend up front and draw usage down against it."
+    why: >-
+      Metronome and Orb track committed spend as usage draws down a credit balance. Compare their rollover and
+      true-up rules with the contract before choosing a ledger, since Stripe Billing credits also cover simple
+      prepaid usage. Stripe acquired Metronome in January 2026. Not enough evidence yet to make it a default: no app sells committed-spend contracts.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Metronome acquired by Stripe, January 2026)"
+    pointers:
+      docs:
+        - "https://docs.metronome.com/"
+        - "https://docs.withorb.com/"
+    recheck_when: "An app signs its first committed-spend contract."
+  - id: lago
+    name: "Self-hosted Lago."
+    state: rejected
+    when: "Only under a strict no-SaaS or data-residency mandate."
+    why: >-
+      Self-hosting Lago means running Postgres, ClickHouse and Redis for billing alone, which adds operations work
+      that a hosted biller removes, and Lago Cloud publishes usage prices for Launch and Scale, with custom terms
+      for Enterprise. Open source under AGPL is its draw,
+      which matters only when no billing data may leave the company's own infrastructure.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Lago self-host stack and Cloud pricing)"
+    pointers:
+      tooling: "https://github.com/getlago/lago"
+    recheck_when: "A no-SaaS or data-residency mandate applies to billing."

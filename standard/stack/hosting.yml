@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: hosting
+question: "Where should this repo host its app?"
+options:
+  - id: railway
+    name: "Railway"
+    state: adopted
+    when: "A hosted app that needs a long-lived server, worker, cron job or Postgres."
+    why: >-
+      Railway runs long-lived servers, workers, cron jobs and Postgres in one project, with an environment
+      per PR for previews. Vercel is built around serverless functions, which fit a long-running Effect
+      server or worker poorly.
+    how:
+      contract: >-
+        Host the app's long-lived servers, workers and cron jobs as Railway services.
+      traps:
+        - >-
+          `railway.json` and `railway.toml` (Config as Code) are deprecated: new services cannot opt in, and
+          existing files stop being read on 2027-01-01. Move them to `.railway/railway.ts` with `railway config
+          migrate`, following Railway's migration guide, before deleting them.
+        - >-
+          A server bound to `localhost`, or listening on a port other than the one its public domain targets, can
+          make the domain answer "Application failed to respond" (502).
+        - >-
+          The healthcheck runs only during a deploy, with a 300-second default timeout, from host
+          `healthcheck.railway.app`, which a host allow-list must accept; it never monitors a live service.
+        - >-
+          In a legacy IPv6-only private network, a client that looks up only IPv4 addresses cannot reach
+          `*.railway.internal`; Railway's Redis guide sets `family=0` for ioredis and BullMQ.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Layer 5 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://docs.railway.com/"
+        - "https://docs.railway.com/infrastructure-as-code"
+        - "https://docs.railway.com/networking/troubleshooting/application-failed-to-respond"
+        - "https://docs.railway.com/integrations/api"
+      llms_txt: "https://docs.railway.com/llms.txt"
+      skill: "https://github.com/railwayapp/railway-skills/tree/main/plugins/railway/skills/use-railway"
+    recheck_when: >-
+      Cloudflare Workers + Alchemy 2 for an edge app; Convex previews for Convex apps;
+      stack/hosting/cloudflare-static for Astro marketing sites.
+  - id: cloudflare-static
+    name: "Cloudflare Workers static assets + Workers Builds"
+    state: adopted
+    when: "Static marketing site (such as Astro)."
+    why: >-
+      Cloudflare serves static files from its network without a separate origin server. With
+      non-production branch builds enabled, Workers Builds can give reviewers a preview URL. Workers
+      versions let you roll back to an earlier deployment. A separate marketing deployment lets the
+      team ship copy changes independently of the product app.
+    signal:
+      source: "Layer 5 hosting decision (27 Nov 2026): marketing/Astro on Cloudflare static assets"
+    pointers:
+      docs:
+        - "https://developers.cloudflare.com/workers/static-assets/"
+        - "https://developers.cloudflare.com/workers/ci-cd/builds/"
+      tooling:
+        - "https://developers.cloudflare.com/workers/wrangler/"
+        - "https://developers.cloudflare.com/cf/"
+    recheck_when: >-
+      The site needs server-side rendering or per-request personalisation, or Workers Builds stops
+      giving each branch a Preview URL.
+  - id: vercel
+    name: "Vercel"
+    state: watchlist
+    when: >-
+      A frontend already on Vercel, or a serverless app needing its managed queues and bounded functions.
+    why: >-
+      Vercel deploys frontends and serverless functions well. Vercel offers managed queues and bounded
+      functions. Vercel Daemons runs continuous background workers in production and is in public beta.
+    signal:
+      source: "Layer 5 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://vercel.com/docs"
+    recheck_when: "Not stated in the catalogue."

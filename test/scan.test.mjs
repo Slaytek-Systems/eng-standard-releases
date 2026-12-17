@@ -497,7 +497,7 @@ test('a recorded pre-0.32 reversibility id drifts and names the merged reversibi
   const dir = scratch({ 'eng.config.yml': 'decisions:\n  reversibility:\n    choice: class-b-human-call\n    reason: "set before 0.32.0"\n' });
   const q = find(questions(CATALOGUE, collectFacts(dir)), 'reversibility', 'drift');
   assert.ok(q, 'reversibility drifts');
-  assert.match(q.note, /recorded class-b-human-call is not in standard\/delivery\.yml; the 0\.x id class-b-human-call is now reversibility-classes/);
+  assert.match(q.note, /recorded class-b-human-call is not in standard\/delivery\/reversibility\.yml; the 0\.x id class-b-human-call is now reversibility-classes/);
 });
 
 test('a decisions key that is not an area, or a 0.x option id, is a drift question naming it', () => {
@@ -506,7 +506,7 @@ test('a decisions key that is not an area, or a 0.x option id, is a drift questi
       + '  release_cutting:\n    choice: changesets\n    reason: "semver"\n',
   });
   const raised = questions(CATALOGUE, collectFacts(dir));
-  assert.match(find(raised, 'runners', 'drift').note, /decisions\.runners is not an area in standard\/\*\.yml; the 0\.x area runners is now ci_runners/);
+  assert.match(find(raised, 'runners', 'drift').note, /decisions\.runners is not an area in standard\/<domain>\/<area>\.yml; the 0\.x area runners is now ci_runners/);
   const vibes = find(raised, 'vibes', 'drift');
   assert.match(vibes.note, /decisions\.vibes is not an area/);
   assert.equal(vibes.domain, null);
@@ -1514,7 +1514,7 @@ test('choices is drift on a single-select area, and every bad checklist record i
   assert.equal(drift('hosting', '    choices: [railway]\n'),
     'decisions.hosting.choices is for checklist areas, but stack/hosting takes one option: record choice: <id>');
   assert.equal(drift('security', '    choices: [secrets-history-scan, no-such-scan]\n'),
-    'recorded no-such-scan is not in standard/verification.yml');
+    'recorded no-such-scan is not in standard/verification/security.yml');
   assert.equal(drift('security', '    choices: []\n'), 'decisions.security.choices is not a list of option ids');
   assert.equal(drift('security', '    choices: secrets-history-scan\n'), 'decisions.security.choices is not a list of option ids');
   assert.equal(drift('security', '    choices: [secrets-history-scan, 3]\n'), 'decisions.security.choices is not a list of option ids');

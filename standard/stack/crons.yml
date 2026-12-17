@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: crons
+question: "How should this repo schedule recurring jobs?"
+options:
+  - id: cloudflare-workers-crons
+    name: "One Cloudflare Workers `scheduled` handler, a switch per task, with its own timeout and span."
+    state: bake-off
+    when: >-
+      The app runs on Cloudflare Workers and needs platform-level prunes or periodic jobs.
+    why: >-
+      A `scheduled` handler runs on Cloudflare's cron triggers with no extra service, and a switch per task
+      keeps each job isolated, so one slow prune cannot delay the others and each gets its own timeout and
+      span. Idempotent platform prunes fit it; a per-tenant schedule does not, so that needs a Durable
+      Object plus a queue instead of an account-level trigger. Not enough evidence yet to make it a
+      default: no app has measured overlapping runs and a missed run's recovery.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (every inspected production stack uses `scheduled` crons)"
+    pointers:
+      docs: "https://developers.cloudflare.com/workers/configuration/cron-triggers/"
+    recheck_when: "One app's cron overlap and missed-run recovery are measured."
+  - id: convex-scheduler
+    name: "Convex scheduled functions and cron jobs, with the Crons component for schedules users set."
+    state: adopted
+    when: "The store is Convex and a job runs on a fixed or user-set schedule."
+    why: >-
+      Convex runs cron jobs declared in `convex/crons.ts` and functions scheduled from a mutation, and a
+      function scheduled from a mutation is scheduled only if that mutation commits, so a rolled-back write
+      never leaves a stray job. The Crons component registers schedules at runtime, so a per-user schedule
+      needs no deploy. No extra service is needed beside the store.
+    signal:
+      source: "Research 10 Dec 2026: Convex scheduling docs and @convex-dev/crons 0.2.4"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/scheduling/cron-jobs"
+        - "https://www.convex.dev/components/crons"
+    recheck_when: "A Convex app measures a missed or doubled scheduled run."

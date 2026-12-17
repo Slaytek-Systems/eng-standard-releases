@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: test_policy
+question: "How should this repo govern test volume and coverage?"
+options:
+  - id: keep-bar-test-delta
+    name: >-
+      A written keep bar for new tests (commit one only when both hold: it catches a realistic regression
+      that types, schemas, lint and existing tests miss; and either normal users would hit that regression and
+      the team would drop work to hotfix it, or it guards a high-consequence area), zero new tests as a valid outcome for a narrow fix, and a CI count of the test declarations each pull request
+      adds and removes.
+    state: bake-off
+    when: "Agents grow the suite faster than its signal."
+    why: >-
+      Agents add tests by reflex, and a test that mirrors the code costs CI time and catches nothing the types
+      do not. T3 Code writes the keep bar down and counts the test declarations each pull request adds and
+      removes, reporting on the pull request when the growth passes a threshold or a new test file appears. The
+      count sees declarations, not new table rows or weak assertions. Bake-off: it is one repo's rule, and the
+      bar is judgment that a reviewer still applies.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      muse:
+        - "https://github.com/pingdotgg/t3code/blob/main/docs/internals/15_testing.md"
+        - "https://github.com/pingdotgg/t3code/blob/main/.github/scripts/test-delta.cjs"
+    recheck_when: "A repo here runs it for a release cycle and compares suite size and escaped regressions."
+  - id: full-coverage-floor
+    name: "A 100% code-coverage floor that every change must keep."
+    state: watchlist
+    when: "Every line must be exercised."
+    why: >-
+      Logic.inc requires 100% coverage so the agent has checked the behaviour of every line it writes. But
+      coverage shows a line
+      ran, not that its effect was checked: Böckeler found a file at 100% statement coverage with no unit
+      tests, where Stryker left 13 mutants alive. Watchlist: without mutation testing beside it, the floor can
+      be met by tests that assert nothing.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      docs:
+        - "https://bits.logic.inc/p/ai-is-forcing-us-to-write-good-code"
+        - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
+    recheck_when: "A repo here pairs the floor with mutation testing and reports the survivors."
+  - id: no-unit-tests-runtime-only
+    name: "No automated tests: every change is proved by building and running the app."
+    state: watchlist
+    when: "An app judged only by running it."
+    why: >-
+      OpenCode's Rune desktop app (`packages/desktop` in anomalyco/opencode, formerly the opencode-rune repo,
+      archived on 16 Dec 2026) keeps no automated tests of any kind and proves each change by building and
+      running the app. That removes test bloat entirely, but it leaves no regression net, so a fix can be lost
+      silently.
+      Watchlist: one repo's choice, recorded as the far end of the range.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      muse: "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/AGENTS.md"
+    recheck_when: "A repo here tries it and records the regressions that reach users."

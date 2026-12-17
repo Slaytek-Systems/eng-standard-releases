@@ -1,0 +1,107 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: research_tools
+question: "What tools power agent web search, docs extraction, monitoring, and authenticated browsing?"
+options:
+  - id: firecrawl
+    name: >-
+      Firecrawl Local (the single Rust binary firecrawl-local, AGPL-3.0: local scrape, crawl and map, a
+      local v2 API, and an MCP that runs `firecrawl-mcp` through `npx`, so it needs Node 22+), with optional
+      Firecrawl Cloud (Search, Agent, the Interact browser sandbox, Monitor, the Alexandria data providers,
+      and a hosted MCP with keyless, API-key and OAuth access).
+    state: bake-off
+    when: "An agent reads docs, changelogs or sites into clean Markdown."
+    why: >-
+      Firecrawl Local turns pages into clean Markdown on your own machine with no per-call cost, and
+      Firecrawl Cloud adds search, monitors and an interactive browser. Not enough evidence yet to make it
+      a default: it has not been compared head-to-head with the other research tools.
+    signal:
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+    pointers:
+      docs:
+        - "https://firecrawl.dev/"
+        - "https://docs.firecrawl.dev/"
+    recheck_when: "Not stated in the catalogue."
+  - id: exa
+    name: >-
+      Exa: semantic, code and docs search (lite to deep-reasoning), recurring webhook Monitors, async
+      research agents, Websets, an official MCP.
+    state: bake-off
+    when: "An agent searches the web or runs recurring web monitors."
+    why: >-
+      Exa gives an agent semantic, code and docs search. Exa offers search through its MCP and recurring
+      monitors through a separate API. Not enough evidence yet to make it a default: the head-to-head
+      bake-off against Parallel has not picked one.
+    signal:
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+    pointers:
+      docs:
+        - "https://exa.ai/"
+        - "https://exa.ai/docs"
+    recheck_when: "The Exa and Parallel head-to-head bake-off picks one."
+  - id: parallel
+    name: >-
+      Parallel: Search (`/v1/search`, with a turbo mode) and Extract (`/v1/extract`), the Task and
+      Responses APIs, FindAll and Entity Search (beta), Monitor, Memory, a CLI, a free keyless Search MCP
+      and an OpenCode plugin.
+    state: bake-off
+    when: "An agent searches the web or runs recurring web monitors."
+    why: >-
+      Parallel gives an agent a free keyless search MCP, page extraction and a Monitor API for recurring
+      web checks. Not enough evidence yet to make it a default: the head-to-head bake-off against Exa has
+      not picked one.
+    signal:
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+    pointers:
+      docs:
+        - "https://parallel.ai/"
+        - "https://docs.parallel.ai/"
+    recheck_when: "The Exa and Parallel head-to-head bake-off picks one."
+  - id: grok-bot
+    name: >-
+      Grok Bot: a cloud agent on a persistent shared computer (browser, filesystem, terminal), with
+      scheduled skills and routines, multi-bot handoffs, Vault logins, and Slack, Teams, X and MCP
+      connections (internal ops stack).
+    state: bake-off
+    when: >-
+      An agent runs recurring research or monitoring needing a real browser session and saved logins.
+    why: >-
+      Grok Bot runs on a persistent cloud computer with a browser, filesystem and terminal, so a task it
+      learns once can rerun as a scheduled routine with saved logins from Vault. Bots can hand work to each
+      other and then to a person. Not enough evidence yet to make it a default: it has not been compared
+      with the other research tools.
+    signal:
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+    pointers:
+      docs: "https://docs.grok.com/grok-bot/overview"
+    recheck_when: "Not stated in the catalogue."
+  - id: aside
+    name: >-
+      Aside: a macOS and Windows desktop AI browser with Aside Vault (Secure Enclave logins), the aside
+      exec, repl and mcp commands, Routines, and bring-your-own-model.
+    state: bake-off
+    when: "An agent works on authenticated sites or dashboards from a laptop; not headless Linux."
+    why: >-
+      Aside keeps site logins in the Secure Enclave and never shows them to the model, so an agent can
+      work on authenticated dashboards without handling credentials. It runs only on macOS and Windows
+      desktops, so it cannot serve a headless Linux agent.
+    signal:
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+    pointers:
+      docs: "https://aside.com/"
+    recheck_when: "Not stated in the catalogue."
+  - id: cloudflare-browser-run
+    name: "Cloudflare Workers Browser Run, and edge Accept: text/markdown negotiation on Cloudflare Pro and up."
+    state: watchlist
+    when: >-
+      An agent or app on Cloudflare Workers needs pages rendered, or negotiated to Markdown, at the edge.
+    why: >-
+      Browser Run renders pages in a browser on Cloudflare's edge, and Markdown negotiation returns a page
+      as Markdown to an agent that asks for it, which suits apps already on Cloudflare Workers. Not enough
+      evidence yet to make it a default: it has not been compared with the research tools in bake-off.
+    signal:
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+    pointers:
+      docs: "https://developers.cloudflare.com/browser-run/"
+    recheck_when: "Not stated in the catalogue."

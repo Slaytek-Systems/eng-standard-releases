@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: system_of_record
+question: "Which store owns each business fact?"
+options:
+  - id: one-system-of-record
+    name: "One system of record: every business fact has one owning store."
+    state: adopted
+    when: "Any app that stores business facts."
+    why: >-
+      A second store, such as a SQL analytics warehouse, is a single-writer derived copy that
+      can be dropped and rebuilt from the system of record. A table that cannot be rebuilt that
+      way is a bug.
+    signal:
+      source: "Matt, 6 Dec 2026 (brownfield review)"
+    pointers:
+      docs:
+        - "https://www.postgresql.org/docs/"
+        - "https://docs.convex.dev/"
+    recheck_when: "Not stated in the catalogue."
+  - id: two-stores-shared-ownership
+    name: "Two stores with shared ownership."
+    state: rejected
+    when: "Never."
+    why: >-
+      Two writers for one business fact let the stores diverge, and nothing says which copy is right.
+      Teams then add reconciliation jobs that patch the drift instead of removing it.
+    signal:
+      source: "Matt, 6 Dec 2026 (brownfield review)"
+    pointers:
+      docs:
+        - "https://www.postgresql.org/docs/"
+        - "https://docs.convex.dev/"
+    recheck_when: "Not stated in the catalogue."

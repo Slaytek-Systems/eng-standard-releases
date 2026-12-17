@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: database
+question: "Which database should this repo run?"
+options:
+  - id: postgres
+    name: "Postgres (see data)"
+    state: adopted
+    when: "A Postgres-backed app, as chosen in the data area."
+    why: >-
+      For apps routed to Postgres, SQL supports joins and reporting, constraints protect data integrity,
+      and PGlite runs Postgres in-process for tests.
+    signal:
+      source: "Layer 2 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://www.postgresql.org/docs/"
+    recheck_when: "Convex when the app matches the `when` of stack/data/convex."
+  - id: planetscale-postgres
+    name: >-
+      PlanetScale Postgres: managed standard Postgres (generally available since 22 Sep 2025) with replicas
+      across three zones, local-NVMe Metal clusters and database branches.
+    state: bake-off
+    when: >-
+      A Postgres app wants a managed host with automatic failover across three availability zones, local-NVMe
+      speed or a database per branch, in a region near its users (Sydney is `aws-ap-southeast-2`).
+    why: >-
+      PlanetScale runs standard Postgres as one primary and two replicas across three availability zones with
+      automatic failover, PgBouncer pooling and point-in-time recovery, and its Metal clusters run on local
+      NVMe drives. A single node starts at $5 a month and Metal at $50; there is no free tier. Because it is
+      plain Postgres, `pg` and Drizzle work unchanged and leaving is a dump and restore; `@planetscale/database`
+      is its Vitess (MySQL) driver and does not work with Postgres. Its branches are thinner than the name
+      suggests: a new branch is an empty database, only a branch restored from a backup carries schema and data,
+      and each schema change is applied to each branch by hand. Not enough evidence yet to make it a default: no
+      Slaytek app has compared its latency, branch workflow, restores and cost with Railway Postgres on the same
+      workload.
+    signal:
+      source: "Research 16 Dec 2026: PlanetScale Postgres docs, regions, branching, backups and pricing"
+    pointers:
+      docs:
+        - "https://planetscale.com/docs/postgres"
+        - "https://planetscale.com/docs/plans/regions"
+        - "https://planetscale.com/docs/postgres/connecting"
+        - "https://planetscale.com/docs/postgres/branching"
+        - "https://planetscale.com/docs/postgres/backups"
+        - "https://planetscale.com/pricing"
+    recheck_when: >-
+      One app's bake-off against Railway Postgres on the same workload compares query latency, per-PR branch
+      setup, a backup restore and monthly cost.

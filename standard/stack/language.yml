@@ -1,0 +1,130 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: language
+question: "Which language should this repo use?"
+epoch: 2
+shifts:
+  - release: "0.56.0"
+    note: >-
+      `python-stdlib` is adopted for Python CLI, automation and operations repos, so a repo that recorded Python
+      as outside-catalogue checks whether it now fits that option.
+    wakes: [outside-catalogue]
+options:
+  - id: typescript-effect
+    name: "TypeScript (strict) + Effect"
+    state: adopted
+    when: "The work is a JS/TS app."
+    why: >-
+      Expected failures stay in the `Effect` error type until handled. A boundary that requires `E = never`
+      rejects any remaining typed failures. Structured concurrency, timeouts and `Schedule` retries replace
+      hand-rolled timer and backoff code. Live and test `Layer`s supply external services, so tests swap
+      services without brittle module mocks such as `vi.mock`.
+    how:
+      guide: >-
+        Read `LLMS.md` at the Effect-TS/effect tag of the installed `effect` release (such as `effect@4.2.1`); the
+        Effect website has no `llms.txt`.
+      contract: >-
+        Write inline code in `Effect.gen` and reusable functions with `Effect.fn`; define expected failures as
+        `Schema.TaggedError`; define a service as a class extending `Context.Service` with its `Layer`, and
+        acquire resources with `Effect.acquireRelease`; run the program once at its entrypoint with
+        `NodeRuntime.runMain`, building that Effect with `Layer.launch` when the app is composed as layers; and
+        test with `@effect/vitest` `it.effect` and `TestClock`.
+      traps:
+        - >-
+          `effect` 4.x has no `Context.Tag` or `Effect.Service`: a service extends `Context.Service` and builds
+          its layer with `Layer.effect`, so v3 code written from memory does not compile.
+        - >-
+          `@effect/vitest` 4.2.1 needs Vitest 5 (`>=5.0.0 <6.0.0`), and in 4.x `TestClock` is imported from
+          `effect/testing`.
+      verified_on: "2026-12-11"
+    signal:
+      source: "Layers 1-3 decisions (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://www.typescriptlang.org/docs/"
+        - "https://github.com/Effect-TS/effect/blob/main/migration/v3-to-v4.md"
+      llms_txt: "https://github.com/Effect-TS/effect/blob/main/LLMS.md"
+      skill: "https://github.com/Effect-TS/effect/tree/main/.agents/skills/effect-development"
+      tooling: "https://effect.website/"
+    recheck_when: "The work is not a JS/TS app."
+  - id: python-stdlib
+    name: >-
+      Python 3.12+ standard library for CLI, automation and operations repos: zero production dependencies, with a
+      locked dev-only toolchain
+    state: adopted
+    when: >-
+      A CLI, automation or operations repo with no web UI, where Node and TypeScript are the wrong fit.
+    why: >-
+      Operations scripts run on hosts where installing a runtime and its packages is itself a risk, and Python 3.12
+      or later is already there. Scripts that import only the standard library (`argparse`, `subprocess`, `json`,
+      `sqlite3`, `pathlib`) run with the system interpreter and no install step, so they have no production
+      dependency to pin, audit or patch. Linters, type checker and test runner stay in a locked dev-only
+      environment (`stack/package_manager/uv`) that production never loads. A JS/TS app keeps
+      `typescript-effect`.
+    how:
+      contract: >-
+        Each entry point is a `python3` script or `python3 -m` module that imports only the standard library:
+        `argparse` for flags, `subprocess.run` with an argument list, `check=True` and a `timeout` for commands,
+        `pathlib` for paths, `json` or `tomllib` for config and `sqlite3` for local state.
+      traps:
+        - >-
+          `subprocess.run` defaults to `check=False`, so a failing command returns quietly unless `check=True`
+          is passed or `returncode` is read; with `shell=True` the caller must quote every argument, so pass a
+          list instead.
+        - >-
+          `tomllib` (3.11+) only reads TOML, from a file opened in binary mode (`open(path, "rb")`); writing
+          TOML needs a third-party package, so a stdlib-only repo writes JSON.
+      verified_on: "2026-12-17"
+    signal:
+      source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+    pointers:
+      docs: "https://docs.python.org/3/"
+    recheck_when: "The repo grows a web UI or a long-running service, or needs a third-party package in production."
+  - id: rust
+    name: "Rust"
+    state: watchlist
+    when: "The core is already Rust, or a Layer 6 surface names it (GPUI, Tauri, Ratatui)."
+    why: >-
+      Rust fits a core that is already Rust, or a native surface built on a Rust toolkit, but it puts a
+      JS/TS team on two toolchains. Not enough evidence yet to make it a default: no measured build
+      compares it with the TypeScript default for the same kind of app.
+    signal:
+      source: "Layers 1-3 decisions (27 Nov 2026)"
+    pointers:
+      docs: "https://www.rust-lang.org/learn"
+      muse:
+        - "https://www.gpui.rs/"
+        - "https://tauri.app/"
+        - "https://ratatui.rs/"
+    recheck_when: "Not stated in the catalogue."
+  - id: blood
+    name: >-
+      Blood: a memory-safe systems language for native code, with zero `unsafe`, refinement types, typed effects
+      and no garbage collector.
+    state: watchlist
+    when: >-
+      A native core is being designed now, and its language can still change before its first release.
+    why: >-
+      Blood is a systems language that, its homepage says, compiles to native code and WebAssembly, with zero
+      `unsafe`, refinement types, typed effects and capabilities (a function declares the services it `needs` and
+      the errors it `fails` with), value semantics and lexical ownership instead of a garbage collector, and a
+      compiler that keeps the program in a typed store, one definition per hash, so an edit rechecks only what it
+      touches (the project reports a one-file edit rechecked in 32 ms). Five CLI tools written in safe Blood, with
+      zero `unsafe` and zero C (`bgrep`, `bfd`, `bdu`, `bjq`, `bawk`), ship prebuilt for macOS arm64, Linux x86_64
+      and arm64, and Windows x86_64: the project's evidence that it builds real native binaries. It stays on the
+      watchlist because, as of 14 Dec 2026, the compiler, the standard library source and the language docs have not
+      been released (the only files at the root of github.com/anomalyco/blood are a README, a license and a security
+      policy), so a team can run the five tools but cannot build and verify its own pilot in Blood. Of the five,
+      only `bdu` runs in production, for bounded disk sizing: its release binary is pinned by SHA-256, GNU `du`
+      is the fallback, and no shim puts it on a shared
+      `PATH` unless a host opts in. `bgrep`, `bfd`, `bjq` and `bawk` are not used.
+    signal:
+      source: "Live check 14 Dec 2026: blood-lang.org (home page, index.md, llms.txt) and github.com/anomalyco/blood; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026"
+    pointers:
+      docs: "https://blood-lang.org/"
+      llms_txt: "https://blood-lang.org/llms.txt"
+      tooling: "https://github.com/anomalyco/blood"
+    recheck_when: >-
+      Blood ships its public compiler, standard library source and language docs, so a real pilot service or
+      CLI can be built and verified in it.

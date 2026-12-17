@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: app_config
+question: "How should this app load its configuration?"
+options:
+  - id: effect-config-schema
+    name: "One schema-parsed startup config module."
+    state: adopted
+    when: Any JS/TS app or service.
+    why: >-
+      Scattered `process.env` reads fail late, at the first code path that touches a missing or malformed
+      value. One startup module parses every setting into typed values with Effect Config, so a bad deploy
+      fails at boot and names the setting, and tests supply config through a test `Layer` instead of
+      mutating `process.env`.
+    signal:
+      source: "Matt, 7 Dec 2026 (0.31.0 blind dogfood)"
+    pointers:
+      docs: "https://effect.website/docs/v4/configuration/"
+    recheck_when: "Not stated in the catalogue."

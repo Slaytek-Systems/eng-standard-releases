@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: pre_prod_gates
+question: "Which pre-production gate should this repo use?"
+options:
+  - id: tier-1
+    name: "Tier 1: disposable local or CI container"
+    state: adopted
+    when: "Pre-pilot or cost-conscious."
+    why: >-
+      A disposable local or CI container proves the change before it ships direct to production, behind a
+      feature flag if needed, with an instant revert. It adds no hosting cost, which fits a product with
+      few or no paying users.
+    signal:
+      source: "Matt Slager, 5 Dec 2026"
+    pointers:
+      docs:
+        - "https://docs.railway.com/guides/environments"
+        - "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"
+    recheck_when: "Not stated in the catalogue."
+  - id: tier-2
+    name: "Tier 2: ephemeral preview per Lander batch"
+    state: adopted
+    when: "Paid web app or live SaaS."
+    why: >-
+      Paying users notice a broken deploy, so each lander batch gets an ephemeral preview, automated smoke
+      or e2e tests, and a teardown before promotion to production. A temporary preview limits how long
+      extra infrastructure runs, and it catches config and integration failures that a container cannot.
+    signal:
+      source: "Matt Slager, 5 Dec 2026"
+    pointers:
+      docs: "https://docs.railway.com/guides/environments"
+    recheck_when: "Not stated in the catalogue."
+  - id: tier-3
+    name: "Tier 3: persistent staging plus canary or blue-green"
+    state: adopted
+    when: "High-stakes or regulated, zero-downtime multi-service."
+    why: >-
+      A high-stakes or regulated system cannot absorb a bad deploy, so changes pass through persistent
+      staging, then a canary or blue-green rollout that limits how many users a failure reaches. Persistent
+      staging and overlapping rollout capacity add cost, which only those stakes justify.
+    signal:
+      source: "Matt Slager, 5 Dec 2026"
+    pointers:
+      docs:
+        - "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"
+        - "https://docs.railway.com/guides/environments"
+    recheck_when: "Not stated in the catalogue."

@@ -1,0 +1,199 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: ci_runners
+question: "Where should this repo's CI checks run?"
+epoch: 2
+shifts:
+  - release: "0.56.0"
+    note: >-
+      `local-webhook-dag` is adopted for trusted operations repos, so a repo that recorded a local CI conductor as
+      outside-catalogue checks whether it now fits that option.
+    wakes: [outside-catalogue]
+options:
+  - id: github-hosted
+    name: "GitHub-hosted runners"
+    state: adopted
+    when: >-
+      A personal-account repo, a public repo running fork PRs, a one-off macOS or Windows job, or CI
+      within included Actions minutes.
+    why: >-
+      GitHub-hosted runners need no setup, cover macOS and Windows, and give each job a clean environment.
+      Standard runners are free on public repos, so fork pull requests cost nothing and never touch hardware
+      the team owns, and a personal account cannot use Blacksmith. Past the included minutes, a private repo
+      pays per minute, so a busy one compares that bill with Blacksmith and Namespace.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (GitHub-hosted runners in a frontier repo)"
+    pointers:
+      docs: "https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners"
+      muse: "https://github.com/TanStack/query"
+    recheck_when: "Prices drift; re-check before relying on one."
+  - id: blacksmith
+    name: "Blacksmith"
+    state: adopted
+    when: >-
+      An organization-owned private JS/TS repo past its included GitHub minutes, up to about 15,000 4-vCPU
+      x64 Linux job-minutes a month (other runner shapes: see why).
+    why: >-
+      Blacksmith runs GitHub Actions jobs on its own hardware behind a runner label, so a repo switches by
+      changing `runs-on` and keeps its workflows. A 2-vCPU Ubuntu x64 minute costs $0.004 (4 vCPU $0.008)
+      and a 2-vCPU ARM minute $0.0025. The 3,000 free minutes a month are x64 2-vCPU minutes, used at each
+      runner's price ratio: at 4 vCPU they last 1,500 x64, 2,400 ARM or 750 Windows minutes, and 150
+      minutes on the 6-vCPU macOS runner. That makes it the cheaper choice at low and medium x64 volume.
+      It also runs macOS on Apple Silicon M4 from 6 vCPU, and Windows Server 2025 (public beta). Its
+      Testbox beta syncs local changes into a real Actions job with the repo's secrets, OIDC and
+      containers, so an agent can test against CI before it pushes. It serves only GitHub organizations,
+      so it cannot run a personal account's repos. The 15,000-minute cutoff is for x64 Linux only: ARM,
+      macOS M4 and Windows (a public beta) bill at other rates, so compare Blacksmith and Namespace at the
+      same runner shape for those, or at the closest available shape where their sizes differ.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Blacksmith pricing and Testbox; Blacksmith in a frontier repo)"
+    pointers:
+      docs:
+        - "https://docs.blacksmith.sh/"
+        - "https://docs.blacksmith.sh/blacksmith-testbox"
+      muse: "https://github.com/pingdotgg/t3code"
+    recheck_when: "Prices drift; re-check before relying on one."
+  - id: namespace
+    name: "Namespace"
+    state: adopted
+    when: >-
+      A repo above about 15,000 4-vCPU x64 Linux job-minutes a month, where its cache volumes measurably
+      beat Blacksmith's sticky disks, or where cloud access needs its OIDC federation.
+    why: >-
+      Namespace runs GitHub Actions jobs on its own Linux, macOS and Windows machines behind a runner label. Its
+      Team plan includes 100,000 unit-minutes for $100 a month, and a 4-vCPU Linux minute costs $0.004 prepaid at
+      8 GB or $0.008 at 16 GB. Around 15,000 minutes a month, compare equal-memory shapes, included minutes and
+      overages against Blacksmith. Cache volumes persist between jobs, which saves the most on
+      native and Rust builds, and OIDC federation lets a job reach a cloud account without a stored key.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Namespace pricing; Namespace in two frontier repos)"
+    pointers:
+      docs:
+        - "https://namespace.so/docs"
+        - "https://namespace.so/docs/solutions/github-actions"
+      muse:
+        - "https://github.com/Effect-TS/effect"
+        - "https://github.com/voidzero-dev/vite-plus"
+    recheck_when: "Prices drift; re-check before relying on one."
+  - id: self-hosted
+    name: "Self-hosted runners on local or cloud hardware"
+    state: watchlist
+    when: >-
+      Trusted contributors on private repos only; never where forks or unreviewed PRs reach the runner, or
+      nobody owns its upkeep.
+    why: >-
+      Self-hosted runners trade hosted-runner fees for machine and maintenance costs and keep caches warm
+      between jobs. They run whatever code
+      a PR contains, so a fork or an unreviewed PR can take over the machine. GitHub never moves a queued
+      job to another runner, so overflow to Lizard or Boat needs an explicit routing step: a repo
+      variable, a routing pre-job, or a third-party router.
+    signal:
+      source: "CI runner options reference (Nov 2026)"
+    pointers:
+      docs: "https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners"
+    recheck_when: "Not stated in the catalogue."
+  - id: boat
+    name: "Boat"
+    state: watchlist
+    when: >-
+      Boat for everything, or overflow from self-hosted, on personal or organization accounts; suits
+      untrusted PRs needing real isolation.
+    why: >-
+      Boat runs each job in a fresh full VM and serves personal and organization accounts, so it isolates
+      untrusted PRs and can take overflow from self-hosted runners. CI needs the $20-a-month plan or higher,
+      and its machines run only in Germany, Finland and France.
+    signal:
+      source: "CI runner options reference (Nov 2026); Boat vs Lizard"
+    pointers:
+      docs: "https://docs.boat.dev/ci"
+    recheck_when: "Trials or measurements disagree with the Boat vs Lizard routing view."
+  - id: lizard
+    name: "Lizard"
+    state: watchlist
+    when: >-
+      Overflow from self-hosted for a GitHub organization's repo; Lizard CI does not support personal
+      accounts.
+    why: >-
+      Lizard takes overflow from self-hosted runners for repos in a GitHub organization. It has no dollar
+      cap, so it needs spend monitoring before real use.
+    signal:
+      source: "CI runner options reference (Nov 2026); Boat vs Lizard"
+    pointers:
+      docs: "https://lizard.build/ci"
+    recheck_when: "Trials or measurements disagree with the Boat vs Lizard routing view."
+  - id: buildkite
+    name: "Buildkite agents"
+    state: watchlist
+    when: "A repo runs Buildkite agents locally."
+    why: >-
+      Buildkite agents run on your own machines while Buildkite schedules the jobs, which suits a team
+      that already runs Buildkite. Not enough evidence yet to make it a default: it adds a second CI
+      system beside GitHub Actions.
+    signal:
+      source: "Spec section 10, CI compute (6 Dec 2026)"
+    pointers:
+      docs: "https://buildkite.com/docs"
+    recheck_when: "Not stated in the catalogue."
+  - id: vite-plus-remote-cache
+    name: "Vite+'s remote cache: `vite-task` against a cache service, read-only on pull requests and read-write on main."
+    state: watchlist
+    when: >-
+      A Vite+ workspace rebuilds task output in CI that another machine already built.
+    why: >-
+      A remote cache lets a CI job reuse task output another machine already produced, so a pull request
+      pays only for what changed. The trust model is the useful part: a pull request gets a read-only token
+      while `main` gets write, so untrusted code cannot seed the cache that later builds trust. Not enough
+      evidence yet to make it a default: the reference Cloudflare cache server is at 0.0.0, and no repo
+      has measured its warm hit rate.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (vite-task cache in vite-plus 1.9.0; server at 0.0.0)"
+    pointers:
+      docs:
+        - "https://github.com/voidzero-dev/vite-plus-remote-cache-cloudflare"
+        - "https://viteplus.dev/"
+    recheck_when: "The cache server reaches a release, or one repo measures its warm hit rate over a week."
+  - id: local-webhook-dag
+    name: >-
+      A local webhook conductor: one service on a machine the team runs takes repository webhooks, runs each
+      repo's `.ci/checks.json` as a dependency graph of checks across bounded lanes, and posts the results back
+      as commit statuses
+    state: adopted
+    when: >-
+      A trusted operations or infrastructure repo whose checks run on one host the team runs, from a repo
+      dependency-graph manifest (`.ci/checks.json`); never for public repos, forks or untrusted pull requests.
+    why: >-
+      Each repo declares its checks and their dependencies in `.ci/checks.json`, and one conductor serves every
+      repo on the machine, so adding a repo adds no runner to install, register and update. The conductor is a
+      service under the host's init system (systemd on Linux) that verifies each webhook's signature, records
+      every run in SQLite so a restart resumes instead of losing work, and runs checks in lanes with fixed CPU
+      and memory limits, so one heavy check cannot starve the rest. Results go back as commit statuses that the
+      branch's required checks name, so the merge gate stays on GitHub. Like any self-hosted runner, it runs
+      whatever code a pull request contains, so it stays off public repos and forks.
+    how:
+      contract: >-
+        Verify `X-Hub-Signature-256` (an HMAC-SHA256 of the raw body) in constant time before parsing, record
+        each `X-GitHub-Delivery` id in the same transaction that queues its checks (a redelivery reuses the id,
+        so it is dropped only once its work is queued, and a restart resumes that work), run `.ci/checks.json`
+        against the exact head SHA, and post one commit status per check under the context name the branch
+        rules require.
+      traps:
+        - >-
+          A rule written only in prose protects nothing: the parser refuses a delivery unless
+          `repository.private` is true and a pull request's `head.repo.full_name` equals `base.repo.full_name`,
+          and refuses one with no `head.repo` too.
+        - >-
+          The signature covers the exact request bytes: computing it over re-serialised JSON fails, and a plain
+          `==` comparison leaks timing.
+      verified_on: "2026-12-17"
+    signal:
+      source: "Production use across the repos on one operations host, measured 16 Dec 2026"
+    pointers:
+      docs:
+        - "https://docs.github.com/en/webhooks"
+        - "https://docs.github.com/en/rest/commits/statuses"
+        - "https://www.sqlite.org/docs.html"
+        - "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+      llms_txt: "https://docs.github.com/llms.txt"
+    recheck_when: >-
+      A repo needs fork pull requests, macOS or Windows checks, or more capacity than the host's lanes hold.

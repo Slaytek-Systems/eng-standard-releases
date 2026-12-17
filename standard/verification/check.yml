@@ -1,0 +1,135 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: check
+question: "Which check command should this repo use?"
+epoch: 2
+shifts:
+  - release: "0.56.0"
+    note: >-
+      `python-bash-check` is adopted for Python and shell repos, so a repo that recorded its Python or shell check
+      as outside-catalogue checks whether it now fits that option.
+    wakes: [outside-catalogue]
+options:
+  - id: vp-check
+    name: "Vite+ check pipeline: oxfmt, oxlint and tsrs (the default type checker since Vite+ 1.7.0)"
+    state: adopted
+    when: "Any JS/TS repo."
+    why: >-
+      One command runs the formatter, linter and type checker that Vite+ already ships, so local runs,
+      agents and CI run the same check. tsrs is the Vite+ default type checker, so the repo configures no
+      separate checker. `vp check` runs type checks only when `lint.options.typeAware` and
+      `lint.options.typeCheck` are both on in `vite.config.ts`; `vp create` and `vp migrate` turn both on by default, with
+      exceptions such as a config that already has a `lint` block, and a config written by hand without them
+      gets format and lint only, so check both in a brownfield repo.
+    how:
+      guide: >-
+        `vp check --help` lists the installed release's flags; Oxc's `migrate-oxlint` and `migrate-oxfmt` agent
+        skills move a repo from ESLint or Prettier.
+      contract: >-
+        In Vite+, turn on `lint.options.typeAware` and `lint.options.typeCheck` in the root `vite.config.ts` and
+        run `vp check --continue-on-error`, so format, lint and type errors report in one run; standalone, run
+        `oxfmt --check`, `oxlint --type-aware` with `tsrs` or `oxlint-tsgolint` installed and the `typescript/*`
+        rules you want, and `tsc --noEmit` for the whole project.
+      traps:
+        - >-
+          Installing `tsrs` or `oxlint-tsgolint` alone does not turn type-aware linting on: set
+          `options.typeAware: true` in the root config, never a nested one, or pass `--type-aware`.
+        - >-
+          Oxlint's `--tsconfig` overrides only the config used for import resolution, and `--type-check` reports
+          type errors only in files Oxlint lints; run `tsc --noEmit` to cover ignored files too.
+        - >-
+          Without `--continue-on-error`, `vp check` stops at a format failure before lint and type checks run.
+        - >-
+          In `.vue`, `.svelte` and `.astro` files Oxlint checks only the JS/TS sections (`<script>` blocks, and
+          Astro frontmatter too), never the template markup.
+      verified_on: "2026-12-15"
+    signal:
+      source: "tsrs note; Vite+ docs (viteplus.dev)"
+    pointers:
+      docs:
+        - "https://viteplus.dev/guide/check"
+        - "https://voidzero.dev/"
+        - "https://oxc.rs/docs/guide/usage/typechecker"
+        - "https://oxc.rs/docs/guide/usage/formatter/"
+        - "https://oxc.rs/docs/guide/usage/linter/"
+      llms_txt:
+        - "https://viteplus.dev/llms.txt"
+        - "https://oxc.rs/llms.txt"
+      skill: "https://github.com/oxc-project/oxc/tree/main/.agents/skills"
+    recheck_when: "The repo is Bun-runtime: Bun's built-in check is in play instead."
+  - id: python-bash-check
+    name: >-
+      Python and shell check: one command runs the structural checks and the static ratchets, then the tests the
+      changed files select
+    state: adopted
+    when: "A Python or shell repo, such as a CLI, automation or operations repo."
+    why: >-
+      One entry point, run the same way by a developer, an agent and CI, first runs the fast structural checks
+      and the Ruff, ty and ShellCheck ratchets (`verification/static_analysis/ruff-ty-shellcheck`), which finish
+      in seconds, and then only the tests that the changed files map to. A change gets its answer quickly. A
+      hermetic repo, whose tests need nothing from the machine they run on, also runs the full suite before
+      merge, so a file that maps to the wrong tests cannot hide a failure. A repo whose tests touch the host it
+      runs on gates merges on the full structural and static checks plus the selected tests, and runs the full
+      suite on a schedule.
+    how:
+      contract: >-
+        One command, called the same way by a developer, an agent and CI, runs the structural checks and the
+        static ratchets, then the tests the changed files map to, and exits non-zero on the first failure.
+      traps:
+        - >-
+          A changed file that maps to no test selects nothing, so the check passes untested: map such files to a
+          smoke set, or fail the selection when a changed Python or shell file maps to no test.
+      verified_on: "2026-12-17"
+    signal:
+      source: "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+    pointers:
+      docs:
+        - "https://docs.astral.sh/ruff/"
+        - "https://docs.pytest.org/"
+      llms_txt: "https://docs.astral.sh/ruff/llms.txt"
+    recheck_when: "The changed-file selection misses a failure that the full suite catches."
+  - id: tanstack-intent
+    name: "`@tanstack/intent`: a CLI that generates, validates and ships an Agent Skill beside an npm package."
+    state: bake-off
+    when: >-
+      The repo publishes a package whose documenting agent skill must stay in step with it.
+    why: >-
+      Intent builds the skill a library ships next to its npm package and validates it, so a renamed export
+      or a stale example fails a check instead of misleading an agent that loads the skill. Published
+      packages already ship skills this way, so the format has real consumers rather than one vendor's
+      idea. Not enough evidence yet to make it a default: no repo has shipped a skill through it or
+      measured a stale skill caught.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (@tanstack/intent 0.5.7 on 4 Dec 2026); 635 npm packages carry the `tanstack-intent` keyword (npm search, 10 Dec 2026)"
+    pointers:
+      docs: "https://github.com/TanStack/intent"
+    recheck_when: "One package ships its skill through Intent and a rename fails the check."
+  - id: ts-rust
+    name: "`tsc-rs` (pingdotgg/ts-rust): a Rust port of the TypeScript 7 compiler."
+    state: watchlist
+    when: >-
+      CI type-check time is the bottleneck and the repo can tolerate a port with open divergences.
+    why: >-
+      tsc-rs ports the TypeScript 7 compiler to Rust and its authors report 4.35x tsc 7's speed on a
+      project, which would cut the longest step in a CI gate. Not enough evidence yet to make it a
+      default: it had open compiler divergences and no commits for six weeks as of 8 Dec 2026, so its
+      output can differ from the compiler that gates the build.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (last push 28 Oct 2026; self-reported 4.35x)"
+    pointers:
+      docs: "https://github.com/pingdotgg/ts-rust"
+    recheck_when: "Commits resume and its diagnostics match tsc 7 on one repo."
+  - id: bun-check
+    name: "Bun's built-in check for Bun-runtime repos"
+    state: watchlist
+    when: "The repo is Bun-runtime."
+    why: >-
+      A Bun-runtime repo already has Bun's built-in check, so adding Vite+ only to check would add a
+      second toolchain. Not enough evidence yet to make it a default: it has not been compared with vp
+      check on the same repo.
+    signal:
+      source: "tsrs note; Vite+ docs (viteplus.dev)"
+    pointers:
+      docs: "https://bun.com/docs/runtime/check"
+    recheck_when: "Not stated in the catalogue."

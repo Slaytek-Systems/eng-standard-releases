@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: delivery_roles
+question: "How should work move from idea to a landed change?"
+options:
+  - id: four-role-stateless-lander
+    name: "4-role delivery with a stateless lander"
+    state: adopted
+    when: "Work moves from an idea to production."
+    why: >-
+      Two systems that both track work state drift apart, so each fact has one home: the upstream brain
+      holds why, what and priority, and GitHub holds code up to main. Four stateless roles move work from
+      planner to coordinator to builders and reviewers to a lander; the coordinator labels a PR
+      ready-to-land after review triage, and the lander sweeps ready-to-land PRs through one batched
+      pre-prod gate, deploy and merge. If live verification fails, the lander reverts at once to restore a
+      green main, and the fix goes forward in a fresh PR.
+    signal:
+      source: "Matt Slager, 5 Dec 2026; spec section 9 evolution loops (6 Dec 2026)"
+    pointers:
+      docs:
+        - "https://github.com/github/gh-stack"
+        - "https://docs.github.com/en/pull-requests/get-started/about-stacked-prs"
+        - "https://docs.github.com/en/pull-requests"
+    recheck_when: "Re-check when the Core doctrine is revised or a real delivery run contradicts it."
+  - id: dual-state-machines
+    name: "Dual state machines"
+    state: rejected
+    when: "Never."
+    why: >-
+      Mirroring PR states into the planning tool, or keeping strategy and decisions in GitHub Issues,
+      gives one fact two homes that drift apart. Then nobody knows which status is true, and agents act on
+      the stale copy.
+    signal:
+      source: "Matt Slager, 5 Dec 2026"
+    pointers:
+      docs: "https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects"
+    recheck_when: "Re-check when the Core doctrine is revised or a real delivery run contradicts it."

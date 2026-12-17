@@ -17,9 +17,9 @@
 
 ## Catalogue sources
 
-- [Stack](standard/stack.yml) — What to build with.
-- [Verification](standard/verification.yml) — How to catch regressions.
-- [Delivery](standard/delivery.yml) — How changes reach production.
+- [Stack](standard/stack/) — What to build with. One file per area, listed in `standard/stack/_domain.yml`.
+- [Verification](standard/verification/) — How to catch regressions. One file per area, listed in `standard/verification/_domain.yml`.
+- [Delivery](standard/delivery/) — How changes reach production. One file per area, listed in `standard/delivery/_domain.yml`.
 - [Failure modes](standard/failure-modes.yml) — Common agent mistakes and what catches them.
 
 Published by [Slaytek Systems](https://github.com/Slaytek-Systems) under the [MIT license](LICENSE).

@@ -1,0 +1,326 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: security
+question: "How should this repo handle security review and hardening?"
+# A checklist: a repo records every option it runs as choices: [...], not one choice.
+multi: true
+options:
+  - id: pnpm-supply-chain-defaults
+    name: >-
+      pnpm 12 supply-chain settings: an explicit, strict minimum release age, `trustPolicy: no-downgrade`,
+      an explicit `allowBuilds` list, and dependency skills left unapproved.
+    state: adopted
+    when: "A repo installs npm packages with pnpm."
+    why: >-
+      A freshly published or compromised version is a common way into a build, and pnpm can refuse one
+      before it reaches the lockfile. `minimumReleaseAge` keeps a release younger than the window out, but
+      pnpm 12's built-in 1440 minutes is non-strict: a range with no release old enough still installs a
+      younger one. Set `minimumReleaseAge` explicitly, which turns `minimumReleaseAgeStrict` on, for a hard
+      gate. `trustPolicy` is `off` by default, so set `no-downgrade` to reject a version with weaker trust
+      evidence than an earlier one. An explicit `allowBuilds` list stops a dependency from running an
+      install script the repo never named, and a package's `permissions.<package>.build` entry outranks it. pnpm links no
+      dependency's agent skill until it is approved, by `pnpm approve` or in `permissions` config, and
+      `permissions.<package>.skills: false` denies it, so a package cannot add instructions to an agent's
+      context by itself.
+    how:
+      contract: >-
+        In the repo's pnpm configuration, set `minimumReleaseAge` explicitly, set `trustPolicy: no-downgrade`, explicitly approve each dependency allowed to run install scripts (for
+        example in `allowBuilds` or a `permissions` build rule), and leave dependency agent skills unapproved.
+      traps:
+        - >-
+          A bare name in `minimumReleaseAgeExclude` or `trustPolicyExclude` exempts every version of that package;
+          exempt one release with a versioned entry such as `webpack@5.98.0`.
+        - >-
+          pnpm 11 removed `onlyBuiltDependencies`, `neverBuiltDependencies` and `ignoredBuiltDependencies` in
+          favour of `allowBuilds`, and pnpm 12 ignores them, so a build list written from memory of pnpm 10
+          approves nothing.
+        - >-
+          `pnpm approve <pkg>` approves everything the package requests, every skill it ships included; record
+          `permissions.<pkg>.skills: false` to deny its skills, or a list of skill names to link only those.
+        - >-
+          `trustLockfile: true` (or `--trust-lockfile`) skips re-checking `minimumReleaseAge`, `trustPolicy` and
+          `blockExoticSubdeps` against the lockfile, so a lockfile written under a weaker policy passes CI.
+        - >-
+          `blockExoticSubdeps` (default `true`) blocks git and tarball sources only for transitive dependencies; a
+          direct dependency in the root `package.json` may still use one.
+        - >-
+          `pmOnFail: ignore` stops pnpm enforcing the pinned pnpm version, so it no longer records that version
+          and its integrity in `pnpm-lock.yaml`.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo)"
+    pointers:
+      docs:
+        - "https://pnpm.io/settings/dependency-resolution"
+        - "https://pnpm.io/settings/build"
+        - "https://pnpm.io/agent-skills"
+        - "https://pnpm.io/cli/approve-builds"
+        - "https://pnpm.io/cli/permissions"
+        - "https://pnpm.io/cli/install"
+        - "https://pnpm.io/lockfile"
+      muse: "https://github.com/pingdotgg/t3code"
+    recheck_when: "pnpm renames a default, or a legitimate upgrade needs the release-age rule raised."
+  - id: secrets-history-scan
+    name: "betterleaks on commit, the same scan required in CI, and one history scan per repo."
+    state: adopted
+    when: "Any repo with a git history and a CI gate."
+    why: >-
+      A secret that reaches a commit stays in the history after the file changes, so a scan of the working
+      tree alone misses it. Scanning the staged diff before the commit stops the usual case, requiring the
+      same scan in CI catches what a local hook skipped, and one scan of the full history finds what already
+      landed. betterleaks is the maintained successor to Gitleaks, which moved to security fixes only.
+    how:
+      contract: >-
+        Scan staged changes before each commit, run the same scan as a required CI check over the commits the
+        pull request adds, and scan the full history once. In betterleaks 2, the hook runs, under
+        `set -o pipefail`, `git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/
+        --dst-prefix=b/ | betterleaks stdin --git-diff --redact` (the hook betterleaks ships runs exactly this), CI
+        runs `betterleaks git . --revision=<base>..<head>`, and the history scan runs `betterleaks git .`.
+      traps:
+        - >-
+          betterleaks 2 has no `git --pre-commit --staged` and no `--log-opts`: the `git` source reads committed
+          history only, so staged changes reach it only as a patch, `git diff --cached` piped into
+          `betterleaks stdin --git-diff`, with `set -o pipefail` so a failed `git diff` fails the hook.
+        - >-
+          betterleaks 2 refuses a colored patch, and `color.ui=always` colors `git diff` even into a pipe, so
+          the hook's `git diff` passes `--no-color`, plus `--no-ext-diff` and `--no-textconv` so a configured diff
+          driver cannot rewrite the patch.
+        - >-
+          `betterleaks filesystem` (formerly `dir`) scans files on disk, not the Git index or history.
+        - >-
+          `actions/checkout` fetches one commit by default (`fetch-depth: 1`), so a CI history scan sees only
+          what was fetched; fetch the commits the check claims to cover.
+        - >-
+          A `betterleaks git` scan walks merge commits but does not diff them, so a secret added while resolving
+          a merge is missed unless the scan adds `--include=merges`.
+        - >-
+          betterleaks 2 never loads a config or an ignore file from the scanned repo or the working directory:
+          pass `--config` (or `BETTERLEAKS_CONFIG`) and `--ignore-file` (or `BETTERLEAKS_IGNORE_FILE`) in both the
+          hook and CI, or a `.betterleaksignore` that silenced a finding under v1 stops applying.
+      verified_on: "2026-12-16"
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (betterleaks, MIT, successor to Gitleaks); rechecked 16 Dec 2026 against betterleaks v2.0.2 (docs/scanning.md, cmd/ flags, .pre-commit-hooks.yaml)"
+    pointers:
+      docs:
+        - "https://github.com/betterleaks/betterleaks"
+        - "https://github.com/betterleaks/betterleaks/blob/main/docs/scanning.md"
+        - "https://github.com/betterleaks/betterleaks/blob/main/docs/config.md"
+      llms_txt: "https://betterleaks.com/llms.txt"
+    recheck_when: "The scanner stops shipping releases, or CI cannot run it on every pull request."
+  - id: authz-boundary-tests
+    name: "Deny-by-default authorization tests at each server boundary, asserting the refusal and no side effect."
+    state: adopted
+    when: "Any app with signed-in users or tenant-scoped data."
+    why: >-
+      A permission check that answers wrongly rarely shows up in a happy-path test, so each boundary gets
+      its own denial tests: a request with no session, the wrong tenant or the wrong role must get the
+      expected refusal and leave no write behind. Asserting both the refusal status and the absent side
+      effect means a widened permission fails a check instead of reaching production.
+    how:
+      contract: >-
+        For each server boundary, call the real handler as a signed-out caller, a signed-in caller from another
+        tenant and a signed-in caller without the role, and assert both the refusal and that nothing was written.
+      traps:
+        - >-
+          A signed-out request's 401 shows only that the anonymous caller was refused, not that the object check
+          works; test cross-user and cross-tenant access with a signed-in caller who is
+          not allowed asking for an object that exists.
+        - >-
+          A UI guard test or a stubbed policy leaves the server's own check untested; drive the exposed handler
+          with a synthetic identity instead, such as `convex-test`'s `t.withIdentity(...)`.
+        - >-
+          Object denial tests do not cover role-restricted functions (broken function-level authorization) or
+          protected fields (broken object property-level authorization); for a field write, assert the stored
+          value, not just the response.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (tenant and role checks tested at the server boundary)"
+    pointers:
+      docs:
+        - "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+        - "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Testing_Automation_Cheat_Sheet.html"
+        - "https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/"
+        - "https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/"
+        - "https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/"
+    recheck_when: "A new boundary, role or tenant scope has no denial test."
+  - id: agent-skill-integrity
+    name: "Hash-pinned agent skills, a SARIF skill scan in CI, and the OWASP Agentic Skills Top 10 as the checklist."
+    state: bake-off
+    when: >-
+      A repo ships or loads agent skills, including skills inside dependencies.
+    why: >-
+      An agent skill is instruction text that changes what an agent does, so editing a skill changes
+      behaviour without touching application code. A hash pin makes a swapped skill visible, a scanner that
+      writes SARIF fails the pull request that alters one, and the published checklist names the failure
+      modes to test for. Unless run with `--no-llm`, SkillSpector's LLM analysis can send skill file
+      contents to its active provider. Not enough evidence yet to make it a default: no repo runs the scan or has measured its false-positive rate.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (SkillSpector, Apache-2.0, SARIF; OWASP Agentic Skills Top 10)"
+    pointers:
+      docs:
+        - "https://github.com/NVIDIA/SkillSpector"
+        - "https://owasp.org/www-project-agentic-skills-top-10/"
+    recheck_when: "One repo scans its skills on every pull request and a changed hash fails the gate."
+  - id: zizmor-workflow-scan
+    name: "Verify npm provenance for public packages, on top of the SHA pins and zizmor check in `delivery/ci_gate`."
+    state: bake-off
+    when: >-
+      A public GitHub repo publishes a public npm package through a trusted publisher.
+    why: >-
+      A consumer cannot tell from a package alone which source and workflow built it. npm can attach
+      provenance that lets consumers verify which workflow built a public package, so a release built outside
+      that workflow stands out. Trial verification of the published attestation before requiring it. Not
+      enough evidence yet to make it a default: no repo has moved a publish to a trusted publisher and checked
+      the attestation.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (SHA pins plus zizmor; npm OIDC with provenance)"
+    pointers:
+      docs:
+        - "https://github.com/zizmorcore/zizmor"
+        - "https://docs.npmjs.com/trusted-publishers"
+    recheck_when: "One repo runs zizmor on every pull request and publishes with a trusted publisher."
+  - id: install-firewall
+    name: "An install-time package firewall: Socket Firewall Free (`sfw`) or Aikido Safe Chain."
+    state: bake-off
+    when: "A repo installs npm packages on developer machines, agent sandboxes or CI."
+    why: >-
+      A malicious package does its damage at install time, through an install script or code it fetches on
+      first run, so a scan after install is too late. A firewall wraps the package manager and refuses a
+      package before it downloads: Socket's `sfw` wraps npm, yarn, pnpm,
+      pip, uv and cargo and checks reputation and capability verdicts, and Safe Chain
+      holds back recent releases for pnpm and bun, with a configurable 48-hour default and exceptions. That complements pnpm's own
+      `minimumReleaseAge`, which covers only pnpm. Not enough evidence yet to make it a default: `sfw` ships
+      unsigned binaries under PolyForm Shield and is untested against pnpm 12, Safe Chain is AGPL or
+      commercial, and no repo has run either for a month.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Socket Firewall Free and Aikido Safe Chain)"
+    pointers:
+      docs: "https://socket.dev/features/firewall"
+      tooling: "https://github.com/AikidoSec/safe-chain"
+    recheck_when: "One repo runs a firewall on every install for a month and counts blocks and false positives."
+  - id: aikido-platform
+    name: "Aikido: one platform for dependency, code, secrets, IaC, container and cloud scanning, with an MCP server."
+    state: bake-off
+    when: >-
+      A team wants one hosted security scanner across code and cloud, not separate tools.
+    why: >-
+      Separate scanners for dependencies, code, secrets, infrastructure and containers each need their own setup
+      and triage queue, and one platform puts every finding in a single queue. Aikido's MCP server lets an agent
+      scan the paths it changed before it commits, so a finding reaches the agent while it can still fix it.
+      Not enough evidence yet to make it a default: the free tier covers 10 repos and 2 users and rescans
+      only every 3 days, and blocking a pull request starts on the $300 a month plan.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Aikido platform, MCP and pricing)"
+    pointers:
+      docs:
+        - "https://www.aikido.dev/"
+        - "https://www.aikido.dev/pricing"
+    recheck_when: "One repo trials it and compares its findings with the adopted scans."
+  - id: osv-scanner
+    name: "OSV-Scanner: a pull-request check that reports the vulnerabilities a change adds to its lockfiles."
+    state: bake-off
+    when: >-
+      A repo with lockfiles wants a newly added known-vulnerable dependency to fail its pull request.
+    why: >-
+      A full dependency scan on every pull request reports old findings the change cannot fix, so the check is
+      ignored. The reusable pull-request workflow in `google/osv-scanner-action` scans the target
+      branch and the pull request and reports the vulnerabilities the pull request adds; a failing check blocks
+      merging when it is a required status check. Not enough evidence yet to make it a default.
+    signal:
+      source: "Research 12 Dec 2026: agentic-era security forensics (OSV-Scanner v2.7.1 reusable pull-request workflow)"
+    pointers:
+      docs:
+        - "https://google.github.io/osv-scanner/"
+        - "https://google.github.io/osv-scanner/github-action/"
+      tooling: "https://github.com/google/osv-scanner-action"
+    recheck_when: "One repo runs the pull-request scan as a required check for a month."
+  - id: cargo-deny
+    name: "cargo-deny: RustSec advisories, banned crates, licenses and allowed sources checked from one deny.toml."
+    state: bake-off
+    when: >-
+      A Rust repo with a `Cargo.lock`.
+    why: >-
+      A Rust dependency graph can pull in a crate with a security advisory, a license the project cannot ship, or
+      a crate from an unexpected registry or git source. cargo-deny checks advisories, bans, licenses and sources
+      against one `deny.toml`, so one CI step covers all four. Not enough evidence yet to make it a default.
+    signal:
+      source: "Research 12 Dec 2026: agentic-era security forensics (cargo-deny 0.22.3)"
+    pointers:
+      docs:
+        - "https://embarkstudios.github.io/cargo-deny/"
+      tooling: "https://github.com/EmbarkStudios/cargo-deny"
+    recheck_when: "One Rust repo runs it on every pull request."
+  - id: agent-trust-boundary
+    name: "An agent trust boundary: base-branch instructions in CI, a hidden-character check on changed text, and tool scopes set outside the model."
+    state: bake-off
+    when: >-
+      An agent reads pull requests, issues, skills or tool results written outside the team.
+    why: >-
+      An agent can follow instructions hidden in text it reads, so a malicious issue or a pull request that edits
+      `AGENTS.md` can steer an agent that holds private access and a way to publish. Three checks need no model:
+      CI loads agent instructions, skills and MCP configuration from the base branch, not from the pull request; a
+      check fails changed text files that contain invisible or bidirectional-control characters; and the agent's
+      tool permissions live in configuration the agent cannot edit. A protected-path check must resolve symlinks
+      first: Zed's agent asked before editing `.zed/settings.json` but not before editing an in-repo symlink to it,
+      so a prompt-injected edit to `hello.txt` could change its MCP or LSP configuration and run code
+      (GHSA-v428-q8gr-cfpg); reject in-repo symlinks that resolve into agent or editor configuration, such as
+      `.zed/`, `.cursor/`, `.claude/`, `.codex/`, `.mcp.json` or `AGENTS.md`. Not enough evidence yet to make it a
+      default.
+    signal:
+      source: "Research 12 Dec 2026: agentic-era security forensics (GitHub MCP prompt injection, malicious ClawHub skills); Zed symlink advisory GHSA-v428-q8gr-cfpg (11 Dec 2026)"
+    pointers:
+      docs:
+        - "https://invariantlabs.ai/blog/mcp-github-vulnerability"
+        - "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/"
+        - "https://github.com/zed-industries/zed/security/advisories/GHSA-v428-q8gr-cfpg"
+    recheck_when: "One repo runs all three checks on every pull request an agent reviews."
+  - id: opengrep
+    name: "Opengrep: self-hosted SAST that runs Semgrep-format rules."
+    state: watchlist
+    when: >-
+      A repo must run static application security testing without sending code to a vendor.
+    why: >-
+      Static application security testing matches code against rules for known flaw patterns, such as
+      injection and unsafe deserialisation. Opengrep is an LGPL-2.1 fork that runs Semgrep-format rules
+      entirely on the repo's own runner, so no code leaves it. Since 2.1.0 it no longer reads `.gitignore`, so paths
+      to skip go in `.semgrepignore`. Not enough evidence yet to make it a default: no repo has measured its
+      false-positive rate against the boundary tests that already guard authorization.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (Opengrep, LGPL-2.1)"
+    pointers:
+      tooling: "https://github.com/opengrep/opengrep"
+    recheck_when: "A customer or audit requires SAST with no vendor."
+  - id: sandchest
+    name: "Sandchest: an LLM attacker that threat-models a repo and backs each finding with a runnable proof."
+    state: watchlist
+    when: >-
+      A team wants an automated attacker's view of a repo as advisory input, never a merge gate.
+    why: >-
+      A scanner reports patterns, while an attacker shows a path. Sandchest threat-models the repo, tries the
+      attack, and returns each finding with an executable proof of concept and a fix prompt, so a finding is
+      reproducible instead of a guess. It runs as a GitHub App and an MCP server, hosted or self-hosted under
+      AGPL-3.0. Not enough evidence yet to make it a default: one maintainer, no published evaluations, and the
+      hosted version sends source code to a third-party model.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (CapSoftware/Sandchest, AGPL-3.0)"
+    pointers:
+      docs: "https://www.sandchest.com"
+      tooling: "https://github.com/CapSoftware/Sandchest"
+    recheck_when: "Sandchest publishes evaluations, or a second maintainer joins."
+  - id: trivy
+    name: "Trivy (`trivy`, `aquasecurity/trivy-action`, `aquasecurity/setup-trivy`) for vulnerability scanning."
+    state: rejected
+    when: >-
+      Never.
+    why: >-
+      In March 2026 compromised credentials were used to publish a malicious Trivy v0.69.4, force-push 76 of 77
+      `trivy-action` version tags and all 7 `setup-trivy` tags to credential-stealing commits, and later publish
+      malicious Trivy Docker images; Aqua's advisory says this continued an attack that began in late February.
+      For lockfile vulnerability scanning, trial `osv-scanner` instead.
+    signal:
+      source: "Research 12 Dec 2026: agentic-era security forensics (Trivy advisory GHSA-69fq-xp46-6x23; rejection approved by Matt)"
+    pointers:
+      docs:
+        - "https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23"
+    recheck_when: "A repo needs a scan OSV-Scanner does not offer."

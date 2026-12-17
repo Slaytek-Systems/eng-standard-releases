@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync, execSync } from 'node:child_process';
 import YAML from 'yaml';
 import { releaseAssetNames, releasePlan, releaseTag, tagCommit } from '../lib/release.mjs';
+import { domainSources, FILES, readDomain } from '../lib/catalogue.mjs';
 import crypto from 'node:crypto';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
@@ -247,6 +248,20 @@ else die('unexpected: ' + a.join(' '));
 // release no later than this one. The tag's graph is read with git, so CI checks out with fetch-depth: 0; a missing
 // tag fails here, never skips.
 const DOMAIN_FILES = ['stack', 'verification', 'delivery'];
+// A tag's three graphs, read from its own standard/ folder (git archive, no checkout): per-area files from 0.58.0,
+// one file per domain before.
+function graphsAt(tag) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'graphs-at-'));
+  try {
+    const archive = spawnSync('git', ['archive', '--format=tar', `refs/tags/${tag}`, 'standard'], { cwd: ROOT, maxBuffer: 1 << 26 });
+    assert.equal(archive.status, 0, `cannot read ${tag}: fetch the tags (CI checks out with fetch-depth: 0)`);
+    assert.equal(spawnSync('tar', ['-x', '-C', dir], { input: archive.stdout }).status, 0, `cannot unpack ${tag}`);
+    const sources = domainSources(path.join(dir, 'standard'));
+    return Object.fromEntries(DOMAIN_FILES.map(d => [d, readDomain(sources[d], d, { check: false })]));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 const semver = v => v.replace(/^v/, '').split('.').map(Number);
 const below = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
 const areaNodes = graphs => Object.fromEntries(Object.entries(graphs).flatMap(([domain, graph]) =>
@@ -317,7 +332,7 @@ test('the shift-history base is the version\'s own tag once published, else the 
 test('every shift names a minor release no later than this one, and released shift history holds against its base tag', t => {
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const [major, minor] = semver(version);
-  const now = Object.fromEntries(DOMAIN_FILES.map(d => [d, YAML.parse(fs.readFileSync(path.join(ROOT, `standard/${d}.yml`), 'utf8'))]));
+  const now = Object.fromEntries(DOMAIN_FILES.map(d => [d, readDomain(FILES[d], d)]));
   for (const [key, node] of Object.entries(areaNodes(now)))
     for (const shift of node.shifts ?? []) {
       const [x, y] = semver(shift.release);
@@ -327,12 +342,7 @@ test('every shift names a minor release no later than this one, and released shi
   if (!tags.length) return t.skip('no release tag yet: the public history starts at its first release');
   const base = shiftBase(version, tags);
   assert.equal(base.error, undefined, base.error);
-  const released = {};
-  for (const d of DOMAIN_FILES) {
-    const r = spawnSync('git', ['show', `refs/tags/${base.tag}:standard/${d}.yml`], { cwd: ROOT, encoding: 'utf8' });
-    assert.equal(r.status, 0, `cannot read ${base.tag}: fetch the tags (CI checks out with fetch-depth: 0)`);
-    released[d] = YAML.parse(r.stdout);
-  }
+  const released = graphsAt(base.tag);
   assert.deepEqual(shiftHistoryProblems(released, now, base.patch), [],
     `against ${base.tag}: released shifts are append-only, and a patch or a published version changes no epoch`);
 });

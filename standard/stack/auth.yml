@@ -1,0 +1,152 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: auth
+question: "How should this repo authenticate users?"
+options:
+  - id: convex-auth
+    name: "Convex Auth (`@convex-dev/auth` v2): users and sessions in the app's own Convex database."
+    state: adopted
+    when: >-
+      Users live in the app's Convex database; a React or Next.js client; password, passkey, magic link or
+      OAuth sign-in without MFA, organizations or API keys; no `workos-authkit` need applies; and the app
+      does not already run `@convex-dev/better-auth`.
+    why: >-
+      Convex Auth writes users and sessions with the same transactions as the app's data, so a sign-up and
+      the rows it creates commit together or not at all, and there are no signing keys to issue or rotate.
+      It is the auth Convex documents for new apps. It has no MFA, organizations, SAML or SCIM yet, and
+      email or magic link sign-in needs the Resend component, so an app that needs any of those picks
+      another option. v2 is set up in code (the component, `convex/auth.config.ts` and `convex/auth.ts`)
+      with no CLI step, and the deployment signs its own tokens. The self-hosted backend's guide still
+      links the v1 manual setup, which generates signing keys v2 does not use, so a self-hosted app
+      follows the v2 setup; v2 on a self-hosted backend is not yet proven here. A SvelteKit client is
+      undocumented, so trial it before relying on it.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (@convex-dev/auth 2.1.0 on npm, 19 Nov 2026)"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/auth/convex-auth"
+        - "https://www.convex.dev/components/auth"
+    recheck_when: "Convex Auth ships MFA, organizations or SAML, or documents a SvelteKit client."
+  - id: better-auth
+    name: "Better Auth: users, sessions and organizations in the app's own database."
+    state: adopted
+    when: >-
+      Users live in the app's own database, no `workos-authkit` need applies, and either the backend is
+      not Convex, the app needs organizations, two-factor or API keys, or it is a Convex app that already
+      runs `@convex-dev/better-auth`.
+    why: >-
+      Better Auth is a TypeScript library that stores users and sessions in tables the app owns, so
+      identity data sits beside the rows it guards and no vendor holds the user list. Plugins cover
+      organizations, two-factor and API keys without custom auth code. It mounts as a web handler, which
+      an Effect HTTP server serves directly, and its Drizzle adapter writes to the same Postgres schema as
+      the app. A non-Convex backend here is typically Effect with Postgres and Drizzle.
+    how:
+      guide: >-
+        `npx skills add better-auth/skills` installs the Better Auth agent skills.
+      contract: >-
+        On Postgres, use the Drizzle adapter, write its tables
+        with `npx auth generate` and apply them with Drizzle Kit; on Convex, use `@convex-dev/better-auth` with its
+        secrets set by `npx convex env set`.
+      traps:
+        - >-
+          With `baseURL` omitted, Better Auth 1.7.30 falls back to environment variables such as
+          `BETTER_AUTH_URL`, then trusts `x-forwarded-host` and `x-forwarded-proto` only when
+          `advanced.trustedProxyHeaders` is on (off by default), then uses the request origin, so behind a proxy
+          set the base URL explicitly.
+        - >-
+          The `auth` CLI's `migrate` works only with the built-in Kysely adapter; with Drizzle, run
+          `npx auth generate` and apply the result with Drizzle Kit. The older `@better-auth/cli` package is
+          deprecated.
+        - >-
+          The default Drizzle adapter uses Drizzle relations v1; with relations v2 (as in
+          stack/data/postgres-drizzle), import it from `@better-auth/drizzle-adapter/relations-v2`, and map schema
+          keys that differ from model names, such as `schema: { ...schema, user: schema.users }`.
+        - >-
+          With `session.cookieCache` on, a revoked session can stay valid on other devices until the cache
+          `maxAge` passes; for sensitive actions, read the session with `disableCookieCache: true`, on the server
+          as `auth.api.getSession({ headers, query: { disableCookieCache: true } })`.
+        - >-
+          On Convex, `BETTER_AUTH_SECRET` and `SITE_URL` go in the deployment with `npx convex env set`, not in
+          `.env.local`.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026)"
+    pointers:
+      docs:
+        - "https://better-auth.com/docs/introduction"
+        - "https://better-auth.com/docs/reference/options"
+        - "https://better-auth.com/docs/concepts/cli"
+        - "https://better-auth.com/docs/adapters/drizzle"
+        - "https://better-auth.com/docs/concepts/session-management"
+        - "https://better-auth.com/docs/integrations/effect"
+        - "https://better-auth.com/docs/integrations/convex"
+        - "https://labs.convex.dev/better-auth"
+      llms_txt: "https://better-auth.com/llms.txt"
+      skill: "https://better-auth.com/docs/ai-resources/skills"
+    recheck_when: "Convex Auth covers organizations and two-factor, or the Effect integration changes shape."
+  - id: clerk
+    name: "Clerk: hosted identity with prebuilt sign-in UI."
+    state: adopted
+    when: >-
+      Hosted identity with prebuilt sign-in UI, the user list in Clerk accepted, under about 50,000
+      retained users, and no `workos-authkit` need applies.
+    why: >-
+      Clerk hosts the user store and ships prebuilt sign-in, profile and organization screens, so an app gets
+      working auth without owning password resets, sessions or bot protection. Its remote MCP server and
+      published agent skills let an agent set it up and change it, and Convex verifies its tokens directly. The
+      trade is that users live in Clerk, and pricing rises once retained users pass the free tier of 50,000.
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (@clerk/nextjs 7.12.2; free to 50,000 retained users)"
+    pointers:
+      docs:
+        - "https://clerk.com/docs"
+        - "https://clerk.com/mcp"
+        - "https://docs.convex.dev/auth/clerk"
+    recheck_when: "Clerk changes its free monthly retained-user limit or its production SSO or SCIM pricing."
+  - id: workos-authkit
+    name: "WorkOS AuthKit: hosted identity with enterprise SSO, SCIM and MCP-server OAuth."
+    state: adopted
+    when: >-
+      Buyers require SAML SSO, SCIM or audit-log export; the app hosts an MCP server needing OAuth; or
+      hosted identity for more than about 50,000 monthly active users.
+    why: >-
+      Enterprise buyers ask for SAML sign-in, SCIM provisioning and exportable audit logs. WorkOS offers all
+      three as separately priced products on the same identity layer, so the app adds them without building
+      them. AuthKit can act as the OAuth authorization server for an MCP server the app hosts. MCP clients
+      discover AuthKit through the MCP server's protected resource metadata, then read AuthKit's
+      `/.well-known/oauth-authorization-server` metadata. AuthKit user management is free through one million
+      monthly active users, and with a Convex-managed WorkOS team, Convex can provision an AuthKit environment
+      per deployment.
+    how:
+      guide: >-
+        `npx workos@latest install` adds AuthKit sign-in to a project; WorkOS's setup skill walks an agent through
+        it.
+      contract: >-
+        Use AuthKit as the app's hosted identity layer, so SAML SSO, SCIM and audit-log export are added on it
+        rather than built.
+      traps:
+        - >-
+          `WORKOS_COOKIE_PASSWORD` must be at least 32 characters, and apps that share a session through
+          `WORKOS_COOKIE_DOMAIN` must use the same password.
+        - >-
+          In `@workos-inc/authkit-nextjs` 4.6.4, `withAuth` fails on a route AuthKit's middleware does not cover,
+          whether `authkitProxy()` (`authkitMiddleware()` on Next.js 15 and earlier) or a custom proxy that
+          forwards its headers; a catch-all `matcher` also intercepts static assets and can break Tailwind v4
+          styles, so exclude `_next/static`, `_next/image` and `favicon.ico`.
+        - >-
+          `getSignInUrl()` and `getSignUpUrl()` set a PKCE cookie, so call them in a Route Handler or Server
+          Action, not while rendering a Server Component.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Research 8 Dec 2026: auth, CI, security and billing (AuthKit free to 1M MAU; Convex-managed WorkOS teams)"
+    pointers:
+      docs:
+        - "https://workos.com/docs/authkit"
+        - "https://workos.com/docs/authkit/sessions"
+        - "https://workos.com/docs/authkit/session-resilience"
+        - "https://workos.com/docs/authkit/mcp"
+        - "https://docs.convex.dev/auth/authkit"
+      llms_txt: "https://workos.com/docs/llms.txt"
+      skill: "https://workos.com/SKILL.md"
+    recheck_when: "WorkOS changes its free MAU tier, or Clerk or Better Auth ships SCIM and MCP-server OAuth."

@@ -1,0 +1,197 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: data
+question: "Where should this repo keep its data?"
+epoch: 2
+shifts:
+  - release: "0.48.0"
+    note: >-
+      `convex` now requires `convex` 1.48.0 or later: 1.22.0 to 1.47.x let a website a developer visits read the
+      admin key of a local anonymous-mode deployment and run code on that machine (GHSA-p8mc-r577-q897,
+      GHSA-qw8j-4xj7-6f28). A repo that recorded `convex` pins 1.48.0 or later and restarts `npx convex dev`.
+    wakes: [convex]
+options:
+  - id: postgres-drizzle
+    name: >-
+      Postgres + Drizzle 1.0 (pinned rc) + Effect SQL; PGlite for tests.
+    state: adopted
+    when: >-
+      Heavy relational, multi-table data (ERP, reporting), even live and multi-user; or no sub-second
+      shared-state requirement, with live updates only for team dashboards, multi-source reporting or
+      history on a seconds-to-minutes cadence; or a standard non-reactive app. Offline writes are never a
+      hard need.
+    why: >-
+      Postgres handles joins, constraints, transactions and ad-hoc reporting across many tables, and
+      Drizzle keeps the schema and queries typed in TypeScript. Effect SQL runs those queries with typed
+      errors, and PGlite runs real Postgres in-process, so tests need no database server. Dashboards that
+      refresh every few seconds do not need a reactive database; Postgres with SSE or polling serves them
+      without a second data platform.
+    how:
+      guide: >-
+        From the package that holds the Drizzle schema and config, `pnpm exec drizzle-kit skills` installs the
+        drizzle agent skill from the installed Drizzle Kit; rerun it after each Drizzle Kit update.
+      contract: >-
+        Pin Drizzle to an exact 1.0 rc; declare any relations with Drizzle's v2 relations API (for example
+        `defineRelations`); review each migration's SQL before it is applied (for example `drizzle-kit generate`,
+        then `drizzle-kit migrate`); and run database tests on PGlite.
+      traps:
+        - >-
+          `drizzle-kit push` applies schema changes straight to the database and writes no migration file, so use
+          `generate` and `migrate` for anything reviewed or deployed.
+        - >-
+          The 1.0 rc migrator (`1.0.0-rc.6`) throws on a migrations folder that still has the 0.x
+          `meta/_journal.json`; run `drizzle-kit up` with the rc Drizzle Kit first.
+        - >-
+          The 1.0 rc drops relational queries v1, so v0 per-table `relations()` code written from memory does not
+          drive `db.query`; and a `pgTable` third argument should return an array, since the object form is deprecated.
+        - >-
+          PGlite has a single exclusive connection, so it cannot exercise pool or concurrent-session behaviour,
+          and it loads only extensions packaged for PGlite, not native binaries built for server Postgres.
+      verified_on: "2026-12-12"
+    signal:
+      source: "Layer 2 decision (27 Nov 2026)"
+    pointers:
+      docs:
+        - "https://orm.drizzle.team/docs/overview"
+        - "https://orm.drizzle.team/docs/upgrade-v1"
+        - "https://orm.drizzle.team/docs/relations-v1-v2"
+        - "https://orm.drizzle.team/docs/get-started/effect-postgresql-new"
+        - "https://www.postgresql.org/docs/"
+        - "https://pglite.dev/"
+        - "https://pglite.dev/docs/"
+        - "https://pglite.dev/extensions/"
+        - "https://effect.website/"
+      llms_txt: "https://orm.drizzle.team/llms.txt"
+      skill: "https://orm.drizzle.team/docs/drizzle-kit-skills"
+    recheck_when: >-
+      Convex when the app matches the `when` of stack/data/convex. PowerSync only if offline writes
+      are a hard need. Re-check at Drizzle 1.0 GA.
+  - id: convex
+    name: "Convex"
+    state: adopted
+    when: >-
+      Multiple users must see shared-state changes in under a second; the domain is not heavy relational,
+      multi-table (ERP, reporting); no hard offline-write need.
+    why: >-
+      Convex pushes each query's new result to every subscribed client when the data changes, so when one
+      user ticks a task, the others see it done at once, with no hand-written sync or websocket code. It
+      loses to Postgres for heavy relational or reporting domains, because it caps each transaction at 16
+      MiB each for reads and writes, 32,000 documents scanned, and 16,000 written, and has no SQL for ad-hoc
+      joins. The usual workarounds ship as Convex components rather than app code: `@convex-dev/aggregate` for
+      counts and sums, `@convex-dev/sharded-counter` for hot counters, `@convex-dev/workflow` and
+      `@convex-dev/workpool` for durable and throttled background work, `@convex-dev/migrations` for data
+      migrations, and built-in text and vector search.
+    how:
+      guide: >-
+        `npx skills add convex/agent-skills` installs Convex's agent skills into `.agents/skills/`.
+      contract: >-
+        Read through an index with `withIndex` and a bounded `first`, `unique`, `take` or `paginate`; keep
+        functions that clients must not call as `internal` functions; unit-test functions with `convex-test`;
+        test anything that depends on limits or cron jobs against a real Convex backend; and before hand-writing
+        counts, hot counters, durable or throttled background work, data migrations or rate limits, check the
+        components directory for a Convex-maintained component (`@convex-dev/aggregate`,
+        `@convex-dev/sharded-counter`, `@convex-dev/workflow`, `@convex-dev/workpool`, `@convex-dev/migrations`,
+        `@convex-dev/rate-limiter`) and install it with `app.use` in `convex/convex.config.ts`.
+      traps:
+        - >-
+          The components directory lists community components beside Convex's own `@convex-dev/*` packages (an
+          analytics bridge to ClickHouse among them), so check who publishes a component before installing it;
+          and `@convex-dev/ratelimiter` is the old name of `@convex-dev/rate-limiter`.
+        - >-
+          Convex is not built for queries that load huge amounts of data, so heavy analytics belong in a warehouse
+          or an OLAP store (stack/olap) fed by export, not in a query that scans whole tables. Convex exports
+          through its Data Sync API, the Fivetran connector or S3 Export to Iceberg tables (both in beta). On
+          Convex Cloud, streaming export needs a Pro plan. Airbyte only imports into Convex.
+        - >-
+          `.filter()` does not change which documents a query scans, so `.filter().collect()` on a large table
+          reads all of it and can hit the 32,000-document scan limit; put the condition in `withIndex`.
+        - >-
+          `convex-test` 0.0.76 enforces no transaction limits unless `transactionLimits` is on, does not run cron
+          jobs, and its `defineTestApp` does not load `convex.config.ts`, so register components with the
+          `components` option or `t.registerComponent`.
+        - >-
+          `npx convex insights` works only for cloud deployments while logged in as a user, covers the last 72
+          hours, and reads the configured deployment (usually dev) unless a selector such as `--prod` or `--deployment`
+          names another.
+        - >-
+          A successful `npx convex logs` keeps polling after it prints `--history <n>` and never exits by itself, so
+          an agent must bound it with a process timeout.
+        - >-
+          Three advisories affect different versions and modes of `convex` local development; each lets any
+          website a developer visits take over the local deployment and run code on that machine. A logged-in
+          local deployment (`npx convex dev --local`, `npx convex deployment create local`) last started by
+          1.15.0 to 1.40.x has a hardcoded instance secret, so any page can make an admin key for its backend
+          (port 3210 by default; GHSA-x7w9-v9f4-288p). In anonymous mode, which agent mode uses, 1.22.0 to 1.40.x
+          serve the admin key to every origin (port 6791 by default; GHSA-p8mc-r577-q897), and 1.41.0 to 1.47.x
+          answer DNS rebinding on the dashboard that a running `npx convex dev` serves (port 6790 by default;
+          GHSA-qw8j-4xj7-6f28). Pin `convex` 1.48.0 or later and rerun `npx convex dev` in each project before
+          using its local deployment again; for a logged-in deployment still on the old hardcoded secret, that
+          rerun also replaces its credentials. Cloud and self-hosted deployments are not affected.
+      verified_on: "2026-12-16"
+    signal:
+      source: "Layer 2 decision (27 Nov 2026); limits and components checked 10 Dec 2026 (convex 1.51.2); components directory and streaming export checked 16 Dec 2026"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/"
+        - "https://www.convex.dev/components"
+        - "https://docs.convex.dev/production/state/limits"
+        - "https://docs.convex.dev/database/reading-data/indexes/"
+        - "https://docs.convex.dev/functions/internal-functions"
+        - "https://docs.convex.dev/components/using"
+        - "https://docs.convex.dev/production/integrations/streaming-import-export"
+        - "https://docs.convex.dev/testing/convex-test"
+        - "https://docs.convex.dev/testing/convex-backend"
+        - "https://docs.convex.dev/cli/overview"
+        - "https://docs.convex.dev/cli/reference/logs"
+      llms_txt: "https://docs.convex.dev/llms.txt"
+      skill: "https://docs.convex.dev/ai/agent-skills"
+      tooling: "https://docs.convex.dev/cli/reference/insights"
+    recheck_when: >-
+      A Convex limit is hit: the per-transaction caps (16 MiB each for reads and writes, 32,000
+      documents scanned, and 16,000 written), the concurrent-query cap (16 on Free, 256 on Pro), or
+      single-node self-host RAM.
+  - id: tanstack-db
+    name: "TanStack DB (1.0.0-rc.1.7): a reactive client store that composes above Convex or PowerSync."
+    state: bake-off
+    when: >-
+      A screen needs live queries and optimistic local state without leaving the store it already uses.
+    why: >-
+      TanStack DB keeps a reactive collection on the client over the backend store, so a query re-renders
+      from local data and a write appears before the round trip finishes, while the store stays the system
+      of record. It composes above Convex and PowerSync rather than replacing them, so one screen can run
+      the bake-off on the same backend. Not enough evidence yet to make it a default: it is at
+      1.0.0-rc, and no shipped app has compared it with plain query caching on the same screen.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (1.0.0-rc.1.7 on 2 Dec 2026)"
+    pointers:
+      docs:
+        - "https://github.com/TanStack/db"
+        - "https://tanstack.com/db"
+    recheck_when: "TanStack DB reaches 1.0, or one screen's bake-off measures a win over query caching."
+  - id: powersync
+    name: "PowerSync"
+    state: watchlist
+    when: "Offline writes are a hard need."
+    why: >-
+      PowerSync keeps a local SQLite copy of Postgres data on each client. With persistent local SQLite storage, PowerSync keeps queued writes across app restarts. It adds a sync service and write
+      conflicts to handle, so it earns its place only when offline writes are a hard need.
+    signal:
+      source: "Layer 2 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://docs.powersync.com/"
+    recheck_when: "Not stated in the catalogue."
+  - id: zero
+    name: "Zero"
+    state: watchlist
+    when: "The main Postgres-shaped alternative for live multi-user sync."
+    why: >-
+      Zero syncs Postgres data into a client-side cache so queries update live, which could give
+      Convex-style live updates while Postgres stays the store. It has been generally available since 1.0
+      in March 2026 (1.12.0 as of 12 Nov 2026). Not enough evidence yet to make it a default: no repo here
+      has run it against a real workload.
+    signal:
+      source: "Layer 2 decision (27 Nov 2026)"
+    pointers:
+      docs: "https://zero.rocicorp.dev/"
+    recheck_when: "A repo runs Zero against its own Postgres workload, or Cloud Zero reaches full public availability."

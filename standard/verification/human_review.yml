@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: human_review
+question: "How much should this repo rely on human review?"
+options:
+  - id: human-review-lightest
+    name: "The lowest and least valuable layer; spend the effort on the layers above."
+    state: adopted
+    when: "Any repo with a review step."
+    why: >-
+      A human reviewer misses things a type, a lint rule or a test catches every time, and reads slower
+      than agents write. Effort spent on code, checks and runtime proof protects every future PR; effort
+      spent on review protects only the PR in front of the reviewer.
+    signal:
+      source: "Trust-pyramid note: code, checks, verification, then a little prose"
+    pointers:
+      docs: "https://google.github.io/eng-practices/review/"
+    recheck_when: "Not stated in the catalogue."
+  - id: judgment-rules
+    name: "Judgment-only rules listed as agents.rules with enforced_by: review"
+    state: watchlist
+    when: "The repo wants judgment-only rules recorded."
+    why: >-
+      Some rules, such as naming or product taste, cannot be a check, and listing them with enforced_by
+      review shows which rules rely on a human. Not enough evidence yet to make it a default: no repo has
+      shown that the list stays short and current.
+    signal:
+      source: "Trust-pyramid note: code, checks, verification, then a little prose"
+    pointers:
+      docs: "https://google.github.io/eng-practices/review/"
+    recheck_when: "Not stated in the catalogue."
+  - id: coderabbit-cli
+    name: "CodeRabbit CLI: an AI review of local changes before a human or the PR sees them."
+    state: watchlist
+    when: >-
+      A repo wants a second reader on an agent's local diff before it opens a PR.
+    why: >-
+      An agent that reviews its own diff shares the blind spots that wrote it. `coderabbit review` reads the
+      committed, staged and unstaged tracked changes from the terminal. `--agent` emits NDJSON events,
+      findings among them, and `--gate <severity>` fails the command when a finding meets that threshold, so
+      an agent can stop before it pushes. With CLI 0.9.7 or later, `coderabbit verify` tests local changes
+      against a running app in a hosted sandbox without a push or pull request, billed by usage after a
+      trial, and `coderabbit skills` installs CodeRabbit's skills into supported agents. The free plan runs basic
+      static analysis with limited daily usage; paid plans add the organization's learnings and higher limits.
+      It is not the default: no repo has measured which of its findings the repo's own checks and tests miss.
+    signal:
+      source: "Verified 10 Dec 2026: docs.coderabbit.ai/cli (CLI still open beta; free plan rate-limited; Verify needs CLI 0.9.7+)"
+    pointers:
+      docs: "https://docs.coderabbit.ai/cli"
+    recheck_when: "One repo runs it on every agent change and counts the findings its checks and tests missed."

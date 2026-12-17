@@ -1,0 +1,120 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: release_cutting
+question: "How should this repo cut releases?"
+options:
+  - id: changesets-semver
+    name: >-
+      Changesets. Semantic Versioning 2.0.0; stay on 0.y.z until a public API is declared stable.
+      Declare the bump in a Changeset at the change (incompatible API change: major;
+      backward-compatible feature: minor; backward-compatible fix: patch), not at the merge;
+      chore, docs and build are not releasable units. Accumulate releasable changes and cut a
+      release when the Version PR is merged, never one release per merged PR. Generate the
+      changelog at release time from those Changesets (@changesets/changelog-github); no
+      hand-written CHANGELOG.md as the source of truth. Tag the published version (vX.Y.Z;
+      `<package name>@X.Y.Z`, such as `@scope/pkg@1.2.3`, for a monorepo package), create a GitHub Release from the tag, and publish from
+      CI after the Version PR; a multi-package repo publishes a staging dist-tag, then promotes
+      latest.
+    state: adopted
+    when: "A repo that publishes versions."
+    why: >-
+      SemVer signals compatibility once the public API is stable. Declaring the bump in a Changeset
+      at the change records it while the author still knows the impact, and batching releases keeps
+      consumers from upgrading on every merge.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs:
+        - "https://github.com/changesets/changesets"
+        - "https://semver.org/"
+      tooling: "https://github.com/changesets/changesets"
+    recheck_when: "Not stated in the catalogue; re-check when a repo cannot declare a bump at the change."
+  - id: no-version-scheme
+    name: "No version scheme"
+    state: rejected
+    when: "Never."
+    why: >-
+      Without version numbers, consumers can pin a commit SHA, but they lose a common release label and
+      compatibility signal.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://semver.org/"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."
+  - id: calendar-versions
+    name: "Calendar or date versions"
+    state: rejected
+    when: "Never."
+    why: >-
+      A date version says when a release shipped, not whether it breaks anything, so consumers must read
+      every changelog before they upgrade. Package manager ranges such as ^1.2.0 assume SemVer, so they
+      stop protecting consumers from breaking changes.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://semver.org/"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."
+  - id: first-ship-1-0-0
+    name: "1.0.0 as the first useful ship"
+    state: rejected
+    when: "Never."
+    why: >-
+      Under SemVer, 1.0.0 declares a stable public API, so every later breaking change needs a major bump.
+      Shipping it first locks in an API that real use has not tested; 0.y.z lets the API change while
+      consumers know it may.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://semver.org/"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."
+  - id: release-per-merged-pr
+    name: "A release on every merged PR"
+    state: rejected
+    when: "Never."
+    why: >-
+      A release per merged PR floods consumers with versions that mostly change nothing they use, and
+      turns docs, build and chore merges into releases. Batching releasable changes into one Version PR
+      gives each release one coherent changelog.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://github.com/changesets/changesets"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."
+  - id: hand-written-changelog
+    name: "A hand-written CHANGELOG.md as the source of truth"
+    state: rejected
+    when: "Never."
+    why: >-
+      A hand-written changelog drifts from what shipped: entries get forgotten, written late or filed
+      under the wrong version. Generating it from Changesets written at each change ties every release
+      note to the code that shipped.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://github.com/changesets/changesets"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."
+  - id: no-tags
+    name: "No tags"
+    state: rejected
+    when: "Never."
+    why: >-
+      A tag gives a version a shared Git reference for checkout, comparison and release publication.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."
+  - id: publish-latest-every-merge
+    name: "Publishing latest from every merge"
+    state: rejected
+    when: "Never."
+    why: >-
+      Each merge becomes the default for fresh installs before a separate release check. Cutting a release
+      from the Version PR, and in a multi-package repo staging a dist-tag first, lets the release be checked
+      before latest moves.
+    signal:
+      source: "Decision 2 Dec 2026"
+    pointers:
+      docs: "https://github.com/changesets/changesets"
+    recheck_when: "Re-check when a repo cannot declare a bump at the change."

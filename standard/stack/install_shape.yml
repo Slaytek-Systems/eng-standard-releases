@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: install_shape
+question: "How should this repo install the engineering standard?"
+options:
+  - id: one-standard-machine-tool
+    name: "One standard, not two packs. eng is a machine tool, never a repo dependency."
+    state: adopted
+    when: "Any repo adopting the standard."
+    why: >-
+      If eng were a repo dependency, every repo would have to pin and upgrade it, and a bad eng release
+      could break builds. As a machine tool it reads the repo and its eng.config.yml record from outside,
+      so the repo builds and checks without it. Each machine keeps one install and always runs its newest
+      installed release: eng.config.yml records decisions, never a runtime pin, so no repo holds a machine to an
+      older catalogue. The machine's owner keeps it current with eng-machine-install latest.
+    signal:
+      source: "Decisions 6 Nov 2026 (one standard, one contextual init), 27 Nov 2026 (eng is a machine tool) and 10 Dec 2026 (always run the newest release)"
+    pointers:
+      docs: "https://docs.npmjs.com/cli/v12/configuring-npm/package-json"
+      tooling: "https://pnpm.io/"
+    recheck_when: "After the two-repo proof."

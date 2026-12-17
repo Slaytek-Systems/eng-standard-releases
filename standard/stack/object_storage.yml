@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: object_storage
+question: "Where should this repo store objects and files?"
+options:
+  - id: cloudflare-r2
+    name: "Cloudflare R2: presigned uploads straight from the client, or a read Worker with the Cache API."
+    state: bake-off
+    when: >-
+      The product stores user files or build artefacts and already deploys on Cloudflare.
+    why: >-
+      R2 speaks the S3 API and charges no egress, so a client can PUT to a presigned URL and read back
+      through a Worker that serves byte ranges, conditional GETs and the Cache API. Uploads never pass
+      through the Worker, so a large file costs no Worker CPU or memory, and `forceDestroy` stays off in
+      production so a teardown cannot delete user objects. Not enough evidence yet to make it a default:
+      no app has measured stored bytes and egress against a second provider.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics (R2 in every inspected production stack)"
+    pointers:
+      docs: "https://developers.cloudflare.com/r2/"
+    recheck_when: "One app's stored bytes, egress and restore path are measured against a second provider."

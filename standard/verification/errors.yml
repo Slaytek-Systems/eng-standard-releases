@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: verification
+area: errors
+question: "How should this repo model and surface errors?"
+options:
+  - id: effect-tagged-errors
+    name: "Data.TaggedError / Schema.TaggedError at domain boundaries."
+    state: adopted
+    when: Any JS/TS app or service.
+    why: >-
+      Each failure is a tagged class in the function's error type. Expected failures stay in the `Effect`
+      error type until handled. A boundary that requires `E = never` rejects any remaining typed failures.
+      Callers match on the tag, not on error text. Convex has no typed error channel of its own, so at a
+      Convex boundary each `Schema.TaggedError` maps to a stable code in `ConvexError.data`, and clients
+      match on that code instead of a hand-cast thrown error.
+    signal:
+      source: "Matt, 7 Dec 2026 (0.31.0 blind dogfood)"
+    pointers:
+      docs: "https://effect.website/docs/v4/error-management/expected-errors"
+    recheck_when: "Not stated in the catalogue."
