@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.58.1 (18 Dec 2026)
+
+A patch that writes one principle into three adopted options: when a bug slips through, add a
+deterministic check that makes its whole class impossible, not another review round.
+`verification/codebase/repo-walls-ratchets` adds that reflex to its why and contract (a property or law test, a
+stateful interleaving test, a formal invariant, an exhaustive type boundary or an AST lint rule, seen to fail against
+the bug and kept in CI); `verification/human_review/human-review-lightest` covers human and LLM review alike, as one
+light pass; `delivery/review_triage/review-triage` ties its single advisory pass to the same reflex. Text only: no
+option is added or changes state.
+
 ## 0.58.0 (17 Dec 2026)
 
 A minor release that gives each catalogue area its own file, `standard/<domain>/<area>.yml`, listed in order

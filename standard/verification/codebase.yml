@@ -26,13 +26,18 @@ options:
       Types, layout rules, contracts and boundary lint stop slow drift that no single PR shows, because
       each violation fails a check. A ratchet lets a brownfield repo adopt a wall today: existing findings
       sit in a baseline, findings outside it fail, and the baseline shrinks as they are fixed. Touched files
-      are the exception: a change leaves each file it touches clean.
+      are the exception: a change leaves each file it touches clean. When a bug slips through or a review finds
+      a class of defect, the answer is one more wall, not another review round or longer instructions: a
+      deterministic check makes the whole class impossible to merge, on every PR from then on.
     how:
       contract: >-
         Each wall is a repo-owned check that fails the build. A baseline or exception file only shrinks: a count
         above its ceiling fails, and so does an entry whose finding is gone. Each suppression states its reason
         beside it. Each failure message tells the agent how to fix the problem, not just what broke. A file a
-        change touches is linted to zero warnings, not just zero errors.
+        change touches is linted to zero warnings, not just zero errors. When a bug slips through or a review
+        finds a class of defect, add one deterministic check that rules out the whole class (a property or law
+        test, a stateful interleaving test, a formal invariant, an exhaustive type boundary or an AST lint rule),
+        show it fails against the bug, and keep it in CI.
       traps:
         - >-
           A wall nobody has seen fail may pass whether or not the problem is there: plant a violation, watch the
@@ -48,7 +53,7 @@ options:
           and lower the ceiling with the count.
       verified_on: "2026-12-11"
     signal:
-      source: "Layers 4 and 7 decisions (27 Nov 2026)"
+      source: "Layers 4 and 7 decisions (27 Nov 2026); principle: mechanical verification over review rounds (17 Dec 2026)"
     pointers:
       docs:
         - "https://oxc.rs/docs/guide/usage/linter/"
