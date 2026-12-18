@@ -14,7 +14,7 @@ https://github.com/Slaytek-Systems/eng-standard-releases/blob/main/docs/lifecycl
 
 ## Install
 
-eng is a machine tool, not a dependency of the repo (Matt, 27 Nov 2026). Each machine that runs it (a devbox, a CI
+eng is a machine tool, not a dependency of the repo (Matt, 27 Nov 2026). Each machine that runs it (a development server, a CI
 runner, a sandbox image) installs eng-standard once, from a release: through `gh` with a login, a token, or, for a
 public repo, no credentials at all. Every machine runs the newest release it has (always-latest, Matt, 10 Dec 2026): eng is an
 advisory scanner and a live catalogue, so an older release only gives an older catalogue. A repo pins nothing.
@@ -133,7 +133,7 @@ then run eng again. The `scan` and `catalogue` commands start at v0.30.0; on an 
 one line naming `eng-machine-install latest`. So does `sync --check` on a release before v0.14, which has no check
 mode and would write files instead.
 
-The launcher never installs or updates anything, on a devbox, in CI, on Boat or anywhere else. The machine's owner keeps
+The launcher never installs or updates anything, on a development server, in CI, on Boat or anywhere else. The machine's owner keeps
 it current by running `eng-machine-install latest` after a release, by hand or from the machine's own provisioning.
 
 It does tell you when a newer release exists. Whenever its cached answer is missing or over a day old, the launcher
@@ -559,8 +559,9 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     `--report <file.md>` shape the run and its scorecard.
 
 - **The judge and the receipt.** `--judge agy|codex` and `--judge-model` pick the Track B judge; it is always another
-  family from the tested runner. The default is `agy` on `gemini-4-neon-high` (only a `gemini-` model: `agy` also serves
-  other families' models). `agy` takes the judge prompt as one argument, so a prompt past 120,000 bytes is refused, never
+  family from the tested runner. The default is `agy` on `gemini-4-neon-low` (only a `gemini-` model: `agy` also serves
+  other families' models), promoted in 0.59.0 after a clean 9/9 run and 23/23 calibration; `--judge-model
+  gemini-4-neon-high` is the fallback when a low-effort judge drops a verdict. `agy` takes the judge prompt as one argument, so a prompt past 120,000 bytes is refused, never
   cut; its JSON result carries the schema-checked answer. Codex can judge a claude run.
   A judgement counts only when every quote is in the report and every citation names a fixture file and lines it has
   (a range never runs backwards), and a PASS on an obligation the report must speak to cites the file that obligation

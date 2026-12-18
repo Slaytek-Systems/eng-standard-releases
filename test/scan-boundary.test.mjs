@@ -19,7 +19,7 @@ const run = (spec, { io = memfs(spec), home = HOME, today = TODAY, allPointers =
 const decisionOf = r => ({ facts: r.facts, questions: r.questions });
 
 const READABLE_NAMES = new Set(['package.json', 'pnpm-workspace.yaml', 'eng.config.yml', 'pyproject.toml', 'requirements.txt',
-  'setup.cfg', 'tox.ini', 'ty.toml', '.nvmrc', '.node-version', 'Gemfile', 'Cargo.toml', 'AGENTS.md', '.sops.yaml', '.sops.yml']);
+  'setup.cfg', 'tox.ini', 'ty.toml', '.nvmrc', '.node-version', 'Gemfile', 'Cargo.toml', 'AGENTS.md', '.sops.yaml', '.sops.yml', 'convex.json']);
 const readable = rel => READABLE_NAMES.has(path.posix.basename(rel)) || /^tsconfig[^/]*\.json$/.test(path.posix.basename(rel))
   || /^vite\.config\.[^/]+$/.test(path.posix.basename(rel)) || /^\.github\/workflows\/[^/]+$/.test(rel) || /^\.git(?:\/|$)/.test(rel);
 const HOME_STATS = new Set(PSTACK_SKILLS.flatMap(skill => ['.codex/skills', '.claude/skills', '.agents/skills', '.cursor/skills']
@@ -60,6 +60,24 @@ test('scan only reads: allowlisted files in the repo, PStack skill stats under H
   assert.ok(result.facts.stack.env_files.includes('.env'));
 });
 
+test('a convex.json functions path that leaves the repo, directly or through a link, is named and never probed', () => {
+  const spec = { ...FIXTURE,
+    [`${ROOT}/convex.json`]: '{"functions": "../../outside/convex/"}',
+    [`${ROOT}/packages/backend/convex.json`]: '{"functions": "fns/"}',
+    [`${ROOT}/packages/backend/fns`]: { link: '/etc' },
+    '/etc/crons.ts': 'canary-etc-crons\n', '/outside/convex/crons.ts': 'canary-outside-crons\n' };
+  const { io, log } = audited(memfs(spec));
+  const result = run(null, { io });
+  for (const [method, p] of log) {
+    if (p.startsWith(`${HOME}/`)) continue;
+    assert.ok(p === ROOT || p.startsWith(`${ROOT}/`), `read outside the repo: ${method} ${p}`);
+    if (p.startsWith(`${ROOT}/packages/backend/fns/`)) assert.fail(`probed through a link that leaves the repo: ${method} ${p}`);
+  }
+  assert.deepEqual(result.facts.repo.layout.convex_functions, ['../../outside/convex/']);
+  assert.deepEqual(result.facts.repo.layout.convex_unresolved, ['packages/backend/fns/']);
+  assert.ok(!JSON.stringify(result).includes('canary-'), 'no outside file was read');
+});
+
 test('the audited reader refuses every write, so a scan that wrote would fail loudly', () => {
   const { io } = audited(memfs(FIXTURE));
   for (const method of ['writeFileSync', 'appendFileSync', 'mkdirSync', 'rmSync', 'unlinkSync', 'renameSync', 'openSync', 'symlinkSync', 'copyFileSync'])
@@ -67,8 +85,12 @@ test('the audited reader refuses every write, so a scan that wrote would fail lo
   assert.throws(() => { io.readFileSync = () => ''; }, /tried to set/);
 });
 
+// The folders the extra files sit in: a layout folder is a fact (verification/boundaries), so each base holds them empty
+// and only the files inside are new.
+const FOLDERS = { [`${ROOT}/src/deep/nested`]: { dir: true }, [`${ROOT}/apps/web/src`]: { dir: true }, [`${ROOT}/docs`]: { dir: true } };
+
 test('source files and READMEs change no fact or question', () => {
-  const base = decisionOf(run(FIXTURE));
+  const base = decisionOf(run({ ...FIXTURE, ...FOLDERS }));
   const extra = {
     [`${ROOT}/src/index.ts`]: 'import Stripe from "stripe"; export const x = 1;\n',
     [`${ROOT}/src/deep/nested/a.ts`]: 'export const varlock = "varlock run";\n',
@@ -119,8 +141,8 @@ test('HOME and the clock reach only machine, recheck_due and rethink, never a fa
 });
 
 test('dangling, looping and escaping links change no fact or question and are never followed out of the repo', () => {
-  const base = decisionOf(run(FIXTURE));
-  assert.deepEqual(decisionOf(run({ ...FIXTURE, ...LINKS })), base);
+  const base = decisionOf(run({ ...FIXTURE, ...FOLDERS }));
+  assert.deepEqual(decisionOf(run({ ...FIXTURE, ...FOLDERS, ...LINKS })), base);
 });
 
 test('--all-pointers only widens the pointers; --rethink only adds its block', () => {

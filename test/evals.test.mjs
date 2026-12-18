@@ -23,7 +23,7 @@ const byId = id => SCENARIOS.find(s => s.id === id);
 const goldenJudge = scenario => () => recordedJudgement(scenario.obligations);
 // A live result and a calibration as a passing receipt holds them: the named agent and judge, passed checks, and on
 // Track B a PASS verdict on every obligation.
-const JUDGE_ID = { runner: 'agy', model: 'gemini-4-neon-high' };
+const JUDGE_ID = { runner: 'agy', model: 'gemini-4-neon-low' };
 const liveResult = (s, extra = {}) => ({ id: s.id, track: s.track, mode: 'live', runner: 'codex', model: 'gpt-6.3-astra', effort: 'medium', pass: true, seconds: 1,
   checks: [...(s.track === 'A' ? ORACLES[s.id] : []), ...s.checks].map(([id]) => ({ id, pass: true })), failed: [], problems: [], notes: [], challenges: [],
   verdicts: s.track === 'B' ? s.obligations.map(o => ({ id: o.id, status: 'PASS', evidence_quote: o.goldenQuote, fixture_citations: o.citations ?? [] })) : null,
@@ -263,7 +263,7 @@ test('the judge prompt is blind and the judge is always the other family', () =>
   assert.throws(() => judge({ obligations: s.obligations, report: '', files: s.files }, { runner: 'custom', work: os.tmpdir() }), /no judge for runner custom/);
   assert.throws(() => judge({ obligations: s.obligations, report: '', files: s.files }, { runner: 'codex', judge: 'claude', work: os.tmpdir() }), /no judge for runner codex/, 'claude is no judge');
   const agy = JUDGES.agy({ schema: { type: 'object' }, prompt: 'grade this' });
-  assert.equal(agy.model, 'gemini-4-neon-high');
+  assert.equal(agy.model, 'gemini-4-neon-low');
   assert.deepEqual(agy.args.slice(agy.args.indexOf('--output-format'), agy.args.indexOf('--output-format') + 4), ['--output-format', 'json', '--json-schema', '{"type":"object"}']);
   assert.equal(agy.args.at(-1), '-p=grade this', 'the prompt is attached to -p, so no flag is read as the prompt');
   assert.equal(agy.stdin, false);

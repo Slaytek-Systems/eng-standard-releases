@@ -3,6 +3,7 @@ version: 1
 domain: stack
 area: app_config
 question: "How should this app load its configuration?"
+optional: true
 options:
   - id: effect-config-schema
     name: "One schema-parsed startup config module."

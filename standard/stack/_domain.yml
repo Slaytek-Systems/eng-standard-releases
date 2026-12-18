@@ -17,6 +17,7 @@ areas:
   - billing
   - package_manager
   - install_shape
+  - tool_manager
   - app_config
   - secrets
   - hosting

@@ -3,6 +3,7 @@ version: 1
 domain: stack
 area: native_terminal
 question: "Which native or terminal surface should this repo use?"
+optional: true
 options:
   - id: electron-expo-effect-cli-opentui
     name: "Electron; Expo + React Native; effect/cli; OpenTUI; Rune is a watchlist."

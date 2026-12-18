@@ -3,6 +3,7 @@ version: 1
 domain: stack
 area: billing
 question: "How should this repo handle billing, subscriptions and entitlements?"
+optional: true
 options:
   - id: stripe-billing-entitlements
     name: "Stripe Billing with Entitlements and Meters, and typed webhooks applied through an outbox."

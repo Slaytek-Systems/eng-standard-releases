@@ -118,7 +118,10 @@ failure_modes:
       - "https://docs.litellm.ai/blog/security-incident-oct-21-2026-attack-chain"
       - "https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution"
       - "https://github.com/advisories/GHSA-997x-r2vh-w8r5"
-    verified_on: "2026-12-15"
+      - "https://redis.io/blog/security-incident-redis-development-systems-122026/"
+      - "https://www.stepsecurity.io/blog/redis-ci-account-compromise-timeline"
+      - "https://www.stepsecurity.io/blog/bex-co-bex-compromise"
+    verified_on: "2026-12-18"
   - id: poisoned-ci-cache
     failure: "A workflow that runs unreviewed code writes a cache that a release job later restores, so the release runs attacker code with the release job's credentials."
     sensor: "zizmor's `cache-poisoning` audit on every workflow change."

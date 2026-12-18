@@ -3,6 +3,15 @@ version: 1
 domain: stack
 area: hosting
 question: "Where should this repo host its app?"
+epoch: 2
+shifts:
+  - release: "0.59.0"
+    note: >-
+      Commit-SHA release bundles are adopted for a Linux single-host server or operations repo. Every
+      outside-catalogue record re-weighs once: one that deploys commit folders to its own host records
+      `single-host-release-bundles` instead, and any other host stays outside-catalogue with a fresh
+      reviewed_epoch.
+    wakes: [outside-catalogue]
 options:
   - id: railway
     name: "Railway"
@@ -77,3 +86,43 @@ options:
     pointers:
       docs: "https://vercel.com/docs"
     recheck_when: "Not stated in the catalogue."
+  - id: single-host-release-bundles
+    name: "Commit-SHA release bundles on one Linux host: an immutable folder per commit, switched by an atomic symlink swap."
+    state: adopted
+    when: >-
+      A Linux single-host server or operations repo that deploys to that host itself, not through a hosting
+      platform.
+    why: >-
+      Each deploy installs the commit into its own folder named by the full commit SHA and never edits it
+      afterwards, so the running release is exactly one commit and every earlier one is still on disk. A
+      `current` symlink names the live release, and a rename replaces it in one step, so no process ever sees a
+      missing or half-written `current`. Rolling back is pointing `current` at the previous folder again, with
+      no rebuild, and services and timers that start from `current` pick up the switch on their next start.
+    how:
+      contract: >-
+        Build each release into `releases/<full commit SHA>` from a clean checkout of that commit, verify it
+        there, then create a new symlink beside `current` and rename it over `current`; keep `previous` pointing
+        at the release it replaced. Each service resolves `current` once when it starts and reads only through
+        that resolved folder, and a release is pruned only once no running process uses it.
+      traps:
+        - >-
+          `mv new-link current` without `-T` moves the new link into the directory `current` points at; use
+          `mv -T` (or `rename(2)` directly), which replaces `current` atomically.
+        - >-
+          Replacing the link by removing it and creating it again leaves a moment with no `current` at all;
+          create the new link under another name first, then rename it over the old one.
+        - >-
+          A rename is atomic only within one filesystem; a link created on another mount fails with `EXDEV`
+          rather than replacing `current`.
+        - >-
+          A process that keeps opening files through `current/` reads the new release after a switch, mixing two
+          commits; resolve the folder at start (for example `readlink -f current`) and restart the service to move
+          it to the new release.
+      verified_on: "2026-12-18"
+    signal:
+      source: "Production use for an operations host's tools and services, measured 18 Dec 2026"
+    pointers:
+      docs:
+        - "https://man7.org/linux/man-pages/man2/rename.2.html"
+        - "https://man7.org/linux/man-pages/man1/mv.1.html"
+    recheck_when: "The app moves to a hosting platform, or deploys span more than one host."

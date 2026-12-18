@@ -3,6 +3,15 @@ version: 1
 domain: stack
 area: crons
 question: "How should this repo schedule recurring jobs?"
+optional: true
+epoch: 2
+shifts:
+  - release: "0.59.0"
+    note: >-
+      systemd user timers are adopted for a Linux single-host server or operations repo. Every outside-catalogue
+      record re-weighs once: one that runs user timers on its own host records `systemd-user-timers` instead,
+      and any other scheduler stays outside-catalogue with a fresh reviewed_epoch.
+    wakes: [outside-catalogue]
 options:
   - id: cloudflare-workers-crons
     name: "One Cloudflare Workers `scheduled` handler, a switch per task, with its own timeout and span."
@@ -36,3 +45,43 @@ options:
         - "https://docs.convex.dev/scheduling/cron-jobs"
         - "https://www.convex.dev/components/crons"
     recheck_when: "A Convex app measures a missed or doubled scheduled run."
+  - id: systemd-user-timers
+    name: "systemd user timers: one `.timer` and one oneshot `.service` per job, run by the service user's own manager."
+    state: adopted
+    when: >-
+      A Linux single-host server or operations repo whose jobs run on that host, not on a managed platform
+      that has its own scheduler.
+    why: >-
+      A timer unit names its schedule, and its service unit names the command, so the host's own service
+      manager runs each job with no extra daemon. `Persistent=true` runs a job missed while the host was down
+      once the timer starts again (still after any `RandomizedDelaySec=` delay), `RandomizedDelaySec=` spreads jobs that share a schedule, and every run
+      lands in the journal under the unit's name with its exit status. A user manager runs the jobs as the
+      service user, so a job needs no root.
+    how:
+      contract: >-
+        Commit one `<job>.timer` and one `<job>.service` per job, with `Type=oneshot`, `OnCalendar=` and
+        `Persistent=true`, install them into the user's systemd folder and enable the timer with
+        `systemctl --user enable --now <job>.timer`, and enable lingering for the service user.
+      traps:
+        - >-
+          A user manager runs only while the user has a session, so without `loginctl enable-linger <user>` the
+          timers stop at logout and do not start at boot.
+        - >-
+          `Persistent=` applies only to `OnCalendar=` timers; a monotonic timer such as `OnUnitActiveSec=` does
+          not catch up after downtime.
+        - >-
+          A `Type=oneshot` service has no start timeout by default, so a hung job blocks its next run until
+          `TimeoutStartSec=` is set; `RuntimeMaxSec=` does not apply to a oneshot service.
+        - >-
+          `AccuracySec=` defaults to one minute: systemd may elapse the timer anywhere in that window after its
+          scheduled time so wake-ups coalesce, after any `RandomizedDelaySec=` delay, so a schedule is the
+          earliest start, not an exact one; a job that needs exact timing does not belong on a timer.
+      verified_on: "2026-12-18"
+    signal:
+      source: "Production use for an operations host's recurring jobs, measured 18 Dec 2026"
+    pointers:
+      docs:
+        - "https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html"
+        - "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+        - "https://man7.org/linux/man-pages/man1/loginctl.1.html"
+    recheck_when: "The jobs move to a managed platform, or the work spreads beyond one host."

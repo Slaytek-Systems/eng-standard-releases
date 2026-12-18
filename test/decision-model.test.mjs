@@ -21,6 +21,8 @@ const PROFILES = [
   { id: 'web_ui', A: ['astro', 'astro'], B: ['zz-b', null], outside: 'next', quiet: true },
   { id: 'backend', A: ['zz-a', null], B: ['zz-b', null], outside: 'express', quiet: true },
   { id: 'secrets', A: ['varlock', 'varlock'], B: ['dotenvx', '@dotenvx/dotenvx'], evidence: { secrets: '.sops.yaml' } },
+  // A JS/TS-only area: quiet in a Rust repo with no JS toolchain, asked in an empty one.
+  { id: 'errors', A: ['zz-a', null], B: ['zz-b', null], quietJs: true },
 ];
 const signals = profile => [
   ...(profile.A[1] ? ['A'] : []), ...(profile.B[1] ? ['B'] : []),
@@ -88,10 +90,11 @@ function factsFor(profile, detected, quiet, record) {
     if (profile.evidence.deps) deps.push(profile.evidence.deps);
     else secrets.push(profile.evidence.secrets);
   }
-  const python = quiet
+  const python = quiet && !profile.quietJs
     ? { declared: true, pyproject: true, dependencies: [], runtime_dependencies: [], uv_lock: false }
     : BASE.stack.python;
-  return deepFreeze({ ...BASE, stack: { ...BASE.stack, dependencies: deps.sort(), secrets, python }, delivery: { ...BASE.delivery, record } });
+  const runtimes = quiet && profile.quietJs ? { ...BASE.stack.runtimes, rust: true } : BASE.stack.runtimes;
+  return deepFreeze({ ...BASE, stack: { ...BASE.stack, dependencies: deps.sort(), secrets, python, runtimes }, delivery: { ...BASE.delivery, record } });
 }
 
 const optionList = (profile, stateA) => [
@@ -168,7 +171,7 @@ function reference(area, detected, quiet, yaml) {
   for (const option of area.options)
     if ((option.state === 'rejected' || option.migrate_when) && seen.has(option.id)) out.push(`migrate:${option.id}`);
   if (drift) return out.sort();
-  const silent = !hint && !present && (area.optional || (quiet && ['auth', 'web_ui', 'backend'].includes(area.id)));
+  const silent = !hint && !present && (area.optional || (quiet && ['auth', 'web_ui', 'backend', 'errors'].includes(area.id)));
   if (!silent) out.push(`undecided${seen.size ? ':matched' : ''}`);
   return out.sort();
 }
@@ -184,7 +187,7 @@ test('questions() matches the reference on every area shape, option state, detec
         for (const stateA of ['adopted', 'adopted+migrate', 'rejected', 'watchlist', 'bake-off']) {
           const area = areaFor(profile, { multi, optional, stateA });
           const catalogue = { areas: [area] };
-          for (const quiet of profile.quiet ? [false, true] : [false])
+          for (const quiet of profile.quiet || profile.quietJs ? [false, true] : [false])
             // A non-web Python repo has no JS dependency, so no dependency-shown signal reaches it.
             for (const detected of subsets(signals(profile)).filter(set => !quiet || set.every(s => s === 'evidence' && profile.evidence?.secrets)))
               for (const { yaml } of RECORDS(profile.A[0], profile.B[0])) {
@@ -329,4 +332,45 @@ test('rethink: every reasoned, unasked record lands in exactly one group, revisi
               }
         }
   assert.ok(cases > 1000, `only ${cases} cases`);
+});
+
+// Contract drift, checked against a reference written from `eng scan --help`: a recorded option whose contract the facts
+// can check drifts exactly when the files contradict it. Every subset of the layout folders, every Convex functions
+// placement and AGENTS.md lengths around the ceiling, for each such option recorded alone, beside a manual pick, and as a
+// record with no reason.
+const LAYOUT = ['apps/', 'apps/web/', 'packages/', 'packages/backend/', 'packages/domain/', 'src/'];
+const FUNCTIONS = [[], ['convex/'], ['src/convex/'], ['packages/backend/convex/'], ['packages/backend/convex/', 'apps/web/convex/']];
+const LINES = [null, 0, 199, 200, 201, 5000];
+const CONTRACT_AREAS = [
+  { id: 'prose', picks: ['short-agents-md'] },
+  { id: 'boundaries', picks: ['single-convex-app-layout', 'canonical-layout'] },
+];
+const contractDrift = (pick, dirs, functions, lines) => {
+  if (pick === 'short-agents-md') return lines !== null && lines > 200;
+  if (pick === 'single-convex-app-layout')
+    return !['apps/web/', 'packages/backend/', 'packages/domain/'].every(d => dirs.includes(d)) || functions.some(f => !f.startsWith('packages/backend/'));
+  if (pick === 'canonical-layout') return !['apps/', 'packages/'].every(d => dirs.includes(d));
+  return false;
+};
+
+test('contract drift matches the reference on every layout, Convex functions placement and AGENTS.md length', () => {
+  let cases = 0;
+  for (const { id, picks } of CONTRACT_AREAS) {
+    const area = deepFreeze({ domain: 'verification', id, question: `Which ${id}?`, multi: false, optional: false, epoch: 1, shifts: [],
+      options: [...picks, C].map(option => ({ id: option, state: 'adopted', when: 'w', why: 'y', pointers: {}, recheck_when: null })) });
+    for (const pick of [...picks, C])
+      for (const reason of ['r', null])
+        for (const dirs of subsets(LAYOUT))
+          for (const functions of FUNCTIONS)
+            for (const lines of LINES) {
+              const record = recordFor(id, reason ? { choice: pick, reason } : { choice: pick });
+              const facts = deepFreeze({ ...BASE, repo: { ...BASE.repo, layout: { dirs, convex_functions: functions } },
+                verification: { ...BASE.verification, agents_md_lines: lines }, delivery: { ...BASE.delivery, record } });
+              const kinds = questions({ areas: [area] }, facts).map(q => q.kind);
+              const want = contractDrift(pick, dirs, functions, lines);
+              assert.equal(kinds.includes('drift'), want, JSON.stringify({ pick, reason, dirs, functions, lines }));
+              cases++;
+            }
+  }
+  assert.ok(cases >= 10000, `only ${cases} cases`);
 });

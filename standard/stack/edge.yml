@@ -3,6 +3,7 @@ version: 1
 domain: stack
 area: edge
 question: "What should this repo use for edge workloads?"
+optional: true
 options:
   - id: cloudflare-workers-alchemy
     name: "Cloudflare Workers + Alchemy 2"
@@ -38,8 +39,10 @@ options:
           and read that account's Secrets Store (which yields the bearer token), reads every secret back in
           plaintext. When state holds signing keys or minted credentials, provide client-side `StateEncryption` to
           the store (`Cloudflare.state().pipe(Layer.provide(AWS.stateEncryption({ kmsKeyId })))`), which seals each
-          `Redacted` value with AES-256-GCM before it leaves the deploying machine, and deploy the KMS key from a
-          separate admin-only stack so CI cannot widen its own access; the cost is an AWS dependency.
+          `Redacted` value with AES-256-GCM before it leaves the deploying machine. Deploy the KMS key and its
+          policy from a separate admin-only stack, give CI only stage-scoped `kms:GenerateDataKey` and `kms:Decrypt`
+          (conditioned on the encryption context Alchemy binds to each stage), and keep KMS and IAM administration
+          outside CI; the cost is an AWS dependency.
       verified_on: "2026-12-18"
     signal:
       source: "Layer 5 decision (27 Nov 2026)"

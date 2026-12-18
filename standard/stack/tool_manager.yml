@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: tool_manager
+question: "How should this repo pin and install the command-line tools its developers and CI run?"
+optional: true
+options:
+  - id: thorn
+    name: "Thorn: a package manager and build system that installs command-line tools from JavaScript recipes."
+    state: watchlist
+    when: >-
+      A repo wants each developer and CI runner on Linux x86-64, or Apple Silicon with macOS 26 or later, to
+      run the same pinned versions of its command-line tools, without a system package manager.
+    why: >-
+      Thorn installs each tool version into its own immutable folder from a JavaScript recipe, can run a tool
+      without adding it to the PATH (`thorn run node@24.11.1 -- node --version`), and writes a lock, so every
+      machine can run the same versions. It is written in Blood and also embeds as a Blood library. It is not
+      a candidate yet: it is at 0.3.8 (18 Dec 2026), it publishes no open-source license, and Linux builds need
+      user namespaces and nested mounts that restricted containers may block.
+    signal:
+      source: "Matt, 17 Dec 2026 (watchlist call); live check 18 Dec 2026: anomalyco/thorn v0.3.8, no license file"
+    pointers:
+      docs: "https://github.com/anomalyco/thorn"
+    recheck_when: "Thorn publishes an open-source license or a 1.0 release, or any repo pins its tools with it."

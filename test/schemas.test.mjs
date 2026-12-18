@@ -109,8 +109,9 @@ const BROKEN_AREAS = [
   ['an unknown state', a => { a.options[0].state = 'preferred'; }, true],
   ['no pointers', a => { delete a.options[0].pointers; }, true],
   ['an empty pointers map', a => { a.options[0].pointers = {}; }, true],
-  ['a pointer key outside the five', a => { a.options[0].pointers.blog = 'https://example.com/'; }, false],
-  ['a plain-http pointer', a => { a.options[0].pointers.docs = 'http://example.com/'; }, false],
+  ['a pointer key outside the five', a => { a.options[0].pointers.blog = 'https://example.com/'; }, true],
+  ['a plain-http pointer', a => { a.options[0].pointers.docs = 'http://example.com/'; }, true],
+  ['an empty pointer list', a => { a.options[0].pointers.docs = []; }, true],
   ['an option with no why', a => { delete a.options[0].why; }, false],
   ['an option with an unknown field', a => { a.options[0].notes = 'x'; }, false],
   ['an option id that is not kebab-case', a => { a.options[0].id = 'Not_Kebab'; }, false],
@@ -196,9 +197,11 @@ test('the failure-mode schema refuses an entry the loader refuses: an unknown or
   }
 });
 
-// eng scan's questions for a config, in a scratch repo holding only that eng.config.yml.
+// eng scan's questions for a config, in a scratch repo holding that eng.config.yml and the folders the layout options
+// record, so a layout record agrees with its repo.
 const raisedFor = decisions => {
   const dir = scratch();
+  for (const folder of ['apps/web', 'packages/backend', 'packages/domain']) fs.mkdirSync(path.join(dir, folder), { recursive: true });
   fs.writeFileSync(path.join(dir, 'eng.config.yml'), YAML.stringify({ decisions }));
   return questions(CATALOGUE, collectFacts(dir));
 };
