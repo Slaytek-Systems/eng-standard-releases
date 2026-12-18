@@ -183,9 +183,13 @@ options:
           `pypa/gh-action-pypi-publish` v1.14.3 cannot use trusted publishing inside a reusable workflow, and calling
           it from a composite action or a job with `container:` is unsupported.
         - >-
-          On GitHub Free, Pro and Team, environment required reviewers work only in public repos, and deployment
-          branch rules reach private repos only on Pro and Team; a branch rule for `refs/pull/*/merge` lets
-          `pull_request` runs deploy.
+          On GitHub Free, Pro and Team, environment required reviewers work only in public repos, and deployment branch
+          rules reach private repos only on Pro and Team; a branch rule for `refs/pull/*/merge` lets `pull_request` runs
+          deploy. An environment with no branch rule, no required reviewer and no custom protection rule lets a job on
+          any branch read its secrets: on 14 Dec 2026 an attacker with compromised Redis GitHub tokens pushed
+          secret-dumping workflows on throwaway branches, two of them naming `redis/memtier_benchmark`'s unprotected
+          `Build` environment, whose release job imports the packages.redis.io APT signing key, and Redis then replaced
+          that key.
         - >-
           A publish job that restores a cache written by a pull request workflow can run that pull request's code:
           TanStack's release job restored a cache poisoned from a fork and published 84 malicious versions with
@@ -212,6 +216,8 @@ options:
         - "https://docs.pypi.org/trusted-publishers/security-model/"
         - "https://tanstack.com/blog/npm-supply-chain-compromise-postmortem"
         - "https://github.com/advisories/GHSA-997x-r2vh-w8r5"
+        - "https://redis.io/blog/security-incident-redis-development-systems-122026/"
+        - "https://www.stepsecurity.io/blog/redis-ci-account-compromise-timeline"
       llms_txt: "https://docs.github.com/llms.txt"
       muse:
         - "https://github.com/Effect-TS/effect"
@@ -258,15 +264,18 @@ options:
     when: >-
       CI jobs hold secrets or publish credentials.
     why: >-
-      A compromised step can send secrets to any host the runner can reach, whatever the token permissions and
-      action pins. An egress allow list in block mode limits which hosts a job can reach. Harden-Runner's free Community tier
-      does not support private repositories, and GitHub's native egress firewall is a technical preview for
-      GitHub-hosted Linux runners. Not enough evidence yet to make it a default.
+      A compromised step can send secrets to any host the runner can reach, whatever the token permissions and action
+      pins. An egress allow list in block mode limits which hosts a job can reach. It does not stop a job printing
+      secrets into its own log: on 15 Dec 2026 a push to `bex-co/bex`'s `main` printed gzip+Base64-encoded secrets into
+      public Actions logs, where GitHub's literal-match masking missed them, with no network call. Harden-Runner's free
+      Community tier does not support private repositories, and GitHub's native egress firewall is a technical preview
+      for GitHub-hosted Linux runners. Not enough evidence yet to make it a default.
     signal:
       source: "Research 12 Dec 2026: agentic-era security forensics (Harden-Runner v2.24.0; GitHub native egress firewall technical preview)"
     pointers:
       docs:
         - "https://docs.stepsecurity.io/github-actions/harden-runner"
         - "https://github.com/github-early-access/actions-native-egress-firewall"
+        - "https://www.stepsecurity.io/blog/bex-co-bex-compromise"
       tooling: "https://github.com/step-security/harden-runner"
     recheck_when: "One repo runs an egress allow list in block mode for a month, sees it deny a host outside the list, and counts the hosts it had to add."

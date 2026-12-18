@@ -12,21 +12,26 @@ options:
       OAuth sign-in without MFA, organizations or API keys; no `workos-authkit` need applies; and the app
       does not already run `@convex-dev/better-auth`.
     why: >-
-      Convex Auth writes users and sessions with the same transactions as the app's data, so a sign-up and
-      the rows it creates commit together or not at all, and there are no signing keys to issue or rotate.
-      It is the auth Convex documents for new apps. It has no MFA, organizations, SAML or SCIM yet, and
-      email or magic link sign-in needs the Resend component, so an app that needs any of those picks
-      another option. v2 is set up in code (the component, `convex/auth.config.ts` and `convex/auth.ts`)
-      with no CLI step, and the deployment signs its own tokens. The self-hosted backend's guide still
-      links the v1 manual setup, which generates signing keys v2 does not use, so a self-hosted app
-      follows the v2 setup; v2 on a self-hosted backend is not yet proven here. A SvelteKit client is
-      undocumented, so trial it before relying on it.
+      Convex Auth writes users and sessions with the same transactions as the app's data, so a sign-up and the rows it
+      creates commit together or not at all, and there are no signing keys to issue or rotate. It is the auth Convex
+      documents for new apps. It has no MFA, organizations, SAML or SCIM yet, and email or magic link sign-in needs the
+      Resend component, so an app that needs any of those picks another option. v2 is set up in code (the component,
+      `convex/auth.config.ts` and `convex/auth.ts`) with no CLI step, and the deployment signs its own tokens. The
+      self-hosted backend's guide still links the v1 manual setup, which generates signing keys v2 does not use, so a
+      self-hosted app follows the v2 setup; v2 on a self-hosted backend is not yet proven here. A brownfield app still
+      on v1 needs `@convex-dev/auth` 0.0.99 or later: from 0.0.25, an app using email or phone verification codes (OTP
+      sign-in, or `Password` with `verify` or `reset`) lets an attacker brute-force a code and take over the account
+      until 0.0.98 (GHSA-hmvv-g278-4x95), and an app with a password provider lets an attacker guess passwords past the
+      sign-in rate limit until 0.0.99 (GHSA-8294-qrgq-r2pw); v2 has neither flaw. A SvelteKit client is undocumented, so
+      trial it before relying on it.
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (@convex-dev/auth 2.1.0 on npm, 19 Nov 2026)"
     pointers:
       docs:
         - "https://docs.convex.dev/auth/convex-auth"
         - "https://www.convex.dev/components/auth"
+        - "https://github.com/advisories/GHSA-hmvv-g278-4x95"
+        - "https://github.com/advisories/GHSA-8294-qrgq-r2pw"
     recheck_when: "Convex Auth ships MFA, organizations or SAML, or documents a SvelteKit client."
   - id: better-auth
     name: "Better Auth: users, sessions and organizations in the app's own database."
