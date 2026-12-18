@@ -32,7 +32,15 @@ options:
         - >-
           `@alchemy.run/cloudflare` beta.88 defaults to compatibility date `2026-11-17`, and Cloudflare's runtime
           turns Node.js compatibility on by default from compatibility date `2026-08-04`.
-      verified_on: "2026-12-12"
+        - >-
+          The default Cloudflare state store encrypts state inside its Worker with an AES-CTR key kept in the same
+          account, so anyone holding the store's bearer token, or a Cloudflare API token allowed to deploy Workers
+          and read that account's Secrets Store (which yields the bearer token), reads every secret back in
+          plaintext. When state holds signing keys or minted credentials, provide client-side `StateEncryption` to
+          the store (`Cloudflare.state().pipe(Layer.provide(AWS.stateEncryption({ kmsKeyId })))`), which seals each
+          `Redacted` value with AES-256-GCM before it leaves the deploying machine, and deploy the KMS key from a
+          separate admin-only stack so CI cannot widen its own access; the cost is an AWS dependency.
+      verified_on: "2026-12-18"
     signal:
       source: "Layer 5 decision (27 Nov 2026)"
     pointers:
@@ -42,6 +50,7 @@ options:
         - "https://alchemy.run/state-store/"
         - "https://alchemy.run/cloudflare/compute/durable-objects/"
         - "https://developers.cloudflare.com/cf/"
+        - "https://github.com/alchemy-run/alchemy/blob/v2.0.0-beta.88/packages/alchemy/src/State/StateEncryption.ts"
       llms_txt:
         - "https://alchemy.run/llms.txt"
         - "https://developers.cloudflare.com/workers/llms.txt"

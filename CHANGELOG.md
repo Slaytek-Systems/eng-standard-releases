@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.58.2 (18 Dec 2026)
+
+A patch of security traps, each checked against its primary source.
+`stack/edge/cloudflare-workers-alchemy` seals secret-bearing Alchemy state with client-side `StateEncryption` and a KMS
+key from a separate admin-only stack, since the default Cloudflare state store hands secrets back to any holder of its
+bearer token; `delivery/ci_gate/split-build-oidc-publish` adds that an environment with no branch rule, no required
+reviewer and no custom protection rule lets a job on any branch read its secrets (Redis, 14 Dec 2026);
+`delivery/ci_gate/ci-egress-firewall` notes that an egress allow list does not stop encoded secrets printed into a
+public log (`bex-co/bex`, 15 Dec 2026); `stack/auth/convex-auth` sets a brownfield v1 floor of
+`@convex-dev/auth` 0.0.99. No option is added or changes state.
+
 ## 0.58.1 (18 Dec 2026)
 
 A patch that writes one principle into three adopted options: when a bug slips through, add a
