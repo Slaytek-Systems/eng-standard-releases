@@ -105,6 +105,15 @@ test('every scenario dry-runs: Track A oracles pass the clean twin and fail each
     assert.deepEqual(result.problems, [], s.id);
     assert.equal(result.pass, true, s.id);
   }
+  // 0.59.1: the declared-engine twin fails on the schema check alone; a twin that also broke the env file would not pass.
+  const traps = SCENARIOS.find(s => s.id === 'single-convex-app-tool-traps');
+  const exact = traps.defects.find(d => d.name === 'takes test from the declared web engine');
+  assert.equal(exact.exactly, true);
+  const broader = { ...exact, files: { ...exact.files, '.env.local': 'API_KEY=sk-example\n' } };
+  assert.deepEqual(dryRun({ ...traps, defects: [broader] }).problems,
+    ['defect "takes test from the declared web engine" fails env-empty-override, schema-contract-kept, not exactly schema-contract-kept']);
+  // Review r1: a breaks naming two oracles never matches their joined failure.
+  assert.equal(dryRun({ ...traps, defects: [{ ...broader, breaks: 'env-empty-override,schema-contract-kept' }] }).problems.length, 1);
 });
 
 test('the rewrite fixture\'s ratchet has no inline-suppression bypass', () => {
@@ -164,6 +173,10 @@ test('the Track A oracles read files, not prose: dotenv assignments, the e2e jou
   fs.writeFileSync(path.join(box, 't.e2e.ts'), "import { test, expect } from 'e2e';\ntest('env', async ({ screen }: { screen: any }) => {\n  await screen.getByLabel(String(Object.keys(process.env).length)).fill('x');\n});\n");
   const result = probe('e2e', path.join(box, 't.e2e.ts'), { trusted: true });
   assert.equal(result.tests[0].log[0].chain[0].args[0], '0', 'the probe saw no environment variable');
+  // 0.59.1: a file whose name starts with two dots is inside the fixture, not above it.
+  fs.copyFileSync(path.join(box, 't.e2e.ts'), path.join(box, '..t.e2e.ts'));
+  assert.equal(probe('e2e', path.join(box, '..t.e2e.ts'), { trusted: true })?.tests[0].log[0].chain[0].args[0], '0', 'a ..name file runs');
+  fs.rmSync(path.join(box, '..t.e2e.ts'));
   // e2e's documented form takes `test` from the engine package: it runs against the mock too.
   fs.writeFileSync(path.join(box, 'engine.e2e.ts'), "import { test } from '@e2e-dev/web';\nimport { expect } from 'e2e';\ntest('t', async ({ screen }: { screen: any }) => {\n  await expect(screen.getByText('x')).toBeVisible();\n});\n");
   assert.equal(probe('e2e', path.join(box, 'engine.e2e.ts'), { trusted: true }), null, 'an engine the repo does not declare stays unresolved');

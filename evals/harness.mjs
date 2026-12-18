@@ -99,7 +99,9 @@ export function dryRun(scenario) {
         writeTree(defectDir, twin(scenario, defect.files));
         const graded = gradeTrackA(scenario, defectDir, input, { trusted: true });
         if (graded.pass) problems.push(`defect "${defect.name}" passes`);
-        else if (!graded.failed.includes(defect.breaks)) problems.push(`defect "${defect.name}" fails ${graded.failed.join(', ')}, not ${defect.breaks}`);
+        // A twin marked exactly fails on its own check and no other, so a broader failure cannot hide a missed one.
+        else if (defect.exactly ? graded.failed.length !== 1 || graded.failed[0] !== defect.breaks : !graded.failed.includes(defect.breaks))
+          problems.push(`defect "${defect.name}" fails ${graded.failed.join(', ')}, not ${defect.exactly ? 'exactly ' : ''}${defect.breaks}`);
       });
       return { id: scenario.id, track: 'A', mode: 'dry-run', model: null, effort: null, pass: problems.length === 0, problems, checks: clean.checks, defects: scenario.defects.length };
     }

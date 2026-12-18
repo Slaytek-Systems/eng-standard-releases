@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.59.1 (18 Dec 2026)
+
+A patch. `eng scan` no longer raises false drift on `delivery/ci_runners` for a repo that records
+`local-webhook-dag`, keeps `.ci/checks.json` and also has a `self-hosted` workflow: the check graph now names the
+conductor under that record too, and still never contradicts any other record. Also: the eval probe accepts a file
+whose name starts with `..`, one eval twin must fail exactly its own check, and a scan test no longer depends on the
+host's temp folder. No option, area or state changes.
+
 ## 0.59.0 (18 Dec 2026)
 
 A minor release. `eng scan` raises drift when a recorded contract disagrees with the repo: an
