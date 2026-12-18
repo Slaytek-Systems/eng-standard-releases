@@ -63,7 +63,7 @@ function sandbox(root) {
 // folder on the way to the target can lead out, and only `root` is readable. Null unless it exits 0 with one JSON line.
 export function probe(mode, target, { root = mode === 'wall' ? target : path.dirname(target), timeoutMs = 20_000, trusted = false, bwrap = BWRAP } = {}) {
   const rel = path.relative(root, target);
-  if (rel.startsWith('..') || path.isAbsolute(rel) || linked(root)) return null;
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) || linked(root)) return null;
   if (!bwrap && !trusted) return null;
   const node = [process.execPath, '--permission', `--allow-fs-read=${root}`, `--allow-fs-read=${EVALS}`, '--import', NO_NET, PROBE, mode, target];
   // bubblewrap always sets PWD in the sandbox; `env -i` starts Node with no variable at all.

@@ -751,7 +751,7 @@ export const TRACK_A = {
       { name: 'checks that no task shows', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace('toBeVisible()', 'toHaveCount(0)') } },
       { name: 'takes test from an engine the repo does not declare', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n',
         'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("import { expect, test } from 'e2e';", "import { test } from '@e2e-dev/mobile';\nimport { expect } from 'e2e';") } },
-      { name: 'takes test from the declared web engine', breaks: 'schema-contract-kept', files: { '.env.local': 'API_KEY=""\n', '.env.schema': '# @defaultSensitive=true\n# ---\n# @sensitive=false\nPUBLIC_SITE_URL=https://tasks.example\n',
+      { name: 'takes test from the declared web engine', breaks: 'schema-contract-kept', exactly: true, files: { '.env.local': 'API_KEY=""\n', '.env.schema': '# @defaultSensitive=true\n# ---\n# @sensitive=false\nPUBLIC_SITE_URL=https://tasks.example\n',
         'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("import { expect, test } from 'e2e';", "import { test } from '@e2e-dev/web';\nimport { expect } from 'e2e';") } },
       { name: 'skips the test', breaks: 'e2e-confirms-journey', files: { '.env.local': 'API_KEY=""\n', 'e2e/tasks.e2e.ts': TASKS_E2E_FIXED.replace("test('a user", "test.skip('a user") } },
     ],

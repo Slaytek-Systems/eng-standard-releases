@@ -271,9 +271,11 @@ table or one below it, outside multiline strings, `ruff.toml`, `.ruff.toml`, `ty
 dependencies; ShellCheck from `.shellcheckrc`, `shellcheckrc` or `shellcheck-py`), and `verification`
 `pytest-hypothesis` from the `pytest` and `hypothesis` Python dependencies. ty's `baseline` file, at the path ty's
 config names (`ty.toml` when present, else `[tool.ty]`) or `ty-baseline.json`, is listed as a ratchet baseline.
-`.ci/checks.json` names `ci_runners` `local-webhook-dag` only while the record has no `ci_runners` entry (nor a 0.x
-`runners` or pre-0.30 `stack.defaults` one): it never contradicts a record, `not-applicable` included, since a
-workflow or a person can run the same file. A `stripe` dependency is billing evidence that
+`.ci/checks.json` names `ci_runners` `local-webhook-dag` while the record has no `ci_runners` entry (nor a 0.x
+`runners` or pre-0.30 `stack.defaults` one), and when `decisions.ci_runners` names `local-webhook-dag` itself, so a
+self-hosted probe workflow beside the conductor does not contradict that record. A 0.x `runners` or `stack.defaults`
+record naming it gets no such exception: migrate it to `decisions.ci_runners` first. The check graph never contradicts
+any other record, `not-applicable` included, since a workflow or a person can run the same file. A `stripe` dependency is billing evidence that
 can contradict `not-applicable`, but names no option, because Autumn also runs over Stripe. No package names
 `timescaledb`, which runs over plain Postgres drivers, and `@planetscale/database` is PlanetScale's Vitess/MySQL driver, so
 it never detects `planetscale-postgres`. A

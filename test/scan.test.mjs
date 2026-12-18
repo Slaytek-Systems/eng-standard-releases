@@ -10,7 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { collectFacts, questions, scan, machinePstack, PSTACK_SKILLS } from '../lib/scan.mjs';
+import { collectFacts, questions, scan, machinePstack, nearestConfig, PSTACK_SKILLS } from '../lib/scan.mjs';
 import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions } from '../lib/catalogue.mjs';
 import { memfs } from './support/memfs.mjs';
 import { FIXTURES as EVAL_FIXTURES, CLEAN_TWINS } from '../evals/fixtures.mjs';
@@ -1598,9 +1598,19 @@ test('a scan below the config, inside its git checkout, names the nearest eng.co
   // The git root bounds the walk: a config above it belongs to another repo, and with no checkout nothing is named.
   const outer = scratch({ 'eng.config.yml': 'eng: { version: 0.35.0 }\n', 'inner/.git': 'gitdir: /nowhere.invalid\n', 'inner/src/x.ts': '' });
   assert.equal(JSON.parse(eng(path.join(outer, 'inner/src'), 'scan', '--json').stdout).nearest_config, null);
+  // 0.59.1: the no-checkout case owns its scratch root. A stray .git above the host's temp folder would bound the walk
+  // there and name this config, so the walk reads through a filesystem that hides every .git outside the scratch root.
   const loose = scratch({ 'eng.config.yml': 'eng: { version: 0.35.0 }\n', 'src/x.ts': '' });
-  assert.equal(JSON.parse(eng(path.join(loose, 'src'), 'scan', '--json').stdout).nearest_config, null);
-  assert.doesNotMatch(eng(path.join(loose, 'src'), 'scan').stdout, /^note:/m);
+  const owned = { ...fs, lstatSync(file, ...rest) {
+    const rel = path.relative(loose, file);
+    if (path.basename(file) === '.git' && (rel.startsWith('..') || path.isAbsolute(rel)))
+      throw Object.assign(new Error(`ENOENT: ${file}`), { code: 'ENOENT' });
+    return fs.lstatSync(file, ...rest);
+  } };
+  assert.equal(nearestConfig(path.join(loose, 'src'), owned), null);
+  // The fence hides only what lies outside: a .git inside the scratch root still bounds the walk and names the config.
+  fs.mkdirSync(path.join(loose, '.git'));
+  assert.equal(nearestConfig(path.join(loose, 'src'), owned), path.join('..', 'eng.config.yml'));
 });
 
 // A home folder with PStack's skills in the given harness roots: <home>/<root>/<skill>/SKILL.md.
@@ -2455,4 +2465,32 @@ test('each workload area made optional in 0.59.0 wakes on its own files or packa
     assert.deepEqual(question.detected?.options ?? [], option ? [option] : [], `${area}: ${Object.keys(files)}`);
   }
   assert.deepEqual(asked({}, { tool_manager: reasoned('thorn') }, 'tool_manager'), [], 'a reasoned watchlist pick is listed, never asked');
+});
+
+// 0.59.1: dogfooding 0.59.0 on a repo that records local-webhook-dag, keeps .ci/checks.json and has a manual
+// self-hosted probe workflow raised false drift: the check graph named the conductor only while nothing was recorded.
+// It now also names it under a local-webhook-dag record, and still never under any other record, not-applicable included.
+test('delivery/ci_runners: the check graph and a self-hosted workflow, against each record', () => {
+  const graph = { '.ci/checks.json': '{}\n' };
+  const probe = { '.github/workflows/routing-probe.yml': 'on: workflow_dispatch\njobs:\n  probe:\n    runs-on: [self-hosted, linux]\n    steps:\n      - run: echo probe\n' };
+  const record = choice => ({ ci_runners: { choice, reason: 'synthetic' } });
+  // [files, record, the drift note or null]
+  const table = [
+    [{ ...graph, ...probe }, record('local-webhook-dag'), null],
+    [graph, record('local-webhook-dag'), null],
+    [probe, record('local-webhook-dag'), 'recorded local-webhook-dag disagrees with the files: self-hosted'],
+    [{ ...graph, ...probe }, record('self-hosted'), null],
+    [{ ...graph, ...probe }, record('github-hosted'), 'recorded github-hosted disagrees with the files: self-hosted'],
+    [graph, record('github-hosted'), null],
+    [graph, record('not-applicable'), null],
+    [{ ...graph, ...probe }, record('not-applicable'), 'recorded not-applicable disagrees with the files: self-hosted'],
+  ];
+  for (const [files, decisions, note] of table) {
+    const list = asked(files, decisions, 'ci_runners');
+    const row = `${Object.keys(files).join(' + ')} under ${decisions.ci_runners.choice}`;
+    assert.deepEqual(list.filter(q => q.kind === 'drift').map(q => q.note), note ? [note] : [], row);
+  }
+  // With nothing recorded, the question shows both.
+  assert.deepEqual(asked({ ...graph, ...probe }, null, 'ci_runners').map(q => [q.kind, q.detected?.options]),
+    [['undecided', ['local-webhook-dag', 'self-hosted']]]);
 });
