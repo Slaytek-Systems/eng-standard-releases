@@ -235,6 +235,28 @@ options:
         - "https://google.github.io/osv-scanner/github-action/"
       tooling: "https://github.com/google/osv-scanner-action"
     recheck_when: "One repo runs the pull-request scan as a required check for a month."
+  - id: uv-supply-chain-defaults
+    name: "uv supply-chain settings: a relative `exclude-newer` window in `pyproject.toml` and OSV-Scanner on `uv.lock`."
+    state: bake-off
+    when: "A repo installs Python packages with uv and commits `uv.lock`."
+    why: >-
+      A freshly published or compromised release is a common way into a build. uv's `exclude-newer`, set to a
+      relative window under `[tool.uv]` in `pyproject.toml`, keeps any file uploaded inside the window out of
+      resolution, judged by each file's upload time, so a seven-day window holds back every release until it is
+      a week old. `uv.lock` records the window (a relative one as `exclude-newer-span`), so changing it fails
+      `uv sync --locked` until `uv lock` runs again; the window takes an RFC 3339 timestamp or a duration in
+      days, hours or weeks, never months or years; and `false` under `exclude-newer-package` exempts a package
+      for good, so an exemption written to unblock one upgrade outlives it. OSV-Scanner reads `uv.lock`, so the
+      same check that gates a JavaScript lockfile can fail a pull request that adds a known-vulnerable Python
+      package. Not enough evidence yet to make it a default.
+    signal:
+      source: "Research 18 Dec 2026: uv 0.13.4 settings reference and OSV-Scanner supported lockfiles"
+    pointers:
+      docs:
+        - "https://docs.astral.sh/uv/reference/settings/"
+        - "https://google.github.io/osv-scanner/supported-languages-and-lockfiles/"
+      llms_txt: "https://docs.astral.sh/uv/llms.txt"
+    recheck_when: "One Python repo enables `exclude-newer` and gates `uv.lock` with `osv-scanner` in CI."
   - id: cargo-deny
     name: "cargo-deny: RustSec advisories, banned crates, licenses and allowed sources checked from one deny.toml."
     state: bake-off

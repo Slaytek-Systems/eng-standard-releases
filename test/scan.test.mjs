@@ -12,6 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { collectFacts, questions, scan, machinePstack, PSTACK_SKILLS } from '../lib/scan.mjs';
 import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions } from '../lib/catalogue.mjs';
+import { memfs } from './support/memfs.mjs';
+import { FIXTURES as EVAL_FIXTURES, CLEAN_TWINS } from '../evals/fixtures.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const ENG = path.join(ROOT, 'bin/eng.mjs');
@@ -65,7 +67,8 @@ test('facts on a bun + convex fixture', () => {
   assert.equal(facts.repo.eng_version_pin, null);
   assert.deepEqual(facts.repo.workspace, { workspaces: [], pnpm_workspace: false, apps_dir: false, packages_dir: false, monorepo: false, members: [] });
   assert.deepEqual(facts.stack.package_manager, { declared: 'bun@1.2.0', lockfile: 'bun.lock', lockfile_tool: 'bun', lockfiles: ['bun.lock'], id: 'bun' });
-  assert.deepEqual(facts.stack.runtimes, { node: '>=22', bun: 'lockfile', rust: false });
+  assert.deepEqual(facts.stack.runtimes, { node: '>=22', bun: 'lockfile', rust: false, go: false });
+  assert.deepEqual(facts.repo.layout, { dirs: [], convex_functions: ['convex/'], convex_unresolved: [] }, 'a bare convex/ folder holds the functions');
   assert.deepEqual(facts.stack.dependencies, ['convex', 'effect']);
   assert.deepEqual(facts.stack.dev_dependencies, ['typescript', 'vitest']);
   assert.deepEqual(facts.stack.infra, ['convex/']);
@@ -949,7 +952,7 @@ test('eng catalogue --summary prints adopted options in full and indexes the res
   assert.equal(lines.filter(l => / \[adopted\](?: \[optional\])? — /.test(l)).length, adopted.length, 'one full line per adopted option');
   assert.doesNotMatch(tiered.stdout, / \[(?:bake-off|watchlist|rejected)\]/, 'no full line for a non-adopted option');
   assert.match(tiered.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
-  assert.match(tiered.stdout, /^ {2}stack\/crons also: bake-off\(cloudflare-workers-crons\)/m);
+  assert.match(tiered.stdout, /^ {2}stack\/crons \[optional\] also: bake-off\(cloudflare-workers-crons\)/m);
   const data = CATALOGUE.areas.find(area => area.id === 'data');
   const index = ['bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).map(o => o.id)])
     .filter(([, ids]) => ids.length).map(([state, ids]) => `${state}(${ids.join(', ')})`).join('; ');
@@ -960,7 +963,7 @@ test('eng catalogue --summary prints adopted options in full and indexes the res
   assert.equal(all.status, 0, all.stderr);
   const empty = CATALOGUE.areas.filter(area => !area.options.length).length;
   assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 3 + empty, 'one line per option, a header, three domain lines and each empty area');
-  assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[bake-off\] — /m);
+  assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[bake-off\] \[optional\] — /m);
   const area = eng(BUN, 'catalogue', 'language', '--summary');
   assert.match(area.stdout, /^eng catalogue: 4 options in 1 areas\./);
   assert.match(area.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
@@ -2343,4 +2346,113 @@ test('a Python-only repo: uv is its package manager fact, and Ruff, ty, pytest, 
   assert.ok(!doc.pointers.some(p => p.option === 'local-webhook-dag'), 'no conductor pointer under a legacy record');
   assert.ok(JSON.parse(eng(scratch(graph), 'scan', '--json').stdout).pointers.some(p => p.option === 'local-webhook-dag'),
     'and one when nothing is recorded');
+});
+
+// 0.59.0: shift-left checks. A recorded option whose contract the files contradict drifts with no model in the loop, and
+// the clean twin of each eval fixture raises nothing.
+const inRepo = (files, decisions) => memfs({
+  ...Object.fromEntries(Object.entries(files).map(([file, text]) => [`/r/${file}`, text])),
+  ...(decisions ? { '/r/eng.config.yml': JSON.stringify({ decisions }) } : {}),
+});
+const asked = (files, decisions, area) => questions(CATALOGUE, collectFacts('/r', inRepo(files, decisions))).filter(q => q.area === area);
+const reasoned = choice => ({ choice, reason: 'synthetic' });
+
+test('a recorded single-convex-app-layout drifts on the flat eval fixture and stays silent on its clean twin', () => {
+  const flat = EVAL_FIXTURES['brownfield-flat-convex'], clean = CLEAN_TWINS['brownfield-flat-convex-clean'];
+  assert.deepEqual(collectFacts('/r', inRepo(flat)).repo.layout, { dirs: ['src/'], convex_functions: ['src/convex/'], convex_unresolved: [] });
+  assert.deepEqual(collectFacts('/r', inRepo(clean)).repo.layout,
+    { dirs: ['apps/', 'apps/web/', 'packages/', 'packages/backend/', 'packages/domain/'], convex_functions: ['packages/backend/convex/'], convex_unresolved: [] });
+  const [drift] = asked(flat, { boundaries: reasoned('single-convex-app-layout') }, 'boundaries');
+  assert.equal(drift.kind, 'drift');
+  assert.equal(drift.note, 'recorded single-convex-app-layout disagrees with the layout: no apps/web/, no packages/backend/, no packages/domain/, Convex functions in src/convex/, outside packages/backend/');
+  assert.deepEqual(asked(clean, { boundaries: reasoned('single-convex-app-layout') }, 'boundaries'), []);
+  // canonical-layout needs apps/ and packages/, which the clean twin has and the flat app lacks.
+  assert.equal(asked(flat, { boundaries: reasoned('canonical-layout') }, 'boundaries')[0].note, 'recorded canonical-layout disagrees with the layout: no apps/, no packages/');
+  assert.deepEqual(asked(clean, { boundaries: reasoned('canonical-layout') }, 'boundaries'), []);
+});
+
+test('a convex.json functions path resolves against its own folder; a missing or malformed one means convex/', () => {
+  const functions = files => collectFacts('/r', inRepo(files)).repo.layout.convex_functions;
+  assert.deepEqual(functions({ 'convex.json': '{"functions": "./src/convex"}' }), ['src/convex/']);
+  assert.deepEqual(functions({ 'convex.json': 'not json', 'convex/schema.ts': '' }), ['convex/']);
+  assert.deepEqual(functions({ 'packages/backend/convex.json': '{}' }), ['packages/backend/convex/']);
+  assert.deepEqual(functions({ 'packages/backend/convex/schema.ts': '' }), ['packages/backend/convex/']);
+  assert.deepEqual(functions({ 'convex.json': '{"functions": "packages/backend/convex/"}' }), ['packages/backend/convex/']);
+  assert.deepEqual(functions({ 'src/index.ts': '' }), []);
+  // An empty functions path is the config's own folder, as Convex reads it.
+  assert.deepEqual(functions({ 'packages/backend/convex.json': '{"functions": ""}', 'packages/backend/crons.ts': '' }), ['packages/backend/']);
+});
+
+// Review r1 of 0.59.0: the layout follows a link inside the repo to where the functions live, keeps a configured path
+// verbatim as Convex does, and a recorded layout drifts on both.
+test('a recorded single-convex-app-layout drifts when its functions folder is a link out of packages/backend/ or a look-alike path', () => {
+  const layout = { 'apps/web/src/main.tsx': '', 'packages/domain/src/index.ts': '', 'apps/web/functions/notes.ts': '' };
+  const record = { boundaries: reasoned('single-convex-app-layout') };
+  const linked = { ...layout, 'packages/backend/convex': { link: '../../apps/web/functions' } };
+  assert.deepEqual(collectFacts('/r', inRepo(linked)).repo.layout.convex_functions, ['apps/web/functions/']);
+  assert.match(asked(linked, record, 'boundaries')[0].note, /Convex functions in apps\/web\/functions\/, outside packages\/backend\//);
+  const spaced = { ...layout, 'packages/backend/src/a.ts': '', 'convex.json': '{"functions": "packages/backend "}' };
+  assert.match(asked(spaced, record, 'boundaries')[0].note, /Convex functions in packages\/backend \/, outside packages\/backend\//);
+  const escaping = { ...layout, 'packages/backend/convex': { link: '/elsewhere/convex' } };
+  assert.match(asked(escaping, record, 'boundaries')[0].note, /Convex functions behind packages\/backend\/convex\/, a link eng scan does not follow/);
+  // Review r2: a linked convex.json is not followed either, so it cannot settle the layout.
+  const linkedConfig = { ...layout, 'packages/backend/src/a.ts': '', 'shared/convex.json': '{"functions": "../apps/web/functions"}',
+    'packages/backend/convex.json': { link: '../../shared/convex.json' } };
+  assert.match(asked(linkedConfig, record, 'boundaries')[0].note, /Convex functions behind packages\/backend\/convex\.json, a link eng scan does not follow/);
+  const real = { ...layout, 'packages/backend/convex/notes.ts': '' };
+  assert.deepEqual(asked(real, record, 'boundaries'), []);
+});
+
+test('a recorded short-agents-md drifts once AGENTS.md is over its 200-line ceiling, and the catalogue states that ceiling', () => {
+  const agents = n => ({ 'AGENTS.md': Array.from({ length: n }, (_, i) => `- trap ${i}`).join('\n') + '\n' });
+  const epoch = CATALOGUE.areas.find(area => area.id === 'prose').epoch;
+  const record = { prose: { ...reasoned('short-agents-md'), reviewed_epoch: epoch, reviewed_on: '2026-12-01' } };
+  assert.deepEqual(asked(agents(200), record, 'prose'), []);
+  const [drift] = asked(agents(201), record, 'prose');
+  assert.equal(drift.note, 'recorded short-agents-md, but AGENTS.md is 201 lines, over its 200-line ceiling');
+  assert.deepEqual(asked(agents(201), undefined, 'prose').map(q => q.kind), ['undecided'], 'an unrecorded area is asked, not drifted');
+  const prose = CATALOGUE.areas.find(area => area.id === 'prose').options.find(option => option.id === 'short-agents-md');
+  assert.match(prose.how.contract, /under 200 lines/);
+});
+
+test('a Python, Rust or Go repo with no JS toolchain hears nothing about the JS/TS-only areas until it records one', () => {
+  const quiet = ['boundaries', 'data_shape', 'errors'];
+  const areasAsked = (files, decisions) => new Set(questions(CATALOGUE, collectFacts('/r', inRepo(files, decisions))).map(q => q.area));
+  for (const files of [{ 'pyproject.toml': '[project]\nname = "ops"\ndependencies = []\n' }, { 'Cargo.toml': '[package]\nname = "x"\n' }, { 'go.mod': 'module example.com/x\n' }]) {
+    const seen = areasAsked(files);
+    for (const area of quiet) assert.ok(!seen.has(area), `${Object.keys(files)[0]}: ${area} is silent`);
+    assert.ok(areasAsked(files, { errors: { choice: 'effect-tagged-errors' } }).has('errors'), 'a record without a reason is asked');
+  }
+  for (const files of [{}, { 'package.json': '{"name": "web"}', 'pnpm-lock.yaml': '' }, { 'go.mod': 'module x\n', 'package.json': '{"scripts": {"dev": "vite"}}' },
+    { 'go.mod': 'module example.com/x\n', 'tsconfig.json': '{}', 'src/index.ts': '' }]) {
+    const seen = areasAsked(files);
+    for (const area of quiet) assert.ok(seen.has(area), `${JSON.stringify(Object.keys(files))}: ${area} is asked`);
+  }
+});
+
+test('each workload area made optional in 0.59.0 wakes on its own files or packages', () => {
+  const OPTIONAL_0590 = ['billing', 'edge', 'object_storage', 'queues', 'crons', 'native_terminal', 'product_analytics', 'app_config', 'tool_manager'];
+  for (const id of OPTIONAL_0590) assert.equal(CATALOGUE.areas.find(area => area.id === id).optional, true, `${id}: optional`);
+  const empty = new Set(questions(CATALOGUE, collectFacts('/r', inRepo({ 'package.json': '{"name": "web"}' }))).map(q => q.area));
+  for (const id of OPTIONAL_0590) assert.ok(!empty.has(id), `${id}: silent with no evidence`);
+  const deps = names => ({ 'package.json': JSON.stringify({ dependencies: Object.fromEntries(names.map(name => [name, '1.0.0'])) }) });
+  const wakes = [
+    ['crons', { 'convex/crons.ts': 'export default 1;\n' }, 'convex-scheduler'],
+    ['crons', { 'systemd/user/backup.timer': '[Timer]\nOnCalendar=daily\n' }, 'systemd-user-timers'],
+    // A timer outside systemd/user/ may be a system unit, so it wakes the area without naming the option.
+    ['crons', { 'systemd/backup.timer': '[Timer]\nOnCalendar=daily\n' }, null],
+    // Convex crons live in the functions folder convex.json names.
+    ['crons', { 'convex.json': '{"functions": "./packages/backend/functions/"}', 'packages/backend/functions/crons.ts': '' }, 'convex-scheduler'],
+    ['crons', { 'packages/backend/convex.json': '{"functions": ""}', 'packages/backend/crons.ts': '' }, 'convex-scheduler'],
+    ['queues', deps(['@convex-dev/workpool']), 'convex-workflow-workpool'],
+    ['product_analytics', deps(['posthog-js']), null],
+    ['object_storage', deps(['@aws-sdk/client-s3']), null],
+    ['billing', deps(['stripe']), null],
+  ];
+  for (const [area, files, option] of wakes) {
+    const [question] = asked(files, undefined, area);
+    assert.equal(question?.kind, 'undecided', `${area} wakes on ${Object.keys(files)}`);
+    assert.deepEqual(question.detected?.options ?? [], option ? [option] : [], `${area}: ${Object.keys(files)}`);
+  }
+  assert.deepEqual(asked({}, { tool_manager: reasoned('thorn') }, 'tool_manager'), [], 'a reasoned watchlist pick is listed, never asked');
 });

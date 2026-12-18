@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.59.0 (18 Dec 2026)
+
+A minor release. `eng scan` raises drift when a recorded contract disagrees with the repo: an
+`AGENTS.md` over 200 lines under `verification/prose/short-agents-md`, and missing folders or Convex functions outside
+`packages/backend/` under the layout options. Eight areas become optional and wake only when detected or recorded, with
+new detectors for Convex crons, systemd user timers, Convex workflow and workpool, S3 clients and PostHog; the JS-only
+areas stay quiet in a Python, Rust or Go repo. `stack/crons/systemd-user-timers` and
+`stack/hosting/single-host-release-bundles` are adopted (both areas move to epoch 2),
+`verification/security/uv-supply-chain-defaults` enters bake-off, and the new optional area `stack/tool_manager`
+watches `anomalyco/thorn`. Also: a Node.js 26 `JSON.parse()` trap (26.15.1 or later in 26.x), new failure-mode
+sources, stricter pointer validation, and the mirror drops its workflow for closing outside pull requests.
+
 ## 0.58.2 (18 Dec 2026)
 
 A patch of security traps, each checked against its primary source.

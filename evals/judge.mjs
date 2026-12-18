@@ -40,7 +40,7 @@ export function verdictSchema(ids) {
 // The agy judge runs a Gemini model only (agy also serves other families' models, which would break the family rule).
 export const FAMILY = { codex: 'openai', claude: 'anthropic', agy: 'google' };
 export const JUDGE_FOR = { codex: 'agy', claude: 'agy' };
-export const JUDGE_DEFAULTS = { agy: 'gemini-4-neon-high', codex: 'gpt-6-luna' };
+export const JUDGE_DEFAULTS = { agy: 'gemini-4-neon-low', codex: 'gpt-6-luna' };
 // One argument's limit on Linux is 128 KiB; agy takes its prompt as an argument, so a larger prompt is refused.
 export const MAX_ARG_PROMPT = 120_000;
 

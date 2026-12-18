@@ -3,6 +3,7 @@ version: 1
 domain: delivery
 area: product_analytics
 question: "How should this repo measure product usage?"
+optional: true
 options:
   - id: posthog-first-party-proxy
     name: "PostHog behind a first-party `/_ingest/*` Worker reverse proxy, with its MCP in CLI exec mode."

@@ -54,6 +54,9 @@
         "install_shape": {
           "$ref": "#/definitions/install_shape"
         },
+        "tool_manager": {
+          "$ref": "#/definitions/tool_manager"
+        },
         "app_config": {
           "$ref": "#/definitions/app_config"
         },
@@ -755,6 +758,56 @@
         ]
       }
     },
+    "tool_manager": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "thorn",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
     "app_config": {
       "type": "object",
       "required": [
@@ -907,6 +960,7 @@
             "railway",
             "cloudflare-static",
             "vercel",
+            "single-host-release-bundles",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -920,7 +974,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -1214,6 +1268,7 @@
           "enum": [
             "cloudflare-workers-crons",
             "convex-scheduler",
+            "systemd-user-timers",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -1227,7 +1282,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2075,6 +2130,7 @@
             "install-firewall",
             "aikido-platform",
             "osv-scanner",
+            "uv-supply-chain-defaults",
             "cargo-deny",
             "agent-trust-boundary",
             "opengrep",
@@ -2097,6 +2153,7 @@
               "install-firewall",
               "aikido-platform",
               "osv-scanner",
+              "uv-supply-chain-defaults",
               "cargo-deny",
               "agent-trust-boundary",
               "opengrep",

@@ -42,7 +42,8 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 test('every area asks one question and holds an options list', () => {
   const CHECKLISTS = ['stack/secrets', 'verification/security', 'verification/verification', 'delivery/ci_gate'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
-  const OPTIONAL = ['stack/olap'];
+  const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
+    'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'delivery/product_analytics'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -128,7 +129,7 @@ const ADOPTED = {
   ci_gate: ['github-gate', 'sha-pinned-zizmor', 'split-build-oidc-publish'],
   ci_runners: ['blacksmith', 'github-hosted', 'local-webhook-dag', 'namespace'],
   notifications: ['slack-one-way'],
-  hosting: ['cloudflare-static', 'railway'],
+  hosting: ['cloudflare-static', 'railway', 'single-host-release-bundles'],
   database: ['postgres'],
   edge: ['cloudflare-workers-alchemy'],
   environments: ['tier-1-container-gate', 'zero-actions-previews'],
@@ -136,7 +137,7 @@ const ADOPTED = {
   release_cutting: ['changesets-semver'],
   email: ['resend'],
   queues: ['convex-workflow-workpool'],
-  crons: ['convex-scheduler'],
+  crons: ['convex-scheduler', 'systemd-user-timers'],
   reversibility: ['reversibility-classes'],
   security: ['authz-boundary-tests', 'pnpm-supply-chain-defaults', 'secrets-history-scan'],
   garbage_collection: [],
@@ -204,11 +205,16 @@ test('the delivery domain holds the doctrine areas from spec sections 8 and 10',
 
 // Crons and queues have no unconditional default. Each adopted option there is pinned with its exact `when`, so a
 // widened condition, or a new adopted option, fails here until it is approved.
+// Each adopted option is pinned to the narrow when that keeps it off every other repo: Convex, or a Linux single-host
+// server or operations repo, so a web app on a platform never sees systemd timers.
 const CONVEX_ONLY_ADOPTED = {
   queues: { 'convex-workflow-workpool': 'The store is Convex and work must finish across invocations.' },
-  crons: { 'convex-scheduler': 'The store is Convex and a job runs on a fixed or user-set schedule.' },
+  crons: {
+    'convex-scheduler': 'The store is Convex and a job runs on a fixed or user-set schedule.',
+    'systemd-user-timers': 'A Linux single-host server or operations repo whose jobs run on that host, not on a managed platform that has its own scheduler.',
+  },
 };
-test('crons and queues have no unconditional default: each adopted option is pinned to its Convex-only when', () => {
+test('crons and queues have no unconditional default: each adopted option is pinned to its narrow when', () => {
   for (const [area, pinned] of Object.entries(CONVEX_ONLY_ADOPTED)) {
     const found = areaInGraph(area);
     assert.ok(found, `${area}: area exists`);
@@ -449,12 +455,16 @@ test('the researched adopted options carry a structured how, checked live, with 
     // 0.56.1: the Python and operations picks adopted in 0.56.0.
     'stack/language/python-stdlib', 'stack/package_manager/uv', 'verification/static_analysis/ruff-ty-shellcheck',
     'verification/verification/pytest-hypothesis', 'verification/check/python-bash-check',
-    'delivery/ci_runners/local-webhook-dag', 'delivery/notifications/slack-one-way'];
+    'delivery/ci_runners/local-webhook-dag', 'delivery/notifications/slack-one-way',
+    // 0.59.0: the single-host operations picks, and the AGENTS.md ceiling eng scan checks.
+    'stack/crons/systemd-user-timers', 'stack/hosting/single-host-release-bundles', 'verification/prose/short-agents-md'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
+  // systemd's and the Linux man pages' sites serve no llms.txt (404, checked 18 Dec 2026).
   const NO_AGENT_SOURCE = ['verification/security/pnpm-supply-chain-defaults', 'verification/security/authz-boundary-tests',
-    'stack/language/python-stdlib', 'verification/verification/pytest-hypothesis'];
+    'stack/language/python-stdlib', 'verification/verification/pytest-hypothesis', 'stack/crons/systemd-user-timers',
+    'stack/hosting/single-host-release-bundles'];
   const carried = [];
   eachOption(({ domain, area, option }) => {
     if (option.how === undefined) return;

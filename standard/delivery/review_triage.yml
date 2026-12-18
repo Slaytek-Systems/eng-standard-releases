@@ -5,18 +5,19 @@ area: review_triage
 question: "How should this repo triage review findings?"
 options:
   - id: review-triage
-    name: "Review Triage doctrine with the Round-3 circuit breaker"
+    name: "Review Triage doctrine: one advisory pass, then a check or a redesign"
     state: adopted
     when: "Every review, before any finding reaches a builder."
     why: >-
       Unbounded review stalls merges on matters of taste, and an agent builder will patch anything a
       reviewer flags, so a reviewer advises in a single pass and never gates. A finding that names a
-      recurring class of bug is closed by one deterministic check added to CI, not by another review round. Triage every finding into Bucket A dismiss,
+      recurring class of bug closes only when one deterministic check fails on the bug and the fix passes that
+      check in required CI, not by another review round. Triage every finding into Bucket A dismiss,
       Bucket B cut or simplify, or Bucket C fix now; only four things block a merge: the primary flow is
       broken in normal use, a real regression breaks a working flow, realistic data corruption or
       unrecoverable loss through normal use or a real deploy or retry, or an exploitable auth, security or
-      tenant boundary hole. If genuine blockers still diverge after Round 2, the design is wrong, so
-      split, redesign or escalate instead of patching again. Google's code review guide, the muse here, is
+      tenant boundary hole. A genuine blocker the single pass leaves unresolved means the design is wrong,
+      so split, redesign or escalate instead of patching again. Google's code review guide, the muse here, is
       archived; the principle stands without it being maintained.
     signal:
       source: "Matt Slager, 5 Dec 2026; spec section 9 evolution loops (6 Dec 2026); principle: mechanical verification over review rounds (17 Dec 2026)"

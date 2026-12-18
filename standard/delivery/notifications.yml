@@ -17,8 +17,8 @@ options:
     when: "A team already on Slack whose agents and services must tell a developer something happened."
     why: >-
       A notice posted to a Slack channel, through an incoming webhook or a bot token, reaches the developer
-      where they already read messages, and its link opens the exact thread, run or pull request in the agent's
-      own workspace. Approvals and replies happen there, in the workspace's native prompts, so Slack never
+      where they already read messages, and its one link opens the exact thread, run or pull request in the
+      agent's own workspace, never a channel or a dashboard the developer must search. Approvals and replies happen there, in the workspace's native prompts, so Slack never
       becomes a second control surface an agent has to poll, and a forged or replayed Slack message cannot
       approve anything. An incoming webhook URL lets anyone who holds it post to its channel, so keep it in the
       secret store, never in the repo.
@@ -41,4 +41,4 @@ options:
         - "https://docs.slack.dev/"
         - "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
       llms_txt: "https://docs.slack.dev/llms.txt"
-    recheck_when: "The team leaves Slack, or a step needs approval from someone away from the workspace."
+    recheck_when: "The team leaves Slack, or a notice's link stops opening the thread, run or pull request it names."

@@ -19,9 +19,9 @@ options:
       `convex/auth.config.ts` and `convex/auth.ts`) with no CLI step, and the deployment signs its own tokens. The
       self-hosted backend's guide still links the v1 manual setup, which generates signing keys v2 does not use, so a
       self-hosted app follows the v2 setup; v2 on a self-hosted backend is not yet proven here. A brownfield app still
-      on v1 needs `@convex-dev/auth` 0.0.99 or later: from 0.0.25, an app using email or phone verification codes (OTP
-      sign-in, or `Password` with `verify` or `reset`) lets an attacker brute-force a code and take over the account
-      until 0.0.98 (GHSA-hmvv-g278-4x95), and an app with a password provider lets an attacker guess passwords past the
+      on v1 needs `@convex-dev/auth` 0.0.99 or later: from 0.0.25, affected configurations that use email or phone
+      verification codes (OTP sign-in, or `Password` with `verify` or `reset`) let an attacker brute-force a code and
+      take over the account until 0.0.98 (GHSA-hmvv-g278-4x95), and an app with a password provider lets an attacker guess passwords past the
       sign-in rate limit until 0.0.99 (GHSA-8294-qrgq-r2pw); v2 has neither flaw. A SvelteKit client is undocumented, so
       trial it before relying on it.
     signal:

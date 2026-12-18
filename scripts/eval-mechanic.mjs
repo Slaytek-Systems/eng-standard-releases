@@ -13,7 +13,7 @@
 //          [--judge agy|codex] [--judge-model <id>] [--trials <n>] [--calibrate] [--receipt]
 //          [--timeout <minutes>] [--json] [--report <file.md>]
 // The codex runner defaults to gpt-6.3-astra at medium effort (gpt-6-luna is an opt-in stress run with --model); the claude runner passes `--model` and `--effort` only when
-// given. The judge is never the tested runner's family: agy (gemini-4-neon-high) by default, or codex for a claude run.
+// given. The judge is never the tested runner's family: agy (gemini-4-neon-low) by default, or codex for a claude run.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

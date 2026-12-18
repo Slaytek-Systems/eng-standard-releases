@@ -63,12 +63,30 @@ test('0.56.0 raises seven areas to epoch 2, each waking only outside-catalogue r
   assert.deepEqual(ask({ choice: 'typescript-effect', reason: 'a JS/TS app', reviewed_epoch: 1, reviewed_on: '2026-12-01' }), [], 'an adopted pick stays asleep');
 });
 
+// 0.59.0 adopts systemd user timers and commit-SHA release bundles for a Linux single-host repo, so these areas wake
+// outside-catalogue records only.
+const SHIFTED_0590 = ['stack/crons', 'stack/hosting'];
+
+test('0.59.0 raises stack/crons and stack/hosting to epoch 2, each waking only outside-catalogue records', () => {
+  for (const where of SHIFTED_0590) {
+    const [domain, id] = where.split('/');
+    const area = CATALOGUE.areas.find(a => a.domain === domain && a.id === id);
+    assert.equal(area.epoch, 2, `${where}: epoch`);
+    assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.59.0', ['outside-catalogue']]], `${where}: shift`);
+  }
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ crons: record })))).filter(q => q.area === 'crons');
+  const outside = { choice: 'outside-catalogue', using: 'systemd timers', reason: 'an operations host', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  assert.deepEqual(ask(outside).map(q => q.kind), ['revisit']);
+  assert.deepEqual(ask({ ...outside, reviewed_epoch: 2, reviewed_on: '2026-12-18' }), []);
+  assert.deepEqual(ask({ choice: 'convex-scheduler', reason: 'a Convex app', reviewed_epoch: 1, reviewed_on: '2026-12-01' }), [], 'an adopted pick stays asleep');
+});
+
 test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, each shift waking its adopted pick, and every other area at epoch 1', () => {
   for (const area of CATALOGUE.areas) {
     if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
     if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
     if (area.domain === 'stack' && area.id === 'data') continue;
-    if (SHIFTED_0560.includes(`${area.domain}/${area.id}`)) continue;
+    if ([...SHIFTED_0560, ...SHIFTED_0590].includes(`${area.domain}/${area.id}`)) continue;
     assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
     assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
   }

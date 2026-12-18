@@ -3,6 +3,7 @@ version: 1
 domain: stack
 area: queues
 question: "How should this repo run background queues?"
+optional: true
 options:
   - id: cloudflare-queues
     name: "Cloudflare Queues: one queue per job class, with its own batch, retry and dead-letter policy."
