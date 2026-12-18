@@ -9,11 +9,13 @@ options:
     state: adopted
     when: "Any repo with a review step."
     why: >-
-      A human reviewer misses things a type, a lint rule or a test catches every time, and reads slower
-      than agents write. Effort spent on code, checks and runtime proof protects every future PR; effort
-      spent on review protects only the PR in front of the reviewer.
+      A reviewer, human or LLM, misses things a type, a lint rule or a test catches every time, and a human
+      reads slower than agents write. Rounds of LLMs reviewing LLMs stall throughput and still miss edge
+      cases, so review is one light pass for judgment, architecture smell and missing requirements. Effort
+      spent on code, checks and runtime proof protects every future PR; effort spent on review protects only
+      the PR in front of the reviewer.
     signal:
-      source: "Trust-pyramid note: code, checks, verification, then a little prose"
+      source: "Trust-pyramid note: code, checks, verification, then a little prose; principle: mechanical verification over review rounds (17 Dec 2026)"
     pointers:
       docs: "https://google.github.io/eng-practices/review/"
     recheck_when: "Not stated in the catalogue."
