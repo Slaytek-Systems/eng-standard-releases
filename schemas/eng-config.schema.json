@@ -99,14 +99,8 @@
         "errors": {
           "$ref": "#/definitions/errors"
         },
-        "state_machines": {
-          "$ref": "#/definitions/state_machines"
-        },
         "codebase": {
           "$ref": "#/definitions/codebase"
-        },
-        "garbage_collection": {
-          "$ref": "#/definitions/garbage_collection"
         },
         "test_policy": {
           "$ref": "#/definitions/test_policy"
@@ -614,6 +608,7 @@
             "autumn",
             "polar-mor",
             "metronome-orb",
+            "clerk-billing",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -627,7 +622,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -767,6 +762,7 @@
       "properties": {
         "choice": {
           "enum": [
+            "mise",
             "thorn",
             "outside-catalogue",
             "not-applicable"
@@ -781,7 +777,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -1165,6 +1161,8 @@
         "choice": {
           "enum": [
             "cloudflare-r2",
+            "railway-buckets",
+            "convex-file-storage",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -1178,7 +1176,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -1217,6 +1215,7 @@
             "cloudflare-queues",
             "transactional-outbox-workflows",
             "convex-workflow-workpool",
+            "redis-queues",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -1230,7 +1229,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -1566,60 +1565,9 @@
         ]
       }
     },
-    "state_machines": {
-      "type": "object",
-      "required": [
-        "choice",
-        "reason"
-      ],
-      "properties": {
-        "choice": {
-          "enum": [
-            "step-function",
-            "outside-catalogue",
-            "not-applicable"
-          ]
-        },
-        "reason": {
-          "$ref": "#/definitions/text"
-        },
-        "using": {
-          "$ref": "#/definitions/text"
-        },
-        "reviewed_epoch": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1
-        },
-        "reviewed_on": {
-          "$ref": "#/definitions/day"
-        }
-      },
-      "if": {
-        "properties": {
-          "choice": {
-            "const": "outside-catalogue"
-          }
-        },
-        "required": [
-          "choice"
-        ]
-      },
-      "then": {
-        "required": [
-          "using"
-        ]
-      },
-      "not": {
-        "required": [
-          "choices"
-        ]
-      }
-    },
     "codebase": {
       "type": "object",
       "required": [
-        "choice",
         "reason"
       ],
       "properties": {
@@ -1629,9 +1577,26 @@
             "t3-json-budget",
             "oxlint-anti-slop-rules",
             "doc-code-bidirectional-check",
+            "step-function",
+            "golden-principle-sweep",
             "outside-catalogue",
             "not-applicable"
           ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "repo-walls-ratchets",
+              "t3-json-budget",
+              "oxlint-anti-slop-rules",
+              "doc-code-bidirectional-check",
+              "step-function",
+              "golden-principle-sweep"
+            ]
+          }
         },
         "reason": {
           "$ref": "#/definitions/text"
@@ -1663,61 +1628,18 @@
           "using"
         ]
       },
-      "not": {
-        "required": [
-          "choices"
-        ]
-      }
-    },
-    "garbage_collection": {
-      "type": "object",
-      "required": [
-        "choice",
-        "reason"
-      ],
-      "properties": {
-        "choice": {
-          "enum": [
-            "golden-principle-sweep",
-            "outside-catalogue",
-            "not-applicable"
+      "oneOf": [
+        {
+          "required": [
+            "choice"
           ]
         },
-        "reason": {
-          "$ref": "#/definitions/text"
-        },
-        "using": {
-          "$ref": "#/definitions/text"
-        },
-        "reviewed_epoch": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1
-        },
-        "reviewed_on": {
-          "$ref": "#/definitions/day"
+        {
+          "required": [
+            "choices"
+          ]
         }
-      },
-      "if": {
-        "properties": {
-          "choice": {
-            "const": "outside-catalogue"
-          }
-        },
-        "required": [
-          "choice"
-        ]
-      },
-      "then": {
-        "required": [
-          "using"
-        ]
-      },
-      "not": {
-        "required": [
-          "choices"
-        ]
-      }
+      ]
     },
     "test_policy": {
       "type": "object",
@@ -2019,7 +1941,6 @@
           "enum": [
             "human-review-lightest",
             "judgment-rules",
-            "coderabbit-cli",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -2500,6 +2421,7 @@
             "posthog-first-party-proxy",
             "openpanel",
             "rybbit",
+            "umami",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -2513,7 +2435,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2600,6 +2522,7 @@
         "choice": {
           "enum": [
             "review-triage",
+            "coderabbit-cli",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -2804,6 +2727,7 @@
             "the-core",
             "linear",
             "github-projects",
+            "notion",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -2817,7 +2741,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"

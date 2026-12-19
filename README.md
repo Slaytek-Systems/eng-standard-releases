@@ -107,8 +107,8 @@ If your team already keeps that history in Linear, GitHub Projects or Notion, ke
 I also built [Safe YOLO](https://github.com/Slaytek-Systems/safe-yolo) to block destructive actions
 without making me approve every ordinary command. You can use eng-standard without either tool.
 
-[Blood](https://blood-lang.org/) is on my `watchlist`. I’m interested in typed effects in a systems language.
-I reserve `adopted` for tools we ship with.
+[Blood](https://blood-lang.org/) is `experimental` for me. I’m interested in typed effects in a systems language.
+I reserve `default` for tools we ship with, and `proven` for ones that have shipped and stay a valid pick.
 
 Use what fits. Record your choices and reasons in [`eng.config.yml`](docs/lifecycle.md#the-decisions-record).
 For a tool the catalogue doesn’t cover, set `choice: outside-catalogue` and say what you use (`using`) and why (`reason`).

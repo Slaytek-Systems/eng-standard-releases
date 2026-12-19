@@ -13,7 +13,7 @@ shifts:
 options:
   - id: slack-one-way
     name: "One-way Slack notices that deep-link back to the agent's workspace, where any reply or approval happens"
-    state: adopted
+    state: default
     when: "A team already on Slack whose agents and services must tell a developer something happened."
     why: >-
       A notice posted to a Slack channel, through an incoming webhook or a bot token, reaches the developer

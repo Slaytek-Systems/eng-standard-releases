@@ -15,7 +15,7 @@ shifts:
 options:
   - id: railway
     name: "Railway"
-    state: adopted
+    state: default
     when: "A hosted app that needs a long-lived server, worker, cron job or Postgres."
     why: >-
       Railway runs long-lived servers, workers, cron jobs and Postgres in one project, with an environment
@@ -54,7 +54,7 @@ options:
       stack/hosting/cloudflare-static for Astro marketing sites.
   - id: cloudflare-static
     name: "Cloudflare Workers static assets + Workers Builds"
-    state: adopted
+    state: default
     when: "Static marketing site (such as Astro)."
     why: >-
       Cloudflare serves static files from its network without a separate origin server. With
@@ -75,7 +75,7 @@ options:
       giving each branch a Preview URL.
   - id: vercel
     name: "Vercel"
-    state: watchlist
+    state: proven
     when: >-
       A frontend already on Vercel, or a serverless app needing its managed queues and bounded functions.
     why: >-
@@ -88,7 +88,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: single-host-release-bundles
     name: "Commit-SHA release bundles on one Linux host: an immutable folder per commit, switched by an atomic symlink swap."
-    state: adopted
+    state: default
     when: >-
       A Linux single-host server or operations repo that deploys to that host itself, not through a hosting
       platform.

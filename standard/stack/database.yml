@@ -6,7 +6,7 @@ question: "Which database should this repo run?"
 options:
   - id: postgres
     name: "Postgres (see data)"
-    state: adopted
+    state: default
     when: "A Postgres-backed app, as chosen in the data area."
     why: >-
       For apps routed to Postgres, SQL supports joins and reporting, constraints protect data integrity,
@@ -20,7 +20,7 @@ options:
     name: >-
       PlanetScale Postgres: managed standard Postgres (generally available since 22 Sep 2025) with replicas
       across three zones, local-NVMe Metal clusters and database branches.
-    state: bake-off
+    state: proven
     when: >-
       A Postgres app wants a managed host with automatic failover across three availability zones, local-NVMe
       speed or a database per branch, in a region near its users (Sydney is `aws-ap-southeast-2`).
@@ -31,7 +31,7 @@ options:
       plain Postgres, `pg` and Drizzle work unchanged and leaving is a dump and restore; `@planetscale/database`
       is its Vitess (MySQL) driver and does not work with Postgres. Its branches are thinner than the name
       suggests: a new branch is an empty database, only a branch restored from a backup carries schema and data,
-      and each schema change is applied to each branch by hand. Not enough evidence yet to make it a default: no
+      and each schema change is applied to each branch by hand. It is not the default: no
       Slaytek app has compared its latency, branch workflow, restores and cost with Railway Postgres on the same
       workload.
     signal:
@@ -45,5 +45,5 @@ options:
         - "https://planetscale.com/docs/postgres/backups"
         - "https://planetscale.com/pricing"
     recheck_when: >-
-      One app's bake-off against Railway Postgres on the same workload compares query latency, per-PR branch
+      One app's head-to-head against Railway Postgres on the same workload compares query latency, per-PR branch
       setup, a backup restore and monthly cost.

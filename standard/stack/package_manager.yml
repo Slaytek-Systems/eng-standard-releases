@@ -14,7 +14,7 @@ options:
     name: >-
       pnpm 12 + Vite+ vp. Pin exact packageManager and engines.node; catalogs; minimum release
       age. Versions default to latest, with a known-hold list (reason + lift date).
-    state: adopted
+    state: default
     when: "A JS/TS repo that installs packages."
     why: >-
       pnpm installs from a content-addressed store, and its strict node_modules stops code from importing
@@ -81,7 +81,7 @@ options:
       already has it (Nx cache can serve a stale pass).
   - id: uv
     name: "uv: a committed `uv.lock` and a dev-only `.venv` for a Python repo's toolchain"
-    state: adopted
+    state: default
     when: "A Python repo, including one whose production code imports only the standard library."
     why: >-
       uv resolves the repo's dev tools (linters, type checker, test runner) into one committed `uv.lock` and
@@ -111,12 +111,12 @@ options:
     recheck_when: "The repo stops being Python, or uv changes its lockfile or project format."
   - id: npm
     name: "npm"
-    state: watchlist
+    state: superseded
+    superseded_by: [pnpm-viteplus]
     when: "A repo already ships on npm, so moving its lockfile and CI installs is its own change."
     why: >-
       npm's flat node_modules lets code import packages it never declared, so a missing dependency passes
-      on one machine and breaks on another. It also lacks pnpm's catalogs, which keep one version of each
-      dependency across a workspace.
+      on one machine and breaks on another. It also lacks pnpm's catalogs, which keep one version of each dependency across a workspace. Superseded by `pnpm-viteplus`: a repo already on npm stays until a phantom-dependency break or a workspace split makes the move worth its own change.
     signal:
       source: "Layer 7 decision (27 Nov 2026)"
     pointers:
@@ -124,26 +124,53 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: yarn
     name: "yarn"
-    state: watchlist
+    state: superseded
+    superseded_by: [pnpm-viteplus]
     when: "A repo already ships on Yarn, so moving its lockfile and CI installs is its own change."
     why: >-
       Yarn covers the same ground as pnpm, so picking it splits repos across two lockfile formats and
-      install models. Not enough evidence yet that it beats pnpm on anything this standard needs.
+      install models. Superseded by `pnpm-viteplus`: nothing shows it beating pnpm on anything this standard needs.
     signal:
       source: "Layer 7 decision (27 Nov 2026)"
     pointers:
       docs: "https://yarnpkg.com/getting-started"
     recheck_when: "Not stated in the catalogue."
   - id: bun
-    name: "Bun"
-    state: watchlist
-    when: "A Bun-runtime repo (CLIs, OpenTUI)."
+    name: "Bun 1.5: runtime, package manager, bundler, test runner and AOT compiler in one binary, for Bun-runtime repos"
+    state: proven
+    when: "A Bun-runtime repo: a CLI, an OpenTUI app or a service shipped as a `bun compile` executable."
     why: >-
-      Bun is a runtime as well as a package manager, so a repo that already runs on Bun, such as a CLI or
-      an OpenTUI app, stays on one toolchain with Bun workspaces and Turborepo. On a Node repo it is not
-      the default, because Vite+ already runs and caches workspace tasks.
+      Bun is a runtime as well as a package manager, so a repo that already runs on Bun stays on one toolchain with
+      Bun workspaces. Bun 1.5 (18 Dec 2026) closes most of the install gap: `minimumReleaseAge` takes units such as
+      `"3d"` and can exclude one version of a package, and `packageExtensions` (pnpm and Yarn format) adds a
+      dependency a package forgot to declare. `bun compile` compiles TypeScript and JavaScript ahead of time to a
+      native executable, idle servers use 71% to 91% less CPU than on 1.4, and 16 C and C++ libraries that parse
+      untrusted input are now Rust. It is not the default for a Node repo: it has no counterpart to pnpm 12's
+      `trustPolicy: no-downgrade` or its gate on dependency agent skills (`verification/security/pnpm-supply-chain-defaults`),
+      and Vite+ already runs and caches workspace tasks.
+    how:
+      contract: >-
+        Commit `bun.lock`, install in CI with `bun install --frozen-lockfile`, set `minimumReleaseAge` in
+        `bunfig.toml`, and build a shipped CLI or service with `bun compile` on each target platform in CI.
+      traps:
+        - >-
+          Bun 1.5 `Bun.serve()` and `bun build` default to production, and async assertions in `bun test` need an
+          `await`, so a suite that passed on 1.4 can fail or change behaviour after the upgrade.
+        - >-
+          `bun compile` fails on a type error and builds only for the platform it runs on; the executable reads no
+          `.env` or `bunfig.toml` by default, `import()` loads only code in the build unless
+          `--aot-allow-code-from-disk`, and a file read with `node:fs` or `Bun.file()` is missing unless embedded
+          with `--asset`.
+        - >-
+          Packages that replace built-in methods or hook the module loader do not work under `bun compile`,
+          OpenTelemetry auto-instrumentation among them, so a compiled service instruments its spans by hand.
+      verified_on: "2026-12-19"
     signal:
-      source: "Layer 7 decision (27 Nov 2026)"
+      source: "Layer 7 decision (27 Nov 2026); Bun 1.5 release notes (18 Dec 2026); Matt, 19 Dec 2026: proven"
     pointers:
-      docs: "https://bun.sh/docs"
-    recheck_when: "Not stated in the catalogue."
+      docs:
+        - "https://bun.com/docs"
+        - "https://bun.com/blog/bun-v1.5"
+        - "https://bun.com/docs/compiler/aot"
+      llms_txt: "https://bun.com/llms.txt"
+    recheck_when: "Bun adds a trust-downgrade check and a dependency skill gate, or a Node repo measures a Bun install against pnpm."

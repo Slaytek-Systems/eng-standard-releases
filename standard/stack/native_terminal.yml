@@ -6,14 +6,16 @@ question: "Which native or terminal surface should this repo use?"
 optional: true
 options:
   - id: electron-expo-effect-cli-opentui
-    name: "Electron; Expo + React Native; effect/cli; OpenTUI; Rune is a watchlist."
-    state: adopted
+    name: "Electron; Expo + React Native; effect/cli; OpenTUI; Rune is experimental."
+    state: default
     when: "The app has a native or terminal surface."
     why: >-
       Each pick keeps the native or terminal surface in TypeScript, so it shares types, Effect code and
       tests with the web app instead of adding a second language. Electron runs the web UI as a desktop
       app, Expo with React Native builds iOS and Android apps from React, and effect/cli with OpenTUI
       build typed command-line and terminal UIs.
+      A CLI or OpenTUI app on Bun can ship as one native executable from `bun compile` (`stack/package_manager/bun`),
+      with no runtime to install beside it.
     signal:
       source: "Layer 6 decision (27 Nov 2026)"
     pointers:
@@ -26,7 +28,7 @@ options:
     recheck_when: "Rune tags a crate release or lands on crates.io."
   - id: rune
     name: "Rune: a native GPU-rendered Rust UI framework with a headless mode an agent can inspect."
-    state: watchlist
+    state: experimental
     when: "A native desktop or agent surface can run one Rust renderer, installed from a git revision."
     why: >-
       Rune renders its own UI on the GPU across macOS, Windows, Linux, iOS, Android and the web, and every
@@ -49,7 +51,7 @@ options:
     recheck_when: "Rune tags a release or publishes its crate on crates.io, or a Slaytek desktop trial runs on it."
   - id: effect-ui-native-opentui
     name: "Effect UI hosts: @effect/ui-native (React Native, without React) and @effect/ui-opentui (OpenTUI)"
-    state: bake-off
+    state: experimental
     when: "One Effect UI codebase should drive React Native and OpenTUI surfaces without React."
     why: >-
       These hosts would let one Effect UI codebase drive React Native and OpenTUI surfaces without React.

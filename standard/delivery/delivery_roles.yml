@@ -6,7 +6,7 @@ question: "How should work move from idea to a landed change?"
 options:
   - id: four-role-stateless-lander
     name: "4-role delivery with a stateless lander"
-    state: adopted
+    state: default
     when: "Work moves from an idea to production."
     why: >-
       Two systems that both track work state drift apart, so each fact has one home: the upstream brain

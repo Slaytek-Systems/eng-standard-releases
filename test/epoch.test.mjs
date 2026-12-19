@@ -81,12 +81,31 @@ test('0.59.0 raises stack/crons and stack/hosting to epoch 2, each waking only o
   assert.deepEqual(ask({ choice: 'convex-scheduler', reason: 'a Convex app', reviewed_epoch: 1, reviewed_on: '2026-12-01' }), [], 'an adopted pick stays asleep');
 });
 
+// 0.60.0 adds options for tools repos recorded as outside-catalogue (Clerk Billing, Railway Buckets, Redis queues, mise,
+// Umami, Notion), so these areas wake outside-catalogue records only.
+const SHIFTED_0600 = ['stack/billing', 'stack/object_storage', 'stack/queues', 'stack/tool_manager', 'delivery/product_analytics',
+  'delivery/upstream_brain'];
+
+test('0.60.0 raises six areas to epoch 2, each waking only outside-catalogue records', () => {
+  for (const where of SHIFTED_0600) {
+    const [domain, id] = where.split('/');
+    const area = CATALOGUE.areas.find(a => a.domain === domain && a.id === id);
+    assert.equal(area.epoch, 2, `${where}: epoch`);
+    assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.60.0', ['outside-catalogue']]], `${where}: shift`);
+  }
+  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ tool_manager: record })))).filter(q => q.area === 'tool_manager');
+  const outside = { choice: 'outside-catalogue', using: 'asdf', reason: 'pins runtimes', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  assert.deepEqual(ask(outside).map(q => q.kind), ['revisit']);
+  assert.deepEqual(ask({ ...outside, reviewed_epoch: 2, reviewed_on: '2026-12-19' }), []);
+  assert.deepEqual(ask({ choice: 'mise', reason: 'pins runtimes', reviewed_epoch: 1, reviewed_on: '2026-12-01' }), [], 'a default pick stays asleep');
+});
+
 test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, each shift waking its adopted pick, and every other area at epoch 1', () => {
   for (const area of CATALOGUE.areas) {
     if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
     if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
     if (area.domain === 'stack' && area.id === 'data') continue;
-    if ([...SHIFTED_0560, ...SHIFTED_0590].includes(`${area.domain}/${area.id}`)) continue;
+    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600].includes(`${area.domain}/${area.id}`)) continue;
     assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
     assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
   }
@@ -155,13 +174,14 @@ test('the observability shift revisits an epoch-1 or unstamped axiom-sentry reco
   assert.deepEqual(ask({ choice: 'not-applicable', reason: 'nothing runs in production' }), [], 'the shift does not wake not-applicable');
 });
 
-test('0.40.0 adds verification/garbage_collection and verification/test_policy: undecided until a reasoned record answers them', () => {
+test('0.40.0 adds verification/test_policy: undecided until a reasoned record answers it (0.60.0 folds garbage_collection into codebase)', () => {
   const ask = decisions => questions(CATALOGUE, collectFacts(scratch(config(decisions)))).filter(q => ['garbage_collection', 'test_policy'].includes(q.area));
   const open = ask({});
-  assert.deepEqual(open.map(q => `${q.domain}/${q.area}:${q.kind}`).sort(), ['verification/garbage_collection:undecided', 'verification/test_policy:undecided']);
+  assert.deepEqual(open.map(q => `${q.domain}/${q.area}:${q.kind}`).sort(), ['verification/test_policy:undecided']);
   assert.deepEqual(open.find(q => q.area === 'test_policy').options.map(o => o.id ?? o).sort(), ['full-coverage-floor', 'keep-bar-test-delta', 'no-unit-tests-runtime-only']);
-  assert.deepEqual(ask({ garbage_collection: { choice: 'not-applicable', reason: 'one maintainer reviews every change' },
-    test_policy: { choice: 'keep-bar-test-delta', reason: 'the suite doubled while escaped bugs held flat' } }), []);
+  assert.deepEqual(ask({ test_policy: { choice: 'keep-bar-test-delta', reason: 'the suite doubled while escaped bugs held flat' } }), []);
+  const codebase = CATALOGUE.areas.find(area => area.id === 'codebase').options.map(o => o.id);
+  assert.ok(codebase.includes('golden-principle-sweep') && codebase.includes('step-function'), 'the folded options live in codebase');
 });
 
 test('the prose shift revisits a short-agents-md record at reviewed_epoch 1 or unstamped, and a stamp at 2 clears it', () => {
@@ -179,7 +199,7 @@ test('the prose shift revisits a short-agents-md record at reviewed_epoch 1 or u
 test('the loader checks epoch, shifts and wakes, and refuses a deleted or unordered shift', () => {
   const area = (fields) => ({ version: 1, domain: 'stack', areas: { web_ui: {
     question: 'Which web UI stack should this repo use?',
-    options: [{ id: 'astro', name: 'Astro', state: 'adopted', when: 'A site.', pointers: { docs: 'https://example.com/' } }],
+    options: [{ id: 'astro', name: 'Astro', state: 'default', when: 'A site.', pointers: { docs: 'https://example.com/' } }],
     ...fields } } });
   const refuses = (fields, pattern) => assert.throws(() => parseDomain(area(fields), 'stack'), pattern);
   assert.doesNotThrow(() => parseDomain(area({}), 'stack'), 'no epoch reads as 1');
@@ -243,7 +263,7 @@ test('wakes scopes a shift: a jump over two shifts lists only those that wake th
 
 test('a checklist record wakes when any listed id is in wakes', () => {
   const security = CATALOGUE.areas.find(area => area.id === 'security');
-  const [first, second] = security.options.filter(option => option.state === 'adopted').map(option => option.id);
+  const [first, second] = security.options.filter(option => option.state === 'default').map(option => option.id);
   const catalogue = { ...CATALOGUE, areas: CATALOGUE.areas.map(area => area.id === 'security'
     ? { ...area, epoch: 2, shifts: [{ release: '0.38.0', note: 'One synthetic check changed shape.', wakes: [second] }] } : area) };
   const raise = choices => find(questions(catalogue, collectFacts(scratch(config({ security: { choices, reason: 'measured in CI' } })))), 'security', 'revisit');
@@ -330,8 +350,19 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
   TMP.push(home);
   const before = spawnSync(process.execPath, [path.join(old, 'bin/eng.mjs'), 'scan'], { cwd: dir, env: { ...process.env, HOME: home }, encoding: 'utf8' });
   assert.equal(before.status, 0, before.stderr);
-  const files = Object.fromEntries(Object.keys(FILES).map(domain => [domain, path.join(old, 'standard', `${domain}.yml`)]));
+  // 0.60.0 renamed the states: adopted is default, and a watchlist or bake-off option is experimental. The tag's files
+  // are read in the new names, and its report's watchlist block is read as the experimental block it became.
+  const files = Object.fromEntries(Object.keys(FILES).map(domain => {
+    const file = path.join(old, 'standard', `${domain}.yml`);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^(\s+state: )adopted$/gm, '$1default').replace(/^(\s+state: )(?:watchlist|bake-off)$/gm, '$1experimental'));
+    return [domain, file];
+  }));
   const now = summary(scan(dir, loadCatalogue(files), undefined, false, home, null), dir);
+  const state = name => (name === 'adopted' ? 'default' : name === 'rejected' ? name : 'experimental');
+  const renamed = text => text.replace(/^(?:watchlist|bake-off): (\d+)\.$/gm, 'experimental: $1.')
+    .replace(/ is (?:on the watchlist|in a bake-off), not adopted$/gm, ' is experimental, not a default')
+    .replace(/^ {4}options[ :(].*$/gm, line => line.replace(/ (adopted|watchlist|bake-off|rejected)(?=,|$)/g, (_, name) => ` ${state(name)}`))
+    .replace(/ \((adopted|watchlist|bake-off)\): /g, (_, name) => ` (${state(name)}): `);
   const mechanic = text => text.replace(/^mechanic: read \S+\/skills\/eng-mechanic\/SKILL\.md /m, 'mechanic: read <eng>/skills/eng-mechanic/SKILL.md ');
   for (const section of [/^questions: \d+ \(\d+ undecided, \d+ migrate, [1-9]\d* drift\)\.$/m, /^watchlist: 1\.$/m, /^outside-catalogue: 1\.$/m, /^pointers: \d+\.$/m])
     assert.match(before.stdout, section, 'the fixture reaches drift, watchlist, outside-catalogue and pointers');
@@ -349,15 +380,15 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
     }
     return { rest: rest.join('\n'), blocks: blocks.sort() };
   };
-  const [ours, theirs] = [undecided(mechanic(`${now}\n`)), undecided(mechanic(before.stdout))];
+  const [ours, theirs] = [undecided(mechanic(`${now}\n`)), undecided(mechanic(renamed(before.stdout)))];
   assert.equal(ours.rest, theirs.rest);
   assert.deepEqual(ours.blocks, theirs.blocks);
   assert.ok(theirs.blocks.length > 0);
   assert.match(now, /^undecided, files already show an option \(\d+\): confirm in the code, then record$/m, 'the fixture exercises the grouping');
 });
 
-test('recheck due ages a watchlist, bake-off or outside-catalogue pick past 182 days, advisory and never counted', () => {
-  const watch = CATALOGUE.areas.find(area => area.id === 'web_ui').options.find(option => option.state === 'watchlist');
+test('recheck due ages an experimental, superseded or outside-catalogue pick past 182 days, advisory and never counted', () => {
+  const watch = CATALOGUE.areas.find(area => area.id === 'web_ui').options.find(option => option.state === 'experimental');
   const dir = scratch(config({
     web_ui: { choice: watch.id, reason: 'measured: small team knows it', reviewed_on: '2026-12-11' },
     backend: { choice: 'outside-catalogue', using: 'SyntheticServer 4', reason: 'measured: 40 routes', reviewed_on: '2026-12-11' },
@@ -369,7 +400,7 @@ test('recheck due ages a watchlist, bake-off or outside-catalogue pick past 182 
   assert.equal(early.questions.length, due.questions.length, 'aging never changes the questions');
   assert.deepEqual(early.recheck_due, [], '182 days is not yet due');
   assert.deepEqual(due.recheck_due.map(e => `${e.area}/${e.choice} ${e.state} ${e.days} ${e.due_on}`),
-    [`web_ui/${watch.id} watchlist 183 2027-06-12`, 'backend/outside-catalogue outside-catalogue 183 2027-06-12']);
+    [`web_ui/${watch.id} experimental 183 2027-06-12`, 'backend/outside-catalogue outside-catalogue 183 2027-06-12']);
   assert.equal(due.recheck_due[0].recheck_when, watch.recheck_when);
   assert.equal(due.recheck_due[1].recheck_when, null);
   assert.deepEqual(at(null).recheck_due, [], 'no date, nothing ages');
@@ -389,8 +420,8 @@ test('the mechanic line prints for a recheck alone', () => {
   assert.doesNotMatch(summary(scan(dir, CATALOGUE, undefined, false, HOME, '2026-02-01'), dir), /^mechanic:/m);
 });
 
-test('--rethink groups every reasoned record beside the adopted options, and changes no question or exit code', () => {
-  assert.equal(CATALOGUE.areas.find(area => area.id === 'native_terminal').options.find(option => option.id === 'rune').state, 'watchlist');
+test('--rethink groups every reasoned record beside the default options, and changes no question or exit code', () => {
+  assert.equal(CATALOGUE.areas.find(area => area.id === 'native_terminal').options.find(option => option.id === 'rune').state, 'experimental');
   const dir = scratch(config({
     web_ui: { choice: 'astro', reason: 'static content' },
     backend: { choice: 'outside-catalogue', using: 'SyntheticServer 4', reason: 'measured: 40 routes', reviewed_on: '2026-01-01' },
@@ -405,7 +436,7 @@ test('--rethink groups every reasoned record beside the adopted options, and cha
   const g = r.rethink;
   assert.deepEqual(g.revisit.map(e => e.area), ['web_ui']);
   assert.deepEqual(g.revisit[0].shifts, [{ epoch: 2, release: '0.38.0', note: SHIFTS[0].note }]);
-  assert.ok(g.revisit[0].adopted_now.every(o => o.id !== 'astro' && o.when && o.pointers), 'adopted alternatives, never the pick itself');
+  assert.ok(g.revisit[0].default_now.every(o => o.id !== 'astro' && o.when && o.pointers), 'default alternatives, never the pick itself');
   assert.deepEqual(g.recheck_due.map(e => `${e.area}/${e.choice}`), ['backend/outside-catalogue']);
   assert.equal(g.recheck_due[0].using, 'SyntheticServer 4');
   assert.deepEqual(g.standing.map(e => `${e.area}/${e.choice} ${e.reviewed_on}`), ['native_terminal/rune null', 'edge/outside-catalogue null']);
@@ -415,7 +446,7 @@ test('--rethink groups every reasoned record beside the adopted options, and cha
   const text = summary(r, dir);
   assert.match(text, /^rethink: 6 entries \(1 revisit, 1 recheck due, 2 standing, 1 not-applicable, 1 settled\)\.$/m);
   assert.match(text, /^ {2}stack\/web_ui: astro; reviewed epoch 1, now 2; reviewed_on never\n {4}shift 2 \(0\.38\.0\): /m);
-  assert.match(text, /^ {4}adopted now: react-vite-tanstack \(when: /m);
+  assert.match(text, /^ {4}default now: react-vite-tanstack \(when: /m);
   assert.match(text, /^ {2}stack\/edge\/outside-catalogue \[outside-catalogue\] using SyntheticEdge: reviewed epoch 1, now 1; reviewed_on never$/m);
   assert.match(text, /^ {2}stack\/data\/convex: reviewed epoch 2, now 2; reviewed_on 2026-12-11$/m);
 
@@ -449,7 +480,7 @@ test('a shift note with a carriage return or a line separator is not one line', 
   for (const note of ['One\rline.', 'One\u2028line.', 'One\u2029line.'])
     assert.throws(() => parseDomain({ version: 1, domain: 'stack', areas: { web_ui: { question: 'Which?', epoch: 2,
       shifts: [{ release: '0.38.0', note }],
-      options: [{ id: 'astro', name: 'Astro', state: 'adopted', when: 'A site.', pointers: { docs: 'https://example.com/' } }] } } }, 'stack'),
+      options: [{ id: 'astro', name: 'Astro', state: 'default', when: 'A site.', pointers: { docs: 'https://example.com/' } }] } } }, 'stack'),
     /note is not one line of text/, JSON.stringify(note));
 });
 
@@ -457,13 +488,13 @@ test('--rethink keeps an overdue pick in a checklist whose area also revisits', 
   const area = CATALOGUE.areas.find(a => a.id === 'secrets');
   const catalogue = { ...CATALOGUE, areas: CATALOGUE.areas.map(a => a.id === 'secrets'
     ? { ...a, epoch: 2, shifts: [{ release: '0.38.0', note: 'A synthetic contract change.', wakes: ['varlock'] }] } : a) };
-  assert.equal(area.options.find(o => o.id === 'doppler').state, 'bake-off');
-  const dir = scratch({ ...config({ secrets: { choices: ['varlock', 'doppler'], reason: 'measured: schema plus a doppler trial', reviewed_on: '2026-01-01' } }),
-    '.env.schema': 'A=\n', 'doppler.yaml': 'setup: {}\n' });
+  assert.equal(area.options.find(o => o.id === 'gondolin').state, 'experimental');
+  const dir = scratch({ ...config({ secrets: { choices: ['varlock', 'gondolin'], reason: 'measured: schema plus a gondolin trial', reviewed_on: '2026-01-01' } }),
+    '.env.schema': 'A=\n' });
   const r = scan(dir, catalogue, undefined, false, HOME, '2027-01-01', true);
-  assert.deepEqual(r.recheck_due.map(e => e.choice), ['doppler']);
+  assert.deepEqual(r.recheck_due.map(e => e.choice), ['gondolin']);
   assert.deepEqual(r.rethink.revisit.map(e => e.area), ['secrets']);
-  assert.deepEqual(r.rethink.recheck_due.map(e => `${e.area}/${e.choice}`), ['secrets/doppler'], 'the overdue pick keeps its own entry');
+  assert.deepEqual(r.rethink.recheck_due.map(e => `${e.area}/${e.choice}`), ['secrets/gondolin'], 'the overdue pick keeps its own entry');
   assert.deepEqual([...r.rethink.standing, ...r.rethink.settled].filter(e => e.area === 'secrets'), [], 'the revisited area is not repeated');
-  assert.match(summary(r, dir), /^ {2}stack\/secrets\/doppler \[bake-off\]: /m);
+  assert.match(summary(r, dir), /^ {2}stack\/secrets\/gondolin \[experimental\]: /m);
 });

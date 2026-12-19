@@ -6,7 +6,7 @@ question: "How should this repo authenticate users?"
 options:
   - id: convex-auth
     name: "Convex Auth (`@convex-dev/auth` v2): users and sessions in the app's own Convex database."
-    state: adopted
+    state: default
     when: >-
       Users live in the app's Convex database; a React or Next.js client; password, passkey, magic link or
       OAuth sign-in without MFA, organizations or API keys; no `workos-authkit` need applies; and the app
@@ -35,7 +35,7 @@ options:
     recheck_when: "Convex Auth ships MFA, organizations or SAML, or documents a SvelteKit client."
   - id: better-auth
     name: "Better Auth: users, sessions and organizations in the app's own database."
-    state: adopted
+    state: default
     when: >-
       Users live in the app's own database, no `workos-authkit` need applies, and either the backend is
       not Convex, the app needs organizations, two-factor or API keys, or it is a Convex app that already
@@ -92,7 +92,7 @@ options:
     recheck_when: "Convex Auth covers organizations and two-factor, or the Effect integration changes shape."
   - id: clerk
     name: "Clerk: hosted identity with prebuilt sign-in UI."
-    state: adopted
+    state: proven
     when: >-
       Hosted identity with prebuilt sign-in UI, the user list in Clerk accepted, under about 50,000
       retained users, and no `workos-authkit` need applies.
@@ -111,7 +111,7 @@ options:
     recheck_when: "Clerk changes its free monthly retained-user limit or its production SSO or SCIM pricing."
   - id: workos-authkit
     name: "WorkOS AuthKit: hosted identity with enterprise SSO, SCIM and MCP-server OAuth."
-    state: adopted
+    state: default
     when: >-
       Buyers require SAML SSO, SCIM or audit-log export; the app hosts an MCP server needing OAuth; or
       hosted identity for more than about 50,000 monthly active users.

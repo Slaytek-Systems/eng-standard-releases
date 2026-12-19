@@ -8,7 +8,7 @@ options:
     name: >-
       Reversibility classes: reversible changes land automatically, irreversible changes wait for
       a human risk call, and revert rate is the first trust metric.
-    state: adopted
+    state: default
     when: "Every landed change."
     why: >-
       All three rules apply together. Class A: code, additive migrations, or guarded seeds with a

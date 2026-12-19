@@ -4,10 +4,16 @@ domain: delivery
 area: product_analytics
 question: "How should this repo measure product usage?"
 optional: true
+epoch: 2
+shifts:
+  - release: "0.60.0"
+    note: >-
+      `umami` joins `posthog-first-party-proxy` as proven, so a repo that recorded Umami, Plausible or another cookieless tool as outside-catalogue checks whether it now fits.
+    wakes: [outside-catalogue]
 options:
   - id: posthog-first-party-proxy
     name: "PostHog behind a first-party `/_ingest/*` Worker reverse proxy, with its MCP in CLI exec mode."
-    state: bake-off
+    state: proven
     when: >-
       The product needs funnels, session replay or experiments, with the vendor host kept out of the
       client.
@@ -19,7 +25,7 @@ options:
       for PostHog Cloud users and runs on a subdomain the app owns, so try it first; build the `/_ingest/*`
       Worker when events must share the app's own host and path. The managed proxy is not HIPAA-compliant,
       so events carrying PHI go only through a proxy on infrastructure covered for PHI; on Cloudflare that
-      means a Business Associate Agreement signed before any PHI passes through. Not enough evidence yet to make it a default: no app has
+      means a Business Associate Agreement signed before any PHI passes through. It is not the default: no app has
       measured event loss or cost through the proxy against sending direct.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (first-party `/_ingest/*` proxy in a frontier site)"
@@ -34,7 +40,7 @@ options:
     recheck_when: "One app measures event delivery and cost through the proxy against a direct send."
   - id: openpanel
     name: "OpenPanel: AGPL and self-hostable, with web, product and AI model cost and trace views."
-    state: watchlist
+    state: experimental
     when: >-
       Events must stay in the repo's own infrastructure, with model cost and traces beside product usage.
     why: >-
@@ -49,7 +55,7 @@ options:
     recheck_when: "One app self-hosts it and measures query speed and upgrade cost."
   - id: rybbit
     name: "Rybbit: AGPL v3 cookieless analytics with a read-only query interface for agents."
-    state: watchlist
+    state: experimental
     when: >-
       The site needs privacy-first traffic analytics and would rather not run a consent banner for it.
     why: >-
@@ -62,3 +68,24 @@ options:
     pointers:
       docs: "https://rybbit.com/"
     recheck_when: "One site runs it and its cookieless attribution is compared with its current tool."
+  - id: umami
+    name: "Umami: MIT, cookieless web and product analytics, on Umami Cloud or self-hosted on Postgres."
+    state: proven
+    when: >-
+      The product needs traffic, events, funnels and retention without cookies or personal data, with the option to
+      keep the data in its own Postgres.
+    why: >-
+      Umami tracks pageviews, custom events, funnels, journeys, retention and revenue without cookies, cross-site
+      tracking or automatic collection of personal data, so most sites need no consent banner for it. It is MIT
+      licensed and self-hosts on PostgreSQL 12.14 or later with Node.js, or runs as Umami Cloud, and its official
+      MCP server lets an agent query the numbers read-only. It is not the default: it has no experiments or feature
+      flags, so an app that needs them stays on `posthog-first-party-proxy`.
+    signal:
+      source: "Matt, 19 Dec 2026: proven; live check 19 Dec 2026: umami.is, docs.umami.is (v3, PostgreSQL only)"
+    pointers:
+      docs:
+        - "https://docs.umami.is/docs"
+        - "https://docs.umami.is/docs/install"
+      llms_txt: "https://docs.umami.is/llms.txt"
+      tooling: "https://github.com/umami-software/umami"
+    recheck_when: "One app compares Umami's event counts and cost with PostHog's on the same traffic."

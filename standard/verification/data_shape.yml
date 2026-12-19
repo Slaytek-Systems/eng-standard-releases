@@ -8,7 +8,7 @@ options:
     name: >-
       Effect Schema contracts in a shared packages/contracts; generated and contract-drift
       checks.
-    state: adopted
+    state: default
     when: "The repo has shared data contracts."
     why: >-
       One Effect Schema per shared contract gives both the static type and the runtime parser, so data

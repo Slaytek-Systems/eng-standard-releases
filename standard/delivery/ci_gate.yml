@@ -17,7 +17,7 @@ shifts:
 options:
   - id: github-gate
     name: "GitHub branch protection enforces the required merge checks."
-    state: adopted
+    state: default
     when: "Any repo with a merge gate."
     why: >-
       Branch protection on GitHub blocks a merge until the required checks pass, for every author, human
@@ -71,7 +71,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: sha-pinned-zizmor
     name: "A GitHub Actions workflow lockfile (`gh actions-lock`) with Require lockfile, or full-SHA pins where a lockfile is not possible; zizmor as a required check."
-    state: adopted
+    state: default
     when: "Any repo with GitHub Actions workflows."
     why: >-
       A tag on a third-party action can be moved to new code, so a workflow that names a tag runs whatever the
@@ -147,7 +147,7 @@ options:
     name: >-
       Secret-free build and test jobs; signing and publishing in separate environment-gated OIDC workflows; a
       remote cache that pull requests can only read.
-    state: adopted
+    state: default
     when: "A repo publishes packages or deploys from CI."
     why: >-
       A build or test job runs code from the pull request, so any secret it can reach is a secret that pull
@@ -227,7 +227,7 @@ options:
     name: >-
       A GitHub merge queue, which GitHub offers only on organization-owned repos that are public or private on
       GitHub Enterprise Cloud: never on a personal repo, or a private repo on GitHub Free or Team.
-    state: watchlist
+    state: proven
     when: >-
       Only an organization-owned repo that is public, or private on GitHub Enterprise Cloud, merging several
       pull requests an hour; elsewhere GitHub has no merge queue to turn on.
@@ -235,8 +235,7 @@ options:
       Two pull requests can each pass against an old `main` and still break it once both land. A merge queue
       tests each pull request on top of the ones ahead of it before it merges, so `main` only receives
       combinations that passed, and every required check must also report on the queue's commit (in GitHub
-      Actions, run on the `merge_group` event) or the queue waits on checks that never start. It is on the
-      watchlist, not adopted: GitHub offers it only on organization-owned repos that are public or on Enterprise
+      Actions, run on the `merge_group` event) or the queue waits on checks that never start. It is not a default: GitHub offers it only on organization-owned repos that are public or on Enterprise
       Cloud, and no Slaytek build has run one. A private repo on GitHub Pro or Team serializes merges under
       `delivery/ci_gate/github-gate` (branches required to be up to date, one lander merging at a time:
       `delivery/delivery_roles/four-role-stateless-lander`), or, on a Team organization, uses a paid third-party
@@ -260,7 +259,7 @@ options:
       it saves.
   - id: ci-egress-firewall
     name: "An egress allow list for CI jobs: StepSecurity Harden-Runner or GitHub's native egress firewall."
-    state: bake-off
+    state: experimental
     when: >-
       CI jobs hold secrets or publish credentials.
     why: >-

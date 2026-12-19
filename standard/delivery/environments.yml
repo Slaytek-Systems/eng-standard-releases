@@ -6,7 +6,7 @@ question: "How should this repo preview, stage and promote changes?"
 options:
   - id: tier-1-container-gate
     name: "Disposable container gate, no previews."
-    state: adopted
+    state: default
     when: >-
       A `delivery/pre_prod_gates/tier-1` app with a disposable local or CI container and no hosted
       previews.
@@ -24,7 +24,7 @@ options:
     recheck_when: "The first paying user, or a change a container cannot prove."
   - id: zero-actions-previews
     name: "Zero-Actions previews, one ephemeral environment per Lander batch."
-    state: adopted
+    state: default
     when: >-
       At `delivery/pre_prod_gates/tier-2` or `tier-3`: each Lander batch is checked on a real host before
       promotion.

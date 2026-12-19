@@ -2,7 +2,10 @@
 version: 1
 domain: verification
 area: codebase
-question: "How should this repo bake types, layout and contracts into the codebase?"
+question: "How should this repo bake types, layout, contracts and state transitions into the codebase, and keep it from drifting?"
+# A checklist: walls and ratchets, a step function and a golden-principle sweep are separate practices, so a repo
+# records every one it runs as choices: [...], not one choice.
+multi: true
 epoch: 2
 shifts:
   - release: "0.40.0"
@@ -20,7 +23,7 @@ options:
       does a baseline entry whose finding is gone. Every suppression states its reason, every failure message
       says how to fix the problem, files a change touches lint to zero warnings (existing ones included), and
       every wall is seen to fail.
-    state: adopted
+    state: default
     when: "Any repo that wants mechanical trust walls."
     why: >-
       Types, layout rules, contracts and boundary lint stop slow drift that no single PR shows, because
@@ -65,11 +68,11 @@ options:
     recheck_when: "After measuring our own codebases for ratchet numbers."
   - id: t3-json-budget
     name: "T3 Code's JSON budget + test + base-compare + opt-in label"
-    state: watchlist
+    state: proven
     when: "A repo wants T3 Code's ratchet shape."
     why: >-
       T3 Code keeps its ratchet budgets in a JSON file, checks them in a test against the base branch, and
-      lets a PR raise a budget only with an opt-in label. Not enough evidence yet to make it a default:
+      lets a PR raise a budget only with an opt-in label. It is not the default:
       ratchet numbers have not been measured on other codebases.
     signal:
       source: "Layers 4 and 7 decisions (27 Nov 2026)"
@@ -93,13 +96,13 @@ options:
     name: >-
       Cloudflare's shared oxlint config (which has taken in most of the anti-slop rules), plus a repo-owned
       gate that fails a diagnostic of any severity on the files a change adds or edits.
-    state: watchlist
+    state: proven
     when: "Agents keep adding fallbacks to a JS/TS repo."
     why: >-
       Agents tend to defend against a local failure instead of making the bad state impossible. A shared rule
       set catches the common shapes; the preset makes its enabled rules errors. Gating only touched files lets
       a brownfield repo adopt it without a cleanup first; opencode does this with its own warn-level anti-slop
-      plugin, failing on the GUI-package TypeScript files a branch adds or edits. Watchlist, not a default: the preset needs oxlint's type-aware backend, and no repo
+      plugin, failing on the GUI-package TypeScript files a branch adds or edits. It is not the default: the preset needs oxlint's type-aware backend, and no repo
       here has measured its false positives yet.
     signal:
       source: "v0.40.0 failure-mode research (11 Dec 2026)"
@@ -114,14 +117,14 @@ options:
       A repo-owned check that derives facts from the code and fails when the docs disagree: for example, an
       error reference that lists every error code the source raises and no other, and docs that name only
       released versions or the pending next one.
-    state: watchlist
+    state: proven
     when: "Docs name codes or versions users act on."
     why: >-
       Docs go stale silently, and an agent reads a stale page as truth. A check that compares the two directly
       fails the change that causes the drift, where a sweep only finds it later. The e2e runner reads its error
       codes from source and fails when its error reference misses an agent or runner code or names an unknown
       one, or its engine page misses an engine code; and it fails when docs prose names a version of one of its
-      packages that no changelog or manifest lists and no pending changeset will release. Watchlist: each check is
+      packages that no changelog or manifest lists and no pending changeset will release. It is not the default: each check is
       written for one repo's docs, so there is no tool to adopt, only the shape.
     signal:
       source: "v0.40.0 failure-mode research (11 Dec 2026)"
@@ -130,3 +133,33 @@ options:
         - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-error-codes.ts"
         - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-docs-versions.ts"
     recheck_when: "A second repo here needs the same check, so the shape can be shared."
+  - id: step-function
+    name: "One step function from state and event to effects, with no implicit flag combinations"
+    state: proven
+    when: "A repo models explicit state machines."
+    why: >-
+      One step function from state and event to effects makes every transition explicit and testable as a
+      pure function, which flag combinations patched across a module are not. It is not the default: it has not been tried on a real state machine in a JS/TS app.
+    signal:
+      source: "Catalogue borrow candidate from the OpenCode Rune reference"
+    pointers:
+      muse: "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
+    recheck_when: "Not stated in the catalogue."
+  - id: golden-principle-sweep
+    name: >-
+      A recurring agent task that scans the repo against its written golden principles and for stale docs,
+      and opens small, targeted fix-up pull requests.
+    state: proven
+    when: "Copied patterns drift faster than review catches."
+    why: >-
+      Agents copy the patterns already in the repo, uneven ones included, so drift builds up between features.
+      OpenAI reports running background Codex tasks that scan for deviations from golden principles and open
+      refactoring pull requests, and a doc-gardening agent for stale docs. It is not the default: it is one team's report, it
+      costs model runs, and a check that fails the change is cheaper wherever one can be written.
+    signal:
+      source: "v0.40.0 failure-mode research (11 Dec 2026)"
+    pointers:
+      docs:
+        - "https://openai.com/index/harness-engineering/"
+        - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
+    recheck_when: "A repo here runs a sweep and counts the fix-up pull requests it merges."

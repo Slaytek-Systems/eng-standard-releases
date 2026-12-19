@@ -13,7 +13,7 @@ shifts:
 options:
   - id: typescript-effect
     name: "TypeScript (strict) + Effect"
-    state: adopted
+    state: default
     when: "The work is a JS/TS app."
     why: >-
       Expected failures stay in the `Effect` error type until handled. A boundary that requires `E = never`
@@ -58,7 +58,7 @@ options:
     name: >-
       Python 3.12+ standard library for CLI, automation and operations repos: zero production dependencies, with a
       locked dev-only toolchain
-    state: adopted
+    state: default
     when: >-
       A CLI, automation or operations repo with no web UI, where Node and TypeScript are the wrong fit.
     why: >-
@@ -89,11 +89,11 @@ options:
     recheck_when: "The repo grows a web UI or a long-running service, or needs a third-party package in production."
   - id: rust
     name: "Rust"
-    state: watchlist
+    state: proven
     when: "The core is already Rust, or a Layer 6 surface names it (GPUI, Tauri, Ratatui)."
     why: >-
       Rust fits a core that is already Rust, or a native surface built on a Rust toolkit, but it puts a
-      JS/TS team on two toolchains. Not enough evidence yet to make it a default: no measured build
+      JS/TS team on two toolchains. It is not the default: no measured build
       compares it with the TypeScript default for the same kind of app.
     signal:
       source: "Layers 1-3 decisions (27 Nov 2026)"
@@ -108,7 +108,7 @@ options:
     name: >-
       Blood: a memory-safe systems language for native code, with zero `unsafe`, refinement types, typed effects
       and no garbage collector.
-    state: watchlist
+    state: experimental
     when: >-
       A native core is being designed now, and its language can still change before its first release.
     why: >-
@@ -119,7 +119,7 @@ options:
       touches (the project reports a one-file edit rechecked in 32 ms). Five CLI tools written in safe Blood, with
       zero `unsafe` and zero C (`bgrep`, `bfd`, `bdu`, `bjq`, `bawk`), ship prebuilt for macOS arm64, Linux x86_64
       and arm64, and Windows x86_64: the project's evidence that it builds real native binaries. It stays on the
-      watchlist because, as of 14 Dec 2026, the compiler, the standard library source and the language docs have not
+      experimental because, as of 14 Dec 2026, the compiler, the standard library source and the language docs have not
       been released (the only files at the root of github.com/anomalyco/blood are a README, a license and a security
       policy), so a team can run the five tools but cannot build and verify its own pilot in Blood. Of the five,
       only `bdu` runs in production, for bounded disk sizing: its release binary is pinned by SHA-256, GNU `du`

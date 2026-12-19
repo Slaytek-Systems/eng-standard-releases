@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { collectFacts, questions, scan, machinePstack, nearestConfig, PSTACK_SKILLS } from '../lib/scan.mjs';
-import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions } from '../lib/catalogue.mjs';
+import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions, STATE_ORDER, SUMMARY_HIDDEN } from '../lib/catalogue.mjs';
 import { memfs } from './support/memfs.mjs';
 import { FIXTURES as EVAL_FIXTURES, CLEAN_TWINS } from '../evals/fixtures.mjs';
 
@@ -324,7 +324,7 @@ test('an area with no recorded choice is an undecided question, with the area te
   assert.equal(q.domain, 'stack');
   assert.equal(q.question, 'Which language should this repo use?');
   assert.deepEqual(q.recorded, null);
-  assert.deepEqual(q.options.find(o => o.id === 'typescript-effect'), { id: 'typescript-effect', state: 'adopted' });
+  assert.deepEqual(q.options.find(o => o.id === 'typescript-effect'), { id: 'typescript-effect', state: 'default' });
   const withoutStorageOptions = questions(EMPTY_STORAGE_CATALOGUE, collectFacts(scratch()));
   assert.equal(find(withoutStorageOptions, 'object_storage', 'undecided'), undefined, 'an area with no options asks nothing');
 });
@@ -531,11 +531,11 @@ test('workspace, tsconfig strictness and release tooling report only what the fi
   assert.deepEqual(release({ 'package.json': json({ devDependencies: { 'semantic-release': '^24.0.0' } }) }), ['semantic-release']);
 });
 
-test('eng scan --json prints exactly nearest_config, machine, facts, questions, watchlist, bake_off, outside_catalogue, pointers and recheck_due, and the human report has those blocks', () => {
+test('eng scan --json prints exactly nearest_config, machine, facts, questions, experimental, superseded, outside_catalogue, pointers and recheck_due, and the human report has those blocks', () => {
   const r = eng(BUN, 'scan', '--json');
   assert.equal(r.status, 0, r.stderr);
   const doc = JSON.parse(r.stdout);
-  assert.deepEqual(Object.keys(doc).sort(), ['bake_off', 'facts', 'machine', 'nearest_config', 'outside_catalogue', 'pointers', 'questions', 'recheck_due', 'watchlist']);
+  assert.deepEqual(Object.keys(doc).sort(), ['experimental', 'facts', 'machine', 'nearest_config', 'outside_catalogue', 'pointers', 'questions', 'recheck_due', 'superseded']);
   assert.deepEqual(doc.recheck_due, [], 'no record states reviewed_on, so nothing ages');
   assert.deepEqual(Object.keys(doc.machine), ['pstack']);
   assert.deepEqual(Object.keys(doc.facts).sort(), ['delivery', 'repo', 'stack', 'verification']);
@@ -545,7 +545,7 @@ test('eng scan --json prints exactly nearest_config, machine, facts, questions, 
     const optional = ['detected', 'multi', 'matched'].filter(key => Object.hasOwn(q, key));
     assert.equal(Object.hasOwn(q, 'matched'), q.kind === 'undecided', `${q.area}: only an undecided question says matched`);
     assert.deepEqual(Object.keys(q).sort(), ['area', 'domain', 'kind', 'note', 'options', 'question', 'recorded', ...optional].sort());
-    assert.equal(q.multi === true, ['secrets', 'verification', 'security', 'ci_gate'].includes(q.area), `${q.area}: only a checklist area says multi`);
+    assert.equal(q.multi === true, ['secrets', 'codebase', 'verification', 'security', 'ci_gate'].includes(q.area), `${q.area}: only a checklist area says multi`);
     assert.ok(['undecided', 'migrate', 'drift'].includes(q.kind), 'the fixture records no pick a shift wakes, so nothing revisits');
   }
   const human = eng(BUN, 'scan');
@@ -623,7 +623,7 @@ test('a reasoned not-applicable decision silences a known area, even one with no
   const record = (area, reason) => `decisions:\n  ${area}:\n    choice: not-applicable\n    reason: ${JSON.stringify(reason)}\n`;
   const empty = scan(scratch({ 'eng.config.yml': record('object_storage', 'no files or buckets') }), EMPTY_STORAGE_CATALOGUE);
   assert.equal(empty.questions.find(q => q.area === 'object_storage'), undefined, 'a known area with no options is silent');
-  assert.deepEqual(empty.watchlist, []);
+  assert.deepEqual(empty.experimental, []);
 
   const web = scratch({ 'eng.config.yml': record('web_ui', 'no browser surface') });
   assert.equal(questions(CATALOGUE, collectFacts(web)).find(q => q.area === 'web_ui'), undefined);
@@ -924,49 +924,71 @@ test('the plain scan reports skill dirs, not a bare skills/ yes or no', () => {
   assert.equal(JSON.parse(eng(scratch(), 'scan', '--json').stdout).facts.verification.skills_dir, false);
 });
 
-test('a recorded watchlist choice is reported as a watchlist entry, never a question', () => {
+test('a recorded experimental choice is reported as an experimental entry, never a question', () => {
   const config = choice => `decisions:\n  data:\n    choice: ${choice}\n    reason: "measured here"\n`;
   const watched = scan(scratch({ 'eng.config.yml': config('zero') }), CATALOGUE);
-  assert.deepEqual(watched.watchlist, [{
-    domain: 'stack', area: 'data', choice: 'zero', note: 'recorded zero is on the watchlist, not adopted',
+  assert.deepEqual(watched.experimental, [{
+    domain: 'stack', area: 'data', choice: 'zero', source: 'recorded', note: 'recorded zero is experimental, not a default',
   }]);
   assert.equal(watched.questions.filter(q => q.area === 'data').length, 0);
-  const adopted = scan(scratch({ 'eng.config.yml': config('postgres-drizzle') }), CATALOGUE);
-  assert.equal(watched.questions.length, adopted.questions.length, 'the watchlist entry adds no question');
+  const settled = scan(scratch({ 'eng.config.yml': config('postgres-drizzle') }), CATALOGUE);
+  assert.equal(watched.questions.length, settled.questions.length, 'the experimental entry adds no question');
+  assert.deepEqual(settled.experimental, [], 'a default pick is in no block');
   const human = eng(scratch({ 'eng.config.yml': config('zero') }), 'scan').stdout;
-  assert.match(human, /^watchlist: 1\.$/m);
-  assert.match(human, /^ {2}stack\/data\/zero: recorded zero is on the watchlist, not adopted$/m);
-  assert.ok(human.indexOf('watchlist: 1.') > human.indexOf('questions:'), 'after the questions block');
-  assert.ok(human.indexOf('watchlist: 1.') < human.indexOf('pointers:'), 'before the pointers block');
+  assert.match(human, /^experimental: 1\.$/m);
+  assert.match(human, /^ {2}stack\/data\/zero: recorded zero is experimental, not a default$/m);
+  assert.ok(human.indexOf('experimental: 1.') > human.indexOf('questions:'), 'after the questions block');
+  assert.ok(human.indexOf('experimental: 1.') < human.indexOf('pointers:'), 'before the pointers block');
 });
 
-// 0.55.0: --summary is tiered: a full line per adopted option and one index line per area for the rest. --summary --all
-// keeps the one-line-per-option view. Hard Law #3: the default stays under 20 KB however the catalogue grows.
-test('eng catalogue --summary prints adopted options in full and indexes the rest; --all prints every option', () => {
+// 0.60.0: a superseded option is a cold archive, never a migrate question. A record of one lists it in the superseded
+// block naming what superseded it; so does one the files show in an area with no reasoned record, beside its undecided
+// question. A proven pick is settled: it is in no block and raises nothing.
+test('a superseded option is listed in its own block, recorded or detected, and never raises migrate; a proven pick is silent', () => {
+  const lock = { 'package.json': JSON.stringify({ name: 'superseded-fixture' }), 'package-lock.json': '{}' };
+  const detected = scan(scratch(lock), CATALOGUE);
+  assert.deepEqual(detected.superseded, [{ domain: 'stack', area: 'package_manager', choice: 'npm', source: 'detected',
+    note: 'files show npm, is superseded by pnpm-viteplus' }]);
+  assert.deepEqual(detected.questions.filter(q => q.area === 'package_manager').map(q => q.kind), ['undecided'], 'never migrate');
+  const recorded = scan(scratch({ ...lock, 'eng.config.yml': 'decisions:\n  package_manager:\n    choice: npm\n    reason: "synthetic: ships on npm"\n' }), CATALOGUE);
+  assert.deepEqual(recorded.superseded, [{ domain: 'stack', area: 'package_manager', choice: 'npm', source: 'recorded',
+    note: 'recorded npm is superseded by pnpm-viteplus' }], 'recorded once, not also as detected');
+  assert.deepEqual(recorded.questions.filter(q => q.area === 'package_manager'), [], 'a reasoned superseded pick raises nothing');
+  const human = eng(scratch(lock), 'scan').stdout;
+  assert.match(human, /^superseded: 1\.\n {2}stack\/package_manager\/npm: files show npm, is superseded by pnpm-viteplus$/m);
+  const proven = scan(scratch({ 'eng.config.yml': 'decisions:\n  auth:\n    choice: clerk\n    reason: "synthetic: hosted sign-in"\n' }), CATALOGUE);
+  assert.deepEqual([proven.experimental, proven.superseded, proven.questions.filter(q => q.area === 'auth')], [[], [], []]);
+});
+
+// 0.55.0: --summary is tiered; 0.60.0: a full line per default option, one short line per area naming its proven
+// options, and nothing for experimental, superseded or rejected ones, which its last line says. --summary --all keeps the
+// one-line-per-option view. Hard Law #3: the default stays under 20 KB however the catalogue grows.
+test('eng catalogue --summary prints default options in full and names proven ones; --all prints every option', () => {
   const tiered = eng(BUN, 'catalogue', '--summary');
   assert.equal(tiered.status, 0, tiered.stderr);
   const lines = tiered.stdout.replace(/\n$/, '').split('\n');
   const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
   assert.equal(lines[0], `eng catalogue: ${options} options in ${CATALOGUE.areas.length} areas.`);
-  const adopted = CATALOGUE.areas.flatMap(area => area.options.filter(o => o.state === 'adopted'));
-  assert.equal(lines.filter(l => / \[adopted\](?: \[optional\])? — /.test(l)).length, adopted.length, 'one full line per adopted option');
-  assert.doesNotMatch(tiered.stdout, / \[(?:bake-off|watchlist|rejected)\]/, 'no full line for a non-adopted option');
-  assert.match(tiered.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
-  assert.match(tiered.stdout, /^ {2}stack\/crons \[optional\] also: bake-off\(cloudflare-workers-crons\)/m);
-  const data = CATALOGUE.areas.find(area => area.id === 'data');
-  const index = ['bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).map(o => o.id)])
-    .filter(([, ids]) => ids.length).map(([state, ids]) => `${state}(${ids.join(', ')})`).join('; ');
-  assert.ok(lines.includes(`  stack/data also: ${index}`), 'the index names each state in order');
+  const defaults = CATALOGUE.areas.flatMap(area => area.options.filter(o => o.state === 'default'));
+  assert.equal(lines.filter(l => / \[default\](?: \[optional\])? — /.test(l)).length, defaults.length, 'one full line per default option');
+  assert.doesNotMatch(tiered.stdout, / \[(?:proven|experimental|superseded|rejected)\]/, 'no full line for any other option');
+  assert.match(tiered.stdout, /^stack\/language\/typescript-effect \[default\] — /m);
+  assert.ok(lines.includes('  stack/crons [optional] proven: cloudflare-workers-crons'), 'proven options by id');
+  assert.ok(lines.includes('  delivery/product_analytics [optional] (no default yet) proven: posthog-first-party-proxy, umami'));
+  for (const hidden of ['zero', 'tanstack-db', 'blood', 'npm', 'trivy', 'lago'])
+    assert.doesNotMatch(tiered.stdout, new RegExp(`(?:/|: |, )${hidden}(?=[ ,]|$)`, 'm'), `${hidden} stays off the first hop`);
+  assert.equal(lines.at(-1), 'experimental, superseded and rejected options are left out: eng catalogue <domain>/<area>, --find <query> or --summary --all lists them.');
   for (const domain of ['stack', 'verification', 'delivery']) assert.match(tiered.stdout, new RegExp(`^${domain}:$`, 'm'));
   assert.ok(Buffer.byteLength(tiered.stdout) < 20 * 1024, `--summary is ${Buffer.byteLength(tiered.stdout)} bytes`);
   const all = eng(BUN, 'catalogue', '--summary', '--all');
   assert.equal(all.status, 0, all.stderr);
   const empty = CATALOGUE.areas.filter(area => !area.options.length).length;
   assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 3 + empty, 'one line per option, a header, three domain lines and each empty area');
-  assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[bake-off\] \[optional\] — /m);
+  assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[proven\] \[optional\] — /m);
+  assert.match(all.stdout, /^stack\/data\/zero \[experimental\] — /m);
   const area = eng(BUN, 'catalogue', 'language', '--summary');
   assert.match(area.stdout, /^eng catalogue: 4 options in 1 areas\./);
-  assert.match(area.stdout, /^stack\/language\/typescript-effect \[adopted\] — /m);
+  assert.match(area.stdout, /^stack\/language\/typescript-effect \[default\] — /m);
   const both = eng(BUN, 'catalogue', '--summary', '--json');
   assert.equal(both.status, 2);
   assert.equal(both.stderr.replace(/\n$/, '').split('\n').length, 1, 'one line');
@@ -980,23 +1002,23 @@ test('eng catalogue --areas prints one line per area with its counts, narrows by
   assert.equal(lines[0], `eng catalogue: ${CATALOGUE.areas.length} areas, ${options} options.`);
   assert.equal(lines.length, 1 + 3 + CATALOGUE.areas.length, 'a header, three domain lines and one line per area');
   const data = CATALOGUE.areas.find(area => area.id === 'data');
-  const counts = ['adopted', 'bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).length]).filter(([, n]) => n);
+  const counts = STATE_ORDER.map(state => [state, data.options.filter(o => o.state === state).length]).filter(([, n]) => n);
   assert.ok(lines.includes(`  stack/data — ${data.question} (${counts.map(([state, n]) => `${n} ${state}`).join(', ')})`));
-  assert.doesNotMatch(text.stdout, / 0 (?:adopted|bake-off|watchlist|rejected)/, 'zero counts are left out');
+  assert.doesNotMatch(text.stdout, / 0 (?:default|proven|experimental|superseded|rejected)/, 'zero counts are left out');
   assert.ok(Buffer.byteLength(text.stdout) < 20 * 1024, `--areas is ${Buffer.byteLength(text.stdout)} bytes`);
   const narrow = eng(BUN, 'catalogue', 'verification', 'stack/data', '--areas').stdout;
   assert.match(narrow, /^stack:\n {2}stack\/data — /m);
   assert.doesNotMatch(narrow, /^delivery:$/m);
   const doc = JSON.parse(eng(BUN, 'catalogue', 'stack/data', '--areas', '--json').stdout);
   assert.deepEqual(doc, { version: 1, areas: [{ domain: 'stack', area: 'data', question: data.question, optional: false, multi: false, epoch: data.epoch,
-    counts: Object.fromEntries(['adopted', 'bake-off', 'watchlist', 'rejected'].map(state => [state, data.options.filter(o => o.state === state).length])) }] });
+    counts: Object.fromEntries(STATE_ORDER.map(state => [state, data.options.filter(o => o.state === state).length])) }] });
 });
 
 test('eng catalogue --find matches every word of the query, narrows by target, and prints none as exit 0', () => {
   const found = eng(BUN, 'catalogue', '--find', 'Convex  QUEUES');
   assert.equal(found.status, 0, found.stderr);
   assert.match(found.stdout, /^eng catalogue: \d+ options match "Convex {2}QUEUES"\.$/m);
-  assert.match(found.stdout, /^stack\/queues\/convex-workflow-workpool \[adopted\] — /m);
+  assert.match(found.stdout, /^stack\/queues\/convex-workflow-workpool \[default\] — /m);
   assert.doesNotMatch(found.stdout, /^stack\/data\//m, 'every word must match');
   const doc = JSON.parse(eng(BUN, 'catalogue', 'stack', '--find', 'postgres', '--json').stdout);
   assert.deepEqual(Object.keys(doc), ['version', 'query', 'matches']);
@@ -1032,32 +1054,34 @@ test('an optional area is marked in --areas, --summary, --summary --all and the 
   const graphs = {
     stack: { version: 1, domain: 'stack', areas: {
       olap: { question: 'Where do analytical queries run?', optional: true, options: [
-        opt('columnar-db', 'watchlist', 'Billions of rows of time-series events.', { why: 'A columnar engine scans fast.' }),
-        opt('lake-sql', 'watchlist', 'Ad hoc SQL over files.')] },
-      data: { question: 'Where does data live?', options: [opt('serverless-sql', 'adopted', 'A relational app.', { name: 'Branching SQL' }),
-        opt('sync-store', 'bake-off', 'Offline sync.'), opt('edge-kv', 'rejected', 'Never.')] },
+        opt('columnar-db', 'experimental', 'Billions of rows of time-series events.', { why: 'A columnar engine scans fast.' }),
+        opt('lake-sql', 'experimental', 'Ad hoc SQL over files.')] },
+      data: { question: 'Where does data live?', options: [opt('serverless-sql', 'default', 'A relational app.', { name: 'Branching SQL' }),
+        opt('replica-sql', 'proven', 'A read-heavy app.'), opt('sync-store', 'experimental', 'Offline sync.'),
+        opt('flat-files', 'superseded', 'Files on disk.', { superseded_by: ['serverless-sql'] }), opt('edge-kv', 'rejected', 'Never.')] },
       flags: { question: 'Which flags?', optional: false, options: [] } } },
-    verification: { version: 1, domain: 'verification', areas: { checks: { question: 'Which checks?', options: [opt('lint', 'adopted', 'Always.')] } } },
-    delivery: { version: 1, domain: 'delivery', areas: { ship: { question: 'How to ship?', optional: true, options: [opt('tagged', 'adopted', 'Releases.')] } } },
+    verification: { version: 1, domain: 'verification', areas: { checks: { question: 'Which checks?', options: [opt('lint', 'default', 'Always.'), opt('types', 'proven', 'Typed code.')] } } },
+    delivery: { version: 1, domain: 'delivery', areas: { ship: { question: 'How to ship?', optional: true, options: [opt('tagged', 'default', 'Releases.')] } } },
   };
   const files = {};
   for (const [domain, graph] of Object.entries(graphs)) fs.writeFileSync(files[domain] = path.join(dir, `${domain}.yml`), JSON.stringify(graph));
   const catalogue = loadCatalogue(files);
   assert.deepEqual(catalogue.areas.map(area => [area.id, area.optional]), [['olap', true], ['data', false], ['flags', false], ['checks', false], ['ship', true]]);
-  assert.deepEqual(areaLines(catalogue.areas), ['eng catalogue: 5 areas, 7 options.', 'stack:',
-    '  stack/olap — Where do analytical queries run? (2 watchlist) [optional] (no adopted yet)',
-    '  stack/data — Where does data live? (1 adopted, 1 bake-off, 1 rejected)',
+  assert.deepEqual(areaLines(catalogue.areas), ['eng catalogue: 5 areas, 10 options.', 'stack:',
+    '  stack/olap — Where do analytical queries run? (2 experimental) [optional] (no default yet)',
+    '  stack/data — Where does data live? (1 default, 1 proven, 1 experimental, 1 superseded, 1 rejected)',
     '  stack/flags — Which flags? (no options)',
-    'verification:', '  verification/checks — Which checks? (1 adopted)',
-    'delivery:', '  delivery/ship — How to ship? (1 adopted) [optional]']);
-  assert.deepEqual(summaryLines(catalogue.areas), ['eng catalogue: 7 options in 5 areas.', 'stack:',
-    '  stack/olap [optional] (no adopted yet): watchlist(columnar-db, lake-sql)',
-    'stack/data/serverless-sql [adopted] — A relational app.', '  stack/data also: bake-off(sync-store); rejected(edge-kv)',
+    'verification:', '  verification/checks — Which checks? (1 default, 1 proven)',
+    'delivery:', '  delivery/ship — How to ship? (1 default) [optional]']);
+  assert.deepEqual(summaryLines(catalogue.areas), ['eng catalogue: 10 options in 5 areas.', 'stack:',
+    '  stack/olap [optional] (no default yet)',
+    'stack/data/serverless-sql [default] — A relational app.', '  stack/data proven: replica-sql',
     'stack/flags (no options)',
-    'verification:', 'verification/checks/lint [adopted] — Always.',
-    'delivery:', 'delivery/ship/tagged [adopted] [optional] — Releases.']);
-  assert.deepEqual(summaryLines(catalogue.areas, true).slice(2, 4), ['stack/olap/columnar-db [watchlist] [optional] — Billions of rows of time-series events.',
-    'stack/olap/lake-sql [watchlist] [optional] — Ad hoc SQL over files.']);
+    'verification:', 'verification/checks/lint [default] — Always.', '  verification/checks proven: types',
+    'delivery:', 'delivery/ship/tagged [default] [optional] — Releases.', SUMMARY_HIDDEN]);
+  assert.deepEqual(summaryLines(catalogue.areas, true).slice(2, 4), ['stack/olap/columnar-db [experimental] [optional] — Billions of rows of time-series events.',
+    'stack/olap/lake-sql [experimental] [optional] — Ad hoc SQL over files.']);
+  assert.equal(summaryLines(catalogue.areas, true).at(-1), 'delivery/ship/tagged [default] [optional] — Releases.', '--all has no hidden line');
   const ids = query => findOptions(catalogue.areas, query).map(m => `${m.domain}/${m.area}/${m.id}`);
   assert.deepEqual(ids('time-series'), ['stack/olap/columnar-db'], 'when');
   assert.deepEqual(ids('COLUMNAR engine'), ['stack/olap/columnar-db'], 'id and why, any case');
@@ -1065,7 +1089,7 @@ test('an optional area is marked in --areas, --summary, --summary --all and the 
   assert.deepEqual(ids('branching'), ['stack/data/serverless-sql'], 'the name');
   assert.deepEqual(ids('delivery releases'), ['delivery/ship/tagged'], 'the domain with another field');
   assert.deepEqual(ids('olap never'), [], 'every word must match one option');
-  assert.deepEqual(findOptions(catalogue.areas, 'offline')[0], { domain: 'stack', area: 'data', id: 'sync-store', state: 'bake-off', when: 'Offline sync.' });
+  assert.deepEqual(findOptions(catalogue.areas, 'offline')[0], { domain: 'stack', area: 'data', id: 'sync-store', state: 'experimental', when: 'Offline sync.' });
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -1308,7 +1332,7 @@ test('eng catalogue <domain>/<area>/<option> prints that one option, in text and
   const text = eng(BUN, 'catalogue', 'verification/verification/e2e-runner');
   assert.equal(text.status, 0, text.stderr);
   const lines = text.stdout.trimEnd().split('\n');
-  assert.equal(lines[0], 'eng catalogue: verification/verification/e2e-runner [adopted].');
+  assert.equal(lines[0], 'eng catalogue: verification/verification/e2e-runner [default].');
   const keys = lines.slice(1).map(l => /^ {2,4}([a-z_]+):(?: |$)/.exec(l)?.[1]);
   assert.deepEqual(keys, ['name', 'area', 'when', 'why', 'how', 'guide', 'contract', 'trap', 'trap', 'trap', 'verified_on',
     'docs', 'llms_txt', 'skill', 'tooling', 'muse', 'recheck_when']);
@@ -1316,7 +1340,7 @@ test('eng catalogue <domain>/<area>/<option> prints that one option, in text and
   const doc = JSON.parse(eng(BUN, 'catalogue', 'stack/secrets/varlock', '--json').stdout);
   assert.deepEqual(Object.keys(doc), ['version', 'domain', 'area', 'option']);
   assert.equal(doc.option.id, 'varlock');
-  assert.equal(doc.option.state, 'adopted');
+  assert.equal(doc.option.state, 'default');
   assert.deepEqual(Object.keys(doc.option.how), ['guide', 'contract', 'traps', 'verified_on'], '--json keeps how intact');
   assert.doesNotMatch(eng(BUN, 'catalogue', 'stack/web_ui/astro').stdout, /^ {2}how:/m, 'an option with no how prints none');
   for (const [args, message] of [
@@ -1337,7 +1361,7 @@ test('eng catalogue <domain>/<area>/<option> prints that one option, in text and
 test('an option how is checked on load, printed in full in the one-option view and as its contract in a listing', () => {
   const how = { guide: 'run widget guide', contract: 'Wire it one way.', traps: ['It breaks the other way.', 'And a second.'],
     verified_on: '2026-12-11' };
-  const option = { id: 'widget', name: 'Widget', state: 'adopted', when: 'a synthetic pick', why: 'It is invented.',
+  const option = { id: 'widget', name: 'Widget', state: 'default', when: 'a synthetic pick', why: 'It is invented.',
     how, pointers: { docs: 'https://widget.example' }, recheck_when: 'never' };
   const domain = h => ({ version: 1, domain: 'stack', areas: { gadget: { question: 'Which gadget?', options: [{ ...option, how: h }] } } });
   assert.doesNotThrow(() => parseDomain(domain(how), 'stack'));
@@ -1366,12 +1390,12 @@ test('an option how is checked on load, printed in full in the one-option view a
     assert.throws(() => parseDomain(domain(bad), 'stack'), why);
   }
   const area = { domain: 'stack', id: 'gadget', question: 'Which gadget?', multi: false };
-  assert.deepEqual(optionLines(area, option), ['eng catalogue: stack/gadget/widget [adopted].', '  name: Widget',
+  assert.deepEqual(optionLines(area, option), ['eng catalogue: stack/gadget/widget [default].', '  name: Widget',
     '  area: Which gadget?', '  when: a synthetic pick', '  why: It is invented.', '  how:', '    guide: run widget guide',
     '    contract: Wire it one way.', '    trap: It breaks the other way.', '    trap: And a second.', '    verified_on: 2026-12-11',
     '  docs: https://widget.example', '  recheck_when: never']);
   assert.ok(!optionLines(area, { ...option, how: noGuide }).some(l => l.includes('guide:')), 'no guide, no guide line');
-  assert.deepEqual(listedOptionLines(option), ['    widget [adopted] when: a synthetic pick', '      why: It is invented.',
+  assert.deepEqual(listedOptionLines(option), ['    widget [default] when: a synthetic pick', '      why: It is invented.',
     '      how: Wire it one way.', '      pointers: docs https://widget.example']);
   const { how: _, ...bare } = option;
   assert.ok(!optionLines(area, bare).some(l => l.startsWith('  how:')) && !listedOptionLines(bare).some(l => l.includes('how:')));
@@ -1456,12 +1480,12 @@ test('one in-process scan of the larger fixture, catalogue loading included, sta
 
 test('a checklist area records choices: every valid id is silent, listed in its block and pointed at', () => {
   assert.deepEqual(CATALOGUE.areas.filter(area => area.multi).map(area => `${area.domain}/${area.id}`),
-    ['stack/secrets', 'verification/verification', 'verification/security', 'delivery/ci_gate'], 'the checklist areas are marked multi: true');
+    ['stack/secrets', 'verification/codebase', 'verification/verification', 'verification/security', 'delivery/ci_gate'], 'the checklist areas are marked multi: true');
   const config = [
     'decisions:',
     '  security:',
     '    choices: [pnpm-supply-chain-defaults, install-firewall, opengrep]',
-    '    reason: "synthetic: pnpm defaults, a firewall trial and a static-analysis watch"',
+    '    reason: "synthetic: pnpm defaults, a firewall trial and a static-analysis pass"',
     '  ci_gate:',
     '    choices: [github-gate, sha-pinned-zizmor, merge-queue]',
     '    reason: "synthetic: protected branch, pinned actions and a merge queue"',
@@ -1471,23 +1495,20 @@ test('a checklist area records choices: every valid id is silent, listed in its 
   const dir = scratch({ 'eng.config.yml': config });
   const result = scan(dir, CATALOGUE);
   assert.deepEqual(result.questions.filter(q => ['security', 'ci_gate'].includes(q.area)), [], 'a reasoned checklist is silent');
-  // 0.48.0 demoted merge-queue to the watchlist (delivery/ci_gate epoch 2): a record not reviewed since wakes.
+  // 0.48.0 demoted merge-queue (delivery/ci_gate epoch 2): a record not reviewed since wakes.
   const unstamped = scan(scratch({ 'eng.config.yml': config.replace('    reviewed_epoch: 2\n', '') }), CATALOGUE);
   assert.deepEqual(unstamped.questions.filter(q => q.area === 'ci_gate').map(q => [q.kind, q.epoch]), [['revisit', { current: 2, reviewed: 1 }]]);
   const withoutQueue = scan(scratch({ 'eng.config.yml': config.replace('    reviewed_epoch: 2\n', '').replace(', merge-queue]', ']') }), CATALOGUE);
   assert.deepEqual(withoutQueue.questions.filter(q => q.area === 'ci_gate'), [], 'the shift wakes only merge-queue');
   assert.deepEqual(result.facts.delivery.record.decisions.security, {
-    choice: null, reason: 'synthetic: pnpm defaults, a firewall trial and a static-analysis watch',
+    choice: null, reason: 'synthetic: pnpm defaults, a firewall trial and a static-analysis pass',
     choices: ['pnpm-supply-chain-defaults', 'install-firewall', 'opengrep'],
   });
-  assert.deepEqual(result.watchlist, [{
-    domain: 'verification', area: 'security', choice: 'opengrep', note: 'recorded opengrep is on the watchlist, not adopted',
-  }, {
-    domain: 'delivery', area: 'ci_gate', choice: 'merge-queue', note: 'recorded merge-queue is on the watchlist, not adopted',
+  // opengrep and merge-queue are proven, so settled; install-firewall is experimental, so it is listed.
+  assert.deepEqual(result.experimental, [{
+    domain: 'verification', area: 'security', choice: 'install-firewall', source: 'recorded', note: 'recorded install-firewall is experimental, not a default',
   }]);
-  assert.deepEqual(result.bake_off, [{
-    domain: 'verification', area: 'security', choice: 'install-firewall', note: 'recorded install-firewall is in a bake-off, not adopted',
-  }]);
+  assert.deepEqual(result.superseded, []);
   const pointed = result.pointers.filter(p => ['security', 'ci_gate'].includes(p.area)).map(p => `${p.area}/${p.option}`);
   assert.deepEqual(pointed.sort(), ['ci_gate/github-gate', 'ci_gate/merge-queue', 'ci_gate/sha-pinned-zizmor',
     'security/install-firewall', 'security/opengrep', 'security/pnpm-supply-chain-defaults']);
@@ -1503,8 +1524,8 @@ test('a checklist area records choices: every valid id is silent, listed in its 
     { choice: null, choices: ['github-gate', 'merge-queue'], reason: null });
 
   const human = eng(dir, 'scan').stdout;
-  assert.match(human, /^watchlist: 2\.\n {2}verification\/security\/opengrep: recorded opengrep is on the watchlist, not adopted\n {2}delivery\/ci_gate\/merge-queue: recorded merge-queue is on the watchlist, not adopted$/m);
-  assert.match(human, /^bake-off: 1\.\n {2}verification\/security\/install-firewall: recorded install-firewall is in a bake-off, not adopted$/m);
+  assert.match(human, /^experimental: 1\.\n {2}verification\/security\/install-firewall: recorded install-firewall is experimental, not a default$/m);
+  assert.doesNotMatch(human, /^superseded:/m);
 });
 
 test('choices is drift on a single-select area, and every bad checklist record is drift that names the fix', () => {
@@ -1541,7 +1562,7 @@ test('choices is drift on a single-select area, and every bad checklist record i
   const blank = questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': 'decisions:\n  ci_gate:\n    choices: [github-gate]\n    reason: "  "\n' })));
   assert.equal(find(blank, 'ci_gate', 'undecided').note, 'recorded github-gate has no reason');
   const bad = scan(scratch({ 'eng.config.yml': 'decisions:\n  data:\n    choices: [zero]\n    reason: "synthetic"\n' }), CATALOGUE);
-  assert.deepEqual(bad.watchlist, [], 'a malformed record lists nothing in the watchlist block');
+  assert.deepEqual(bad.experimental, [], 'a malformed record lists nothing in the experimental block');
 
   // A rejected id in a checklist is drift, found by reading the graph rather than naming a fixed option.
   const catalogue = {
@@ -1554,20 +1575,21 @@ test('choices is drift on a single-select area, and every bad checklist record i
   assert.equal(find(raised, 'security', 'drift').note, 'recorded retired-scan is rejected by the standard');
 });
 
-test('a recorded bake-off option is never a question and prints in its own bake-off block', () => {
-  const config = 'decisions:\n  object_storage:\n    choice: cloudflare-r2\n    reason: "synthetic: trialling R2 for uploads"\n';
+test('a recorded superseded option is never a question and prints in its own superseded block', () => {
+  const config = 'decisions:\n  test_policy:\n    choice: full-coverage-floor\n    reason: "synthetic: a coverage floor paired with mutation testing"\n';
   const result = scan(scratch({ 'eng.config.yml': config }), CATALOGUE);
-  assert.equal(result.questions.filter(q => q.area === 'object_storage').length, 0, 'a reasoned bake-off pick stays silent');
-  assert.deepEqual(result.bake_off, [{
-    domain: 'stack', area: 'object_storage', choice: 'cloudflare-r2', note: 'recorded cloudflare-r2 is in a bake-off, not adopted',
+  assert.equal(result.questions.filter(q => q.area === 'test_policy').length, 0, 'a reasoned superseded pick stays silent');
+  assert.deepEqual(result.superseded, [{
+    domain: 'verification', area: 'test_policy', choice: 'full-coverage-floor', source: 'recorded',
+    note: 'recorded full-coverage-floor is superseded by keep-bar-test-delta',
   }]);
-  assert.deepEqual(result.watchlist, []);
+  assert.deepEqual(result.experimental, []);
   const human = eng(scratch({ 'eng.config.yml': config }), 'scan').stdout;
-  assert.match(human, /^bake-off: 1\.$/m);
-  assert.match(human, /^ {2}stack\/object_storage\/cloudflare-r2: recorded cloudflare-r2 is in a bake-off, not adopted$/m);
-  assert.ok(human.indexOf('bake-off: 1.') > human.indexOf('questions:'), 'after the questions block');
-  assert.ok(human.indexOf('bake-off: 1.') < human.indexOf('pointers:'), 'before the pointers block');
-  assert.doesNotMatch(eng(scratch(), 'scan').stdout, /^bake-off:/m, 'no block when nothing is recorded');
+  assert.match(human, /^superseded: 1\.$/m);
+  assert.match(human, /^ {2}verification\/test_policy\/full-coverage-floor: recorded full-coverage-floor is superseded by keep-bar-test-delta$/m);
+  assert.ok(human.indexOf('superseded: 1.') > human.indexOf('questions:'), 'after the questions block');
+  assert.ok(human.indexOf('superseded: 1.') < human.indexOf('pointers:'), 'before the pointers block');
+  assert.doesNotMatch(eng(scratch(), 'scan').stdout, /^(?:superseded|experimental):/m, 'no block when nothing is recorded or detected');
 });
 
 test('an undecided question carries what the scan already detected, inline and in JSON', () => {
@@ -2120,15 +2142,18 @@ test('@planetscale/database is the Vitess/MySQL driver and never detects stack/d
   assert.equal(doc.pointers.filter(p => p.option === 'planetscale-postgres').length, 0);
 });
 
-test('a recorded optional area follows every normal rule: a watchlist pick, its missing reason and its drift', () => {
-  // A reasoned watchlist pick with no OLAP deps: in the watchlist block and --rethink, never a question.
-  const picked = scratch({ 'eng.config.yml': 'decisions:\n  olap:\n    choice: timescaledb\n    reason: "synthetic: time-series rollups"\n' });
+test('a recorded optional area follows every normal rule: an experimental pick, its missing reason and its drift', () => {
+  // A reasoned experimental pick with no edge files: in the experimental block and --rethink, never a question.
+  const picked = scratch({ 'eng.config.yml': 'decisions:\n  edge:\n    choice: voidzero-void\n    reason: "synthetic: an edge trial"\n' });
   const doc = JSON.parse(eng(picked, 'scan', '--json', '--rethink').stdout);
-  assert.equal(doc.questions.filter(q => q.area === 'olap').length, 0);
-  assert.deepEqual(doc.watchlist, [{ domain: 'stack', area: 'olap', choice: 'timescaledb', note: 'recorded timescaledb is on the watchlist, not adopted' }]);
-  assert.deepEqual(doc.rethink.standing.map(e => `${e.area}/${e.choice}`), ['olap/timescaledb']);
-  assert.deepEqual(doc.pointers.map(p => `${p.area}/${p.option}`), ['olap/timescaledb'], 'a recorded pick keeps its pointers');
-  assert.match(eng(picked, 'scan').stdout, /^ {2}stack\/olap\/timescaledb: recorded timescaledb is on the watchlist, not adopted$/m);
+  assert.equal(doc.questions.filter(q => q.area === 'edge').length, 0);
+  assert.deepEqual(doc.experimental, [{ domain: 'stack', area: 'edge', choice: 'voidzero-void', source: 'recorded', note: 'recorded voidzero-void is experimental, not a default' }]);
+  assert.deepEqual(doc.rethink.standing.map(e => `${e.area}/${e.choice}`), ['edge/voidzero-void']);
+  assert.deepEqual(doc.pointers.map(p => `${p.area}/${p.option}`), ['edge/voidzero-void'], 'a recorded pick keeps its pointers');
+  assert.match(eng(picked, 'scan').stdout, /^ {2}stack\/edge\/voidzero-void: recorded voidzero-void is experimental, not a default$/m);
+  // A reasoned proven pick in an optional area is settled: no block, no question, and --rethink files it as settled.
+  const proven = JSON.parse(eng(scratch({ 'eng.config.yml': 'decisions:\n  olap:\n    choice: timescaledb\n    reason: "synthetic: time-series rollups"\n' }), 'scan', '--json', '--rethink').stdout);
+  assert.deepEqual([proven.experimental, proven.questions.filter(q => q.area === 'olap'), proven.rethink.settled.map(e => e.choice)], [[], [], ['timescaledb']]);
   // No reason: the same undecided question any area's unreasoned record raises.
   const ask = (area, choice) => {
     const dir = scratch({ 'eng.config.yml': `decisions:\n  ${area}:\n    choice: ${choice}\n` });
@@ -2464,7 +2489,7 @@ test('each workload area made optional in 0.59.0 wakes on its own files or packa
     assert.equal(question?.kind, 'undecided', `${area} wakes on ${Object.keys(files)}`);
     assert.deepEqual(question.detected?.options ?? [], option ? [option] : [], `${area}: ${Object.keys(files)}`);
   }
-  assert.deepEqual(asked({}, { tool_manager: reasoned('thorn') }, 'tool_manager'), [], 'a reasoned watchlist pick is listed, never asked');
+  assert.deepEqual(asked({}, { tool_manager: reasoned('thorn') }, 'tool_manager'), [], 'a reasoned experimental pick is listed, never asked');
 });
 
 // 0.59.1: dogfooding 0.59.0 on a repo that records local-webhook-dag, keeps .ci/checks.json and has a manual
@@ -2493,4 +2518,73 @@ test('delivery/ci_runners: the check graph and a self-hosted workflow, against e
   // With nothing recorded, the question shows both.
   assert.deepEqual(asked({ ...graph, ...probe }, null, 'ci_runners').map(q => [q.kind, q.detected?.options]),
     [['undecided', ['local-webhook-dag', 'self-hosted']]]);
+});
+
+// 0.60.0 folded verification/state_machines and verification/garbage_collection into verification/codebase and moved
+// coderabbit-cli from verification/human_review to delivery/review_triage. A repo whose eng.config.yml still records any
+// of them scans to the end, exit 0, in both reports and --rethink: each stale record is one drift question that names
+// where its area or option went, and the rest of the record is read as before.
+test('a record under a folded area, or of a moved option, is drift naming where it went, never a crash', () => {
+  const config = [
+    'decisions:',
+    '  state_machines:',
+    '    choice: not-applicable',
+    '    reason: "synthetic: no explicit state machines"',
+    '  garbage_collection:',
+    '    choice: golden-principle-sweep',
+    '    reason: "synthetic: a weekly sweep"',
+    '    reviewed_epoch: 1',
+    '  human_review:',
+    '    choice: coderabbit-cli',
+    '    reason: "synthetic: a second reader on local diffs"',
+    '  codebase:',
+    '    choice: repo-walls-ratchets',
+    '    reason: "synthetic: walls and ratchets"',
+    '    reviewed_epoch: 2',
+    '',
+  ].join('\n');
+  const dir = scratch({ 'eng.config.yml': config });
+  for (const args of [['scan'], ['scan', '--json'], ['scan', '--rethink'], ['scan', '--json', '--rethink'], ['scan', '--all-pointers']]) {
+    const r = eng(dir, ...args);
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);
+    assert.equal(r.stderr, '', args.join(' '));
+  }
+  const doc = JSON.parse(eng(dir, 'scan', '--json').stdout);
+  const about = area => doc.questions.filter(q => q.area === area).map(q => [q.domain, q.kind, q.note]);
+  assert.deepEqual(about('state_machines'), [['verification', 'drift',
+    'decisions.state_machines is not an area in standard/<domain>/<area>.yml; 0.60.0 folded state_machines into verification/codebase, and this record holds none of its options: delete decisions.state_machines, and answer decisions.codebase if it is still undecided']]);
+  assert.deepEqual(about('garbage_collection'), [['verification', 'drift',
+    'decisions.garbage_collection is not an area in standard/<domain>/<area>.yml; 0.60.0 folded garbage_collection into verification/codebase, a checklist whose options now include its old ones: list golden-principle-sweep in decisions.codebase.choices beside any pick it already holds (one list, replacing a choice: there), keep both reasons, then delete decisions.garbage_collection']]);
+  assert.deepEqual(doc.questions.find(q => q.area === 'state_machines').options.map(o => o.id),
+    CATALOGUE.areas.find(a => a.id === 'codebase').options.map(o => o.id), 'the drift lists the area it folded into');
+  assert.deepEqual(about('human_review'), [['verification', 'drift',
+    'recorded coderabbit-cli is not in standard/verification/human_review.yml; 0.60.0 moved coderabbit-cli to delivery/review_triage: record it under decisions.review_triage instead']]);
+  assert.deepEqual(about('codebase'), [], 'the area it folded into reads as before');
+  const human = eng(dir, 'scan').stdout;
+  assert.match(human, /^ {2}verification\/state_machines: .*0\.60\.0 folded state_machines into verification\/codebase/m);
+  assert.match(human, /^ {2}verification\/human_review: .*0\.60\.0 moved coderabbit-cli to delivery\/review_triage/m);
+  // The same record moved where the notes say raises nothing about these areas.
+  const moved = scan(scratch({ 'eng.config.yml': 'decisions:\n  codebase:\n    choice: repo-walls-ratchets\n    reason: "synthetic"\n    reviewed_epoch: 2\n  human_review:\n    choice: human-review-lightest\n    reason: "synthetic"\n  review_triage:\n    choice: review-triage\n    reason: "synthetic"\n' }), CATALOGUE);
+  assert.deepEqual(moved.questions.filter(q => ['codebase', 'human_review', 'review_triage', 'state_machines', 'garbage_collection'].includes(q.area)), []);
+  // Review round 1: codebase is a checklist, so the three picks the old areas held side by side stay one record, and
+  // --all-pointers names the options the folded-key drift points at.
+  const merged = scan(scratch({ 'eng.config.yml': 'decisions:\n  codebase:\n    choices: [repo-walls-ratchets, step-function, golden-principle-sweep]\n    reason: "synthetic: walls, one state machine and a weekly sweep"\n    reviewed_epoch: 2\n' }), CATALOGUE);
+  assert.deepEqual(merged.questions.filter(q => q.area === 'codebase'), []);
+  const all = JSON.parse(eng(dir, 'scan', '--json', '--all-pointers').stdout).pointers.filter(p => p.area === 'codebase').map(p => p.option);
+  assert.ok(all.includes('golden-principle-sweep') && all.includes('step-function'), `folded-key drift names its options' pointers: ${all}`);
+});
+
+// Review round 1: a malformed record is drift, and a superseded option the files show still lands in the superseded block.
+test('a malformed record does not hide a superseded option the files show', () => {
+  const dir = scratch({ 'package.json': JSON.stringify({ name: 'synthetic' }), 'package-lock.json': '{}\n',
+    'eng.config.yml': 'decisions:\n  package_manager:\n    choices: [npm]\n' });
+  const r = scan(dir, CATALOGUE);
+  assert.deepEqual(r.questions.filter(q => q.area === 'package_manager').map(q => q.kind), ['drift']);
+  assert.deepEqual(r.superseded.map(e => `${e.area}/${e.choice} ${e.source}`), ['package_manager/npm detected']);
+  assert.match(r.superseded[0].note, /superseded by pnpm-viteplus/);
+  // Review round 2: a reason does not make a malformed record one that answers the area.
+  const reasoned = scan(scratch({ 'package.json': JSON.stringify({ name: 'synthetic' }), 'package-lock.json': '{}\n',
+    'eng.config.yml': 'decisions:\n  package_manager:\n    choices: [npm]\n    reason: "synthetic: kept on npm"\n' }), CATALOGUE);
+  assert.deepEqual(reasoned.questions.filter(q => q.area === 'package_manager').map(q => q.kind), ['drift']);
+  assert.deepEqual(reasoned.superseded.map(e => `${e.area}/${e.choice} ${e.source}`), ['package_manager/npm detected']);
 });

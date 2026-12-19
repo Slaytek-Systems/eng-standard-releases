@@ -175,7 +175,7 @@ non-empty `reason` (why it stays outside, or when to reconsider); a blank or mis
 never contradicts it, even a detected catalogue option. Scan lists every such record in an `outside-catalogue` block, so
 it stays visible.
 
-A checklist area, marked `multi: true` in its domain graph (today `verification/security`, `verification/verification` and `delivery/ci_gate`),
+A checklist area, marked `multi: true` in its domain graph (today `stack/secrets`, `verification/codebase`, `verification/security`, `verification/verification` and `delivery/ci_gate`),
 records every option the repo runs as a list, with one reason:
 
 ```yaml
@@ -186,8 +186,8 @@ decisions:
 ```
 
 A single `choice:` still works there, and so do `choice: not-applicable` and `choice: outside-catalogue`. Every id in `choices` is checked like a
-`choice`: one that is not in the graph or is rejected is drift, and a watchlist or bake-off id is listed in its own
-block. `not-applicable` and `outside-catalogue` never go in the list, an id is listed once, and a record holds `choice` or `choices`, not
+`choice`: one that is not in the graph or is rejected is drift, and an experimental or superseded id is listed in its
+own block. `not-applicable` and `outside-catalogue` never go in the list, an id is listed once, and a record holds `choice` or `choices`, not
 both. Any other area takes one option, so `choices` there is drift that asks for `choice: <id>`. A checklist record is
 drift when the files show an option it does not list.
 
@@ -232,7 +232,7 @@ text, its domain and area id, the kind, and the option ids with their states:
 | Kind | Fires when |
 |---|---|
 | `undecided` | an area has no recorded choice, or a record other than `outside-catalogue` has no reason. The scan skips `database` when `decisions.data.choice` is `convex`. An unrecorded `release_cutting` on a private, non-publishing package appears in a separate `skipped` line. Package exports, binaries, Python project manifests, release tooling and publish, release or tag workflows keep the release-cutting question visible. |
-| `migrate` | a file states an option the standard rejects or one with a `migrate_when`, and the area has no recorded choice with a reason |
+| `migrate` | a file states an option the standard rejects, and the area has no recorded choice with a reason. A superseded option never raises it |
 | `drift` | the recorded choice contradicts an option a file states in the same area, the option is rejected or not in the graph, the `decisions` key is not an area, the record has the old 0.x shape, an `outside-catalogue` record lacks a non-empty `using` or `reason`, sits inside `choices`, or also states `choices`, or a review stamp is malformed or ahead of the installed eng |
 | `revisit` | a reasoned record with no drift sits on an area whose epoch is above its `reviewed_epoch` (absent = 1), and a shift since then wakes one of its ids. It names the shifts and points at every option in the area, like `migrate`. It compares two whole numbers, so it never reads the clock; it joins the `questions:` count line only when one is raised |
 
@@ -282,10 +282,13 @@ it never detects `planetscale-postgres`. A
 tool's presence alone states no policy: a dependency cannot show where business logic lives, and an ORM config cannot
 show which database a repo runs, so neither raises a migrate or drift question. There is no fuzzy match.
 
-**Watchlist** and **bake-off** entries are recorded choices, in `choice` or `choices`, whose option state is `watchlist`
-or `bake-off`. The pick itself is not a question and does not count in the questions total, so a repo that records a
-bake-off option with a reason can reach `questions: 0`; a missing reason or drift in that record still raises one. Each carries the domain, area, choice and a note that it is recorded but
-not adopted, and the report lists them under `watchlist:` and `bake-off:`.
+**Experimental** and **superseded** entries are picks whose option state is `experimental` or `superseded`. An
+experimental entry is a recorded choice, in `choice` or `choices`; a superseded entry is a recorded choice, or, in an area
+with no reasoned record, an option the files show, and its note names the options in its `superseded_by`. The pick
+itself is not a question and does not count in the questions total, so a repo that records an experimental option with
+a reason can reach `questions: 0`; a missing reason or drift in that record still raises one. Each carries the domain,
+area, choice, `source` (`recorded` or `detected`) and a note, and the report lists them under `experimental:` and
+`superseded:`. A `default` or `proven` pick is settled and listed nowhere.
 
 An `undecided` question carries what the scan already detected for its area, as `detected` in JSON (`options` the files
 state, `files` that show the area applies) and inline on its line, such as `detected: github-hosted` or
@@ -301,7 +304,7 @@ repo, provided its runtime dependencies are known (an include, dynamic dependenc
 hide a framework, so such a repo keeps its questions). Its `web_ui`, `data`, `database`, `backend`, `hosting`, `auth` and `email` questions stay silent, as
 an optional area's do, until the files show one of those areas or the record names it.
 
-**Recheck due** is advisory. A recorded `watchlist`, `bake-off` or `outside-catalogue` pick whose `reviewed_on` is more
+**Recheck due** is advisory. A recorded `experimental`, `superseded` or `outside-catalogue` pick whose `reviewed_on` is more
 than 182 days before today is listed under `recheck due:` with its `recheck_when`, and in `recheck_due` in JSON
 (`{domain, area, choice, state, reviewed_on, due_on, days, recheck_when}`, `[]` when none). It never counts as a
 question, so the questions stay the same on every day; a record with no `reviewed_on` never ages.
@@ -311,9 +314,17 @@ While any question or recheck remains, the human report ends with a `mechanic:` 
 `--json` never carries it.
 
 **`--rethink`** adds a `rethink:` block (and `rethink` in JSON) listing every reasoned record that raises no other
-question, grouped `revisit`, `recheck due`, `standing` (a watchlist, bake-off or outside-catalogue pick not yet due, or
-never reviewed), `not-applicable` and `settled` (adopted). Revisit, recheck-due and standing entries carry the area's
-other adopted options with their `when`, `why` and pointers. It changes no question and no exit code.
+question, grouped `revisit`, `recheck due`, `standing` (an experimental, superseded or outside-catalogue pick not yet due, or
+never reviewed), `not-applicable` and `settled` (default or proven). Revisit, recheck-due and standing entries carry the
+area's other default options (`default_now` in JSON) with their `when`, `why` and pointers. It changes no question and no exit code.
+
+**Retired keys.** 0.60.0 folded `verification/state_machines` and `verification/garbage_collection` into
+`verification/codebase`, and moved `coderabbit-cli` from `verification/human_review` to `delivery/review_triage`. A record
+under either retired key is drift that names `verification/codebase`, now a checklist. When the old record names
+options, it says to list them in `decisions.codebase.choices` beside any pick already there (one list, replacing a
+`choice:`), keep both reasons, then delete the old key; when it names none (`not-applicable`, say), it says to delete
+the old key and answer `decisions.codebase` if it is still undecided; a `human_review` record of `coderabbit-cli` is
+drift that says to record it under `decisions.review_triage`. Neither crashes the scan or changes its exit code.
 
 **Nearest config.** With no `eng.config.yml` in the working directory, `eng scan` looks in each parent folder up to the
 git root, the first folder holding a `.git` entry (checked by name; git is never run). When one has it, the report starts
@@ -346,16 +357,76 @@ so a `trivy` command in a `run:` script is not detected. A match detects the opt
 **Pointers** are the live upstream sources for every option the repo detects, records, or a `migrate` question names.
 `--all-pointers` widens that to every option a question names, `undecided` ones included.
 
-`--json` prints `{nearest_config, machine, facts, questions, watchlist, bake_off, outside_catalogue, pointers,
+`--json` prints `{nearest_config, machine, facts, questions, experimental, superseded, outside_catalogue, pointers,
 recheck_due}` as one compact JSON document, plus `rethink` with `--rethink`. A JSON consumer that switches on a
 question's `kind` must handle `revisit`; each `outside_catalogue` entry is `{domain, area, using, reason}`. The human report prints a
-short summary, the questions grouped by kind, the watchlist, bake-off and outside-catalogue blocks when they have
-entries, then the pointers. `eng scan` runs no check or command, runs no git command, asks the network
+short summary, the questions grouped by kind, the experimental, superseded and outside-catalogue blocks when they
+have entries, then the pointers. `eng scan` runs no check or command, runs no git command, asks the network
 nothing, parses no source, and writes no file. It reads the repo through one reader that only stats, lists and reads,
 and it reads only `package.json`, `tsconfig.json`, `tsconfig.base.json`, `pnpm-workspace.yaml`, each member's
 `package.json` and `tsconfig.json`, the `tsconfig*.json` files in each real top-level `web/`, `convex/`, `app/`,
 `server/` or `api/` folder, `eng.config.yml`, `AGENTS.md`, `.github/workflows/*.yml` and `*.yaml`, and the git HEAD
 and ref files above; every other file it checks by name.
+
+## Option states and the Agent-First Scorecard
+
+Every option has one of five states. A state is evidence from builds and production, never a measure of age or
+popularity.
+
+| State | Means | `--summary` | `eng scan` |
+|---|---|---|---|
+| `default` | The pick whenever its `when` matches the repo's measured shape | a full line | settled: silent once recorded with a reason |
+| `proven` | A valid pick that carries no nag: it has run in production, and a repo on it stays there; pick it new when its `when` fits better than the default's | its id on the area's `proven:` line | settled, like a default |
+| `experimental` | Under trial; picked only as a deliberate head-to-head, never where a default fits | left out | a recorded pick is listed under `experimental:` and ages into `recheck due:` |
+| `superseded` | Cold archive: it was a pick, and the options in its `superseded_by` replace it. A repo on it keeps it until a trigger fires | left out | a recorded pick, or one the files show with no reasoned record, is listed under `superseded:` naming what replaced it; never `migrate` |
+| `rejected` | Never pick it; where it exists, its removal is a call, citing its `why` and `migrate_when` | left out | shown by the files with no reasoned record: `migrate`; recorded: drift |
+
+The load enforces the shape: `superseded_by` (option ids, each a default or proven option in the same area) on a
+superseded option and on no other, `how` only on a default or proven option, `migrate_when` only on a rejected one, and
+`covered_by` in the failure-mode registry never naming a rejected or superseded option.
+
+**Why `--summary` prints default plus concise proven.** The summary is the first hop: what an agent reads before it
+weighs any area. It holds what an agent may pick without a further argument. A default needs its `when` on the line,
+since matching that `when` is the whole decision. A proven option needs only its id: an agent that finds a repo already
+on one, or a lead who names one, learns it is a valid pick and moves on without a migration call. Everything else is
+one drill-down away (`eng catalogue <domain>/<area>`, `--find`, `--summary --all`), so a trial or an archive costs
+nothing on the first read. `test/scan.test.mjs` keeps `--summary` and `--areas` under 20 KiB each.
+
+**Why `how:` exists.** Memory is stale for tools, so an option an agent is told to build carries what memory gets
+wrong: a one-line contract, version-anchored traps found with the docs open, an optional upstream guide, and the day
+they were checked. Only default and proven options carry it, since those are the ones agents build; an experimental
+option changes faster than traps can be kept true, and a superseded or rejected one should not be built at all. A `how`
+holds real traps or it is left off; boilerplate is never a `how`.
+
+**The noise firewall.** A state decides what an option may put in front of an agent. Only default and proven options
+reach the first hop. Experimental and superseded picks are listed in their own blocks and never counted as questions;
+only a rejected option raises `migrate`. A new experimental option never raises an area's epoch, and a superseded one
+never forces a migration, so a trial or an archive adds no question to a repo that does not run it.
+
+**The Agent-First Scorecard.** An option is scored on four axes, each with evidence named in its `signal`:
+
+1. **Mechanical walls.** Its failure modes can be caught by a check that fails (types, a lint rule, a schema, a test),
+   not only by prose an agent may skip.
+2. **Agent loop speed and signal.** Its local loop is fast and deterministic, and its errors name one cause an agent
+   can act on (a file and line, a failing contract). Its docs are current and machine-readable where upstream offers
+   it (an `llms.txt`).
+3. **Frontier production proof.** It runs in production at its current major version, in our builds or in a primary
+   source that says so.
+4. **Zero load-bearing ecosystem loss.** Taking it drops no library, platform feature or integration a repo relies on.
+
+**Promotion and demotion.**
+
+- `experimental` to `proven`: it passes all four axes, with a production run behind axis 3.
+- `proven` to `default`: it passes all four, and its `when` is the best fit for that shape. Two defaults in one
+  single-pick area need `when` lines that do not overlap.
+- `default` to `proven`: another option now fits its `when` better. A repo on it needs no migration.
+- `default` or `proven` to `superseded`: a replacement passes the scorecard and covers its `when`; `superseded_by`
+  names it, and a repo on it is kept, not migrated.
+- Any state to `rejected`: it fails axis 1 or 4 in a way that does harm. It gains a `migrate_when`.
+- Epochs (see Paradigm shifts): a move of a default to `superseded` raises one. A move between `default` and `proven`
+  never does, since both are settled; nor does a promotion over experimental or superseded picks, which their blocks
+  and `recheck due:` already keep in view; nor a move to `rejected` alone, since a recorded rejected pick is already
+  drift and one the files show is already `migrate`.
 
 ## Reading the graph: eng catalogue
 
@@ -366,17 +437,18 @@ then `--areas` or `--find <topic>`, then `--summary`, then `eng catalogue <domai
 one option in full for its contract and traps. Each view stays small however many options the catalogue holds.
 
 - **`--areas`** prints one line per area under a line per domain,
-  `<domain>/<area> — <question> (<n> adopted, <n> bake-off, <n> watchlist, <n> rejected)`, zero counts left out,
-  `[optional]` on an optional area and `(no adopted yet)` on one with options but none adopted. `--json` prints
+  `<domain>/<area> — <question> (<n> default, <n> proven, <n> experimental, <n> superseded, <n> rejected)`, zero counts
+  left out, `[optional]` on an optional area and `(no default yet)` on one with options but no default. `--json` prints
   `{version, areas: [{domain, area, question, optional, multi, epoch, counts}]}`.
 - **`--find <query>`** prints every option whose domain, area id, area question, option id, name, `when` and `why`
   hold each word of the query, in any case, as `<domain>/<area>/<id> [<state>] — <when>`. No match prints one line and
   exits 0. `--json` prints `{version, query, matches: [{domain, area, id, state, when}]}`. A missing or blank query,
   or one that starts with `-`, is a usage error.
-- **`--summary`** prints a full `<domain>/<area>/<id> [<state>] — <when>` line for each adopted option, then one index
-  line per area for its other options by state, `<domain>/<area> also: bake-off(...); watchlist(...); rejected(...)`,
-  with `(no adopted yet)` in place of `also` when the area adopts nothing. `--summary --all` prints the full line for
-  every option instead.
+- **`--summary`** prints a full `<domain>/<area>/<id> [default] — <when>` line for each default option, then one short
+  line per area that has proven options, `<domain>/<area> proven: <ids>`, with `(no default yet)` before `proven:` when
+  the area has no default (an area with neither gets `<domain>/<area> (no default yet)`). Experimental, superseded and
+  rejected options are left out, and its last line says so and names the drill-downs that list them. `--summary --all`
+  prints the full line for every option instead. Why this cut: see [Option states](#option-states-and-the-agent-first-scorecard).
 - Targets narrow `--areas`, `--find` and `--summary` the way they narrow the listing. `--areas`, `--find`, `--summary`,
   `--failures` and an option lookup are exclusive; `--json` goes with any of them but `--summary`; `--all` goes only
   with `--summary`. A broken combination is a one-line usage error, exit 2.
@@ -384,16 +456,16 @@ one option in full for its contract and traps. Each view stays small however man
 **Optional areas.** An area with `optional: true` is workload-scoped: most repos never need it (an analytics store,
 say). `eng scan` raises no question about it until the repo's files show one of its options, other evidence for it or a
 framework outside the catalogue, or `eng.config.yml` records anything under `decisions.<area>`, even a malformed
-record. From then on every rule applies as for any area: undecided, drift, migrate, revisit, the watchlist and
-bake-off blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
+record. From then on every rule applies as for any area: undecided, drift, migrate, revisit, the experimental
+and superseded blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
 
 **One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--find`, `--summary` and `eng scan` print, prints only that
-option: its state, name, area question, `when`, `why`, `how`, `migrate_when`, each pointer and `recheck_when`, as far as
+option: its state, name, area question, `when`, `why`, `how`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
 the option has them. `--json` prints `{version, domain, area, option}`. It takes exactly one such target and refuses
 `--summary`; an unknown option id lists the area's options, and exits 2. This is how an agent checks what an
 unfamiliar id is and finds its live sources (`pointers`), instead of guessing from training data.
 
-**How.** An adopted option can carry `how:`, upstream-first wiring guidance that stores what memory gets wrong, never
+**How.** A default or proven option can carry `how:` (no other state may; see [Option states](#option-states-and-the-agent-first-scorecard) for why), upstream-first wiring guidance that stores what memory gets wrong, never
 a tutorial. It is a map: `contract` (one line: what wiring it thoroughly and fast means), `traps` (a non-empty list of
 version-anchored failure modes agents hit even with the docs open), `verified_on` (the `YYYY-MM-DD` day both were
 checked against the live release and its source) and an optional `guide` (directions to the release-specific upstream
@@ -407,7 +479,7 @@ degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-ca
 `failure`, the `sensor` that catches it mechanically and the prose `guide` to use until a sensor exists (and how to
 promote it out of prose), `covered_by` (the `<domain>/<area>/<option>` ids that cover it), `sources` (https URLs) and
 `verified_on`. The load fails on an unknown key, a repeated id or URL, a multi-line field, an impossible date, or a
-`covered_by` id that is not in the three graphs or is `rejected`. `--json` prints `{version, failure_modes}`.
+`covered_by` id that is not in the three graphs or is `rejected` or `superseded`. `--json` prints `{version, failure_modes}`.
 `--failures` refuses `--summary` and any domain, area or option target. The maintainers' drift check reads every
 `sources` URL with the pointers. The mechanic grades each entry for the repo it reads: wall (a repo check catches it
 and was seen to fail), prose-only, or uncovered.
@@ -435,12 +507,14 @@ name and folder, and how many shifts an epoch needs.
 `{release, note, wakes?}`: the `X.Y.0` release that raised it, one line on what changed, and optionally the option ids
 (or `outside-catalogue`, `not-applicable`) it wakes; with no `wakes`, it wakes every recorded pick except
 `not-applicable`. The list is append-only and its length must equal `epoch - 1`, so deleting a shift fails the load. An
-epoch rises only in a minor release, and only when a reasoned answer in the area could now be wrong: an option becomes
-adopted over picks repos record, an adopted one is demoted or needs a migration, an adopted option's rule changes in
+epoch rises only in a minor release, and only when a reasoned answer in the area could now be wrong: a default option is
+superseded, a default option's rule changes in
 substance so a repo that met it may no longer, the catalogue adds an option for a tool repos record as
 outside-catalogue, or the area's `when` boundaries are re-cut. Wording, pointer, `why`, `signal` and
-`recheck_when` edits, a `how` that only says how to wire the existing rule, a new watchlist or bake-off option, a
-rename, a new area and a move to `rejected` never raise it; a `how` that adds a requirement a conforming repo can fail
+`recheck_when` edits, a `how` that only says how to wire the existing rule, a new experimental option, a new default
+over experimental or superseded picks (their blocks and `recheck due:` keep them in view), a move between `default` and
+`proven`, a rename, a new area and a move to `rejected` never raise it (a recorded rejected pick is already drift, and
+one the files show is already `migrate`); a `how` that adds a requirement a conforming repo can fail
 is a change in substance.
 `test/release.test.mjs` fails a shift after the package version, and any epoch change in a patch release against the
 previous patch tag. Every area shipped at epoch 1 in 0.37.0; 0.40.0 raises `verification/prose` to epoch 2, waking
@@ -448,9 +522,12 @@ previous patch tag. Every area shipped at epoch 1 in 0.37.0; 0.40.0 raises `veri
 2, waking `repo-walls-ratchets`, when it added suppression reasons, zero warnings on touched files and walls seen to
 fail. 0.44.0 raises `delivery/observability` to epoch 2, waking `axiom-sentry`, when Sentry's SDK 11 replaced
 `sendDefaultPii` with a `dataCollection` whose unset categories enable collection of personal data. 0.48.0 raises
-`delivery/ci_gate` to epoch 2, waking `merge-queue`, when it moved from adopted to the watchlist: GitHub offers a merge
+`delivery/ci_gate` to epoch 2, waking `merge-queue`, when it moved from adopted to the watchlist (0.60.0 names these `default` and `experimental`; it is `proven` now): GitHub offers a merge
 queue only on organization-owned repos that are public or on Enterprise Cloud; and `stack/data` to epoch 2, waking
-`convex`, when its `how` began requiring `convex` 1.48.0 or later after two local-deployment advisories. Text output shows ` (epoch N)` and
+`convex`, when its `how` began requiring `convex` 1.48.0 or later after two local-deployment advisories. 0.60.0
+raises `stack/billing`, `stack/object_storage`, `stack/queues`, `stack/tool_manager`, `delivery/product_analytics` and
+`delivery/upstream_brain` to epoch 2, each waking only `outside-catalogue`, when each gained an option for a tool repos
+record as outside the catalogue. Text output shows ` (epoch N)` and
 each shift once an area
 has one; `--json` passes both fields through.
 
@@ -602,7 +679,7 @@ any change to what a model sees until the live suite runs again. It calls no mod
 - `test/scan.test.mjs`: the facts, each question kind, the silence rule, the old record shape and renamed ids,
   `--json`, catalogue filtering, the read-only proof on a fresh copy of each fixture, a recording reader that proves no
   source file is opened, and one in-process scan of the larger fixture, catalogue loading included, under 500ms.
-- `test/standard-graph.test.mjs`: the graph's schema and adopted options.
+- `test/standard-graph.test.mjs`: the graph's schema and default options.
 - `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the three graphs,
   and `eng catalogue --failures`.
 - `test/evals.test.mjs`: the eng-mechanic eval harness, offline (see [Evaluating the mechanic skill](#evaluating-the-mechanic-skill)).

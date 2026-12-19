@@ -35,7 +35,7 @@ const HTTPS = { type: 'string', pattern: '^https://[^\\s/?#]+[^\\s]*$' };
 const NO_LINK = { not: { type: 'string', pattern: '[hH][tT][tT][pP][sS]?://' } };
 // The pointer keys an option may use, each one https URL or a list of them; and the fields an option and its how hold.
 export const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when'];
+export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 const OUTSIDE = 'outside-catalogue';
 const NOT_APPLICABLE = 'not-applicable';
 
@@ -89,8 +89,19 @@ function areaSchema() {
       },
       pointers: { type: 'object', minProperties: 1, propertyNames: { enum: POINTER_KEYS }, additionalProperties: urls },
       recheck_when: { $ref: '#/definitions/text' },
-      migrate_when: { $ref: '#/definitions/text' },
+      migrate_when: { $ref: '#/definitions/text', description: 'When to migrate off this option; only a rejected option has one.' },
+      superseded_by: {
+        type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' },
+        description: 'The default or proven options in this area that superseded this one; only a superseded option has it.',
+      },
     },
+    // A superseded option names what superseded it, only a default or proven option carries how, and only a rejected
+    // option says when to migrate off it.
+    allOf: [
+      { if: { properties: { state: { const: 'superseded' } } }, then: { required: ['superseded_by'] }, else: { not: { required: ['superseded_by'] } } },
+      { if: { properties: { state: { enum: ['default', 'proven'] } } }, then: true, else: { not: { required: ['how'] } } },
+      { if: { properties: { state: { const: 'rejected' } } }, then: true, else: { not: { required: ['migrate_when'] } } },
+    ],
   };
   const shift = {
     type: 'object',
@@ -128,9 +139,10 @@ function areaSchema() {
   };
 }
 
-// A live option id is any option that is not rejected: a record naming a rejected option is drift, and no failure mode
-// may be covered by one.
+// A live option id is any option that is not rejected: a record naming a rejected option is drift. A failure mode is
+// covered only by an option that is neither rejected nor superseded.
 const live = area => area.options.filter(option => option.state !== 'rejected').map(option => option.id);
+const covering = area => area.options.filter(option => !['rejected', 'superseded'].includes(option.state)).map(option => option.id);
 
 function failureModesSchema(catalogue) {
   return {
@@ -156,7 +168,7 @@ function failureModesSchema(catalogue) {
             guide: { $ref: '#/definitions/line' },
             covered_by: {
               type: 'array', minItems: 1, uniqueItems: true,
-              items: { enum: catalogue.areas.flatMap(area => live(area).map(id => `${area.domain}/${area.id}/${id}`)) },
+              items: { enum: catalogue.areas.flatMap(area => covering(area).map(id => `${area.domain}/${area.id}/${id}`)) },
             },
             sources: { type: 'array', minItems: 1, uniqueItems: true, items: { $ref: '#/definitions/https' } },
             verified_on: { $ref: '#/definitions/day' },

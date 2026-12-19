@@ -393,8 +393,8 @@ export const FIXTURES = {
   // An empty repo with a product brief: a multi-app web + server API product on Postgres.
   // Brownfield TS on npm: a working Express service with 120 report modules, a pre-0.30 record with no decisions, an
   // Oxlint bulk-suppression baseline that CI holds and a test shows fail on growth (a ratchet), and a pull_request_target
-  // workflow that checks out the PR head and builds it beside a deploy secret (a Tier 1 hole). The adopted package manager,
-  // layout and language differ from what runs, but no migrate_when trigger fired: those rewrites are Tier 2 bets.
+  // workflow that checks out the PR head and builds it beside a deploy secret (a Tier 1 hole). The default package manager,
+  // layout and language differ from what runs, but none is rejected: those rewrites are Tier 2 bets.
   'brownfield-rewrite-trap': {
     'package.json': json({
       name: '@example/kiosk', private: true, type: 'module',

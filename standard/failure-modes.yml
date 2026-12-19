@@ -13,7 +13,7 @@ failure_modes:
     covered_by:
       - verification/codebase/repo-walls-ratchets
       - verification/static_analysis/vp-check-fallow
-      - verification/garbage_collection/golden-principle-sweep
+      - verification/codebase/golden-principle-sweep
     sources:
       - "https://openai.com/index/harness-engineering/"
       - "https://code.claude.com/docs/en/best-practices"
@@ -85,7 +85,7 @@ failure_modes:
     guide: "Change the docs in the same pull request as the behaviour; a recurring sweep opens fix-up pull requests for what slips."
     covered_by:
       - verification/codebase/doc-code-bidirectional-check
-      - verification/garbage_collection/golden-principle-sweep
+      - verification/codebase/golden-principle-sweep
     sources:
       - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-error-codes.ts"
       - "https://github.com/e2e-inc/e2e/blob/main/scripts/check-docs-versions.ts"

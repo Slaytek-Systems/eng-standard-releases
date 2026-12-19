@@ -6,7 +6,7 @@ question: "Which agent engineering skillset and verification-skill loop should t
 options:
   - id: pstack-verification-loop
     name: "PStack (poteto-mode, poteto-help) with recurring verification and formal-verification skill loops"
-    state: adopted
+    state: default
     when: "Any repo built or maintained with coding agents."
     why: >-
       Engineering discipline written as ad-hoc prompts gets applied unevenly, one session at a time. PStack

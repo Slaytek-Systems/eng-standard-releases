@@ -7,7 +7,7 @@ optional: true
 options:
   - id: effect-config-schema
     name: "One schema-parsed startup config module."
-    state: adopted
+    state: default
     when: Any JS/TS app or service.
     why: >-
       Scattered `process.env` reads fail late, at the first code path that touches a missing or malformed

@@ -33,7 +33,7 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    Where `verification/agent_workflow/pstack-verification-loop` fits and the `pstack:` line finds under 6/6, check the
    harness for a plugin install (`/pstack:poteto-help` in Claude Code) before an install from the `docs` pointer.
 2. Read the catalogue widest first: `eng catalogue --areas` (one line per area) or `eng catalogue --find <topic>`, then
-   `eng catalogue --summary` (adopted options plus an index of the rest; `--summary --all` lists every option), then
+   `eng catalogue --summary` (default options in full, proven ones by id; `--summary --all` lists every option), then
    `eng catalogue <domain/area>` for an area's options with their `why` and live `pointers`, and
    `eng catalogue <domain>/<area>/<option>` for one option in full: its contract and traps. Add `--json`
    only for a field the plain output omits. Never parse the catalogue with ad-hoc scripts. An `[optional]` area is
@@ -42,9 +42,9 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    as wall (a repo check catches it and was seen to fail), ratchet (a wall on new code with a tracked legacy baseline,
    such as `oxlint-suppressions.json`, that only shrinks), prose-only or uncovered, and surface every uncovered one. Stay read-only until the user asks you to execute.
 4. Judge every area. Pick the option whose `when` matches the measured shape (in a checklist area, every option that
-   does), and weigh its evidence state. Where the repo differs, the adopted pick lands as a call or a named step.
+   does), and weigh its evidence state. Where the repo differs, the default pick lands as a call or a named step.
 5. Deliver per the playbook. Once the lead accepts the calls, record the accepted outcomes in `eng.config.yml`.
-6. Run `eng scan` again. Every answered area is silent, listed under `watchlist:`, `bake-off:` or `outside-catalogue:`, or has its drift explained; a `recheck due:` entry stays open until re-stamped with a measured reason or made a call.
+6. Run `eng scan` again. Every answered area is silent, listed under `experimental:`, `superseded:` or `outside-catalogue:`, or has its drift explained; a `recheck due:` entry stays open until re-stamped with a measured reason or made a call.
 
 Writing `eng.config.yml` and re-scanning run only after the lead accepts the calls, never during a read-only audit.
 
@@ -66,32 +66,31 @@ The scan reads manifests (`package.json`, `pyproject.toml`, `tsconfig.json`), `e
 | Kind | What it means | What you do |
 |---|---|---|
 | `undecided` | No recorded choice, or a choice with no reason | Measure, pick the option whose `when` fits (a checklist: every one that fits), propose `choice` or `choices` + `reason` |
-| `migrate` | A file states a `rejected` option or one with a `migrate_when`, and no reasoned record covers the area | Confirm in the code, then make it a call with an end state. Never wave it through |
+| `migrate` | A file states a `rejected` option, and no reasoned record covers the area | Confirm in the code, then make it a call with an end state. Never wave it through |
 | `drift` | The record disagrees with disk, names a rejected or unknown option, or uses the old 0.x shape | Find which side is true. Fix the code or fix the record, and say which |
 | `revisit` | A catalogue shift since the record's `reviewed_epoch` may change its answer | Read the shift notes, re-measure, then keep and re-stamp, upgrade in place, or make a two-sided call ([brownfield.md](brownfield.md)) |
 
 A reasoned record is silent except for drift and revisit; reopen it only when your measurements contradict it, and say so. Scan's
-silence proves nothing: check every `rejected` option and `migrate_when` against the code yourself.
+silence proves nothing: check every `rejected` option and its `migrate_when` against the code yourself.
 
 ## Evidence states
 
-States are evidence from our own builds, never a measure of age or popularity. Never call a pick "not mature".
+States are evidence from builds and production, never a measure of age or popularity. Never call a pick "not mature".
 
 | State | Use it |
 |---|---|
-| `adopted` | The default whenever its `when` matches. Apply it at full strength for the archetype the repo is |
-| `bake-off` | Only as a deliberate head-to-head. Build the same thing twice and compare. Say so when upside is high |
-| `watchlist` | Not a default. Name it when its `when` fits, with its trigger for a bake-off |
-| `rejected` | Never pick it. Where it exists, its removal is a call, citing the option's `why` |
+| `default` | The pick whenever its `when` matches. Apply it at full strength for the archetype the repo is |
+| `proven` | A valid pick, never a gap: keep it where it runs; pick it new only when its `when` fits better than the default's |
+| `experimental` | Not a default. Only as a deliberate head-to-head: build the same thing twice and compare |
+| `superseded` | Never pick it new. A repo on it keeps it until a trigger fires; its `superseded_by` names the target |
+| `rejected` | Never pick it. Where it exists, its removal is a call, citing the option's `why` and `migrate_when` |
+
+`--summary` shows only default and proven options, so the first read holds only what you may pick; the rest is one drill-down away. Only default and proven options carry `how:` (contract, traps, guide): read it before you wire one. States move on the Agent-First Scorecard (mechanical walls, agent loop speed and signal, frontier production proof, zero load-bearing ecosystem loss) behind a noise firewall: experimental and superseded picks never raise a question. Rules: `docs/lifecycle.md`, Option states.
 
 ## Never invent a default
 
-An area with no options, or no adopted option whose `when` fits, has no default. Say "Not stated in the
-catalogue." and give your judgment, labelled as yours, in the catalogue-gaps section. Never record that as a choice:
-`choice` is an option id in that area, or one of two words with a `reason`: `not-applicable` for an area this repo
-has no use for (scan stays silent unless the files show explicit contradicting evidence), or `outside-catalogue`, with
-`using:`, for an area it runs with tools the catalogue lacks. Never stretch an option that shares only some of its
-tools. A `recheck_when` reading "Not stated in the catalogue." does not erase the adopted pick whose `when` fits.
+An area with no options, or no default option whose `when` fits, has no default. Say "Not stated in the catalogue." and give your judgment, labelled as yours, in the catalogue-gaps section. Never record that as a choice: `choice` is an option id in that area, or one of two words with a `reason`: `not-applicable` for an area this repo
+has no use for (scan stays silent unless the files show explicit contradicting evidence), or `outside-catalogue`, with `using:`, for an area it runs with tools the catalogue lacks. Never stretch an option that shares only some of its tools. A `recheck_when` reading "Not stated in the catalogue." does not erase the default pick whose `when` fits.
 
 ## Full strength
 
@@ -119,8 +118,8 @@ decisions:
     reviewed_on: 2026-12-11
 ```
 
-`choice` is an option id from that area; a checklist area (`stack/secrets`, `verification/security`,
-`verification/verification`, `delivery/ci_gate`) lists every option it runs as `choices: [id, ...]`. `reason` is this
+`choice` is an option id from that area; a checklist area (`stack/secrets`, `verification/codebase`,
+`verification/security`, `verification/verification`, `delivery/ci_gate`) lists every option it runs as `choices: [id, ...]`. `reason` is this
 repo's evidence, one line, never the catalogue's `why` copied back. A choice with no reason keeps the question open.
 
 ## Boundaries

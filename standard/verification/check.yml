@@ -13,7 +13,7 @@ shifts:
 options:
   - id: vp-check
     name: "Vite+ check pipeline: oxfmt, oxlint and tsrs (the default type checker since Vite+ 1.7.0)"
-    state: adopted
+    state: default
     when: "Any JS/TS repo."
     why: >-
       One command runs the formatter, linter and type checker that Vite+ already ships, so local runs,
@@ -62,7 +62,7 @@ options:
     name: >-
       Python and shell check: one command runs the structural checks and the static ratchets, then the tests the
       changed files select
-    state: adopted
+    state: default
     when: "A Python or shell repo, such as a CLI, automation or operations repo."
     why: >-
       One entry point, run the same way by a developer, an agent and CI, first runs the fast structural checks
@@ -91,7 +91,7 @@ options:
     recheck_when: "The changed-file selection misses a failure that the full suite catches."
   - id: tanstack-intent
     name: "`@tanstack/intent`: a CLI that generates, validates and ships an Agent Skill beside an npm package."
-    state: bake-off
+    state: experimental
     when: >-
       The repo publishes a package whose documenting agent skill must stay in step with it.
     why: >-
@@ -107,13 +107,13 @@ options:
     recheck_when: "One package ships its skill through Intent and a rename fails the check."
   - id: ts-rust
     name: "`tsc-rs` (pingdotgg/ts-rust): a Rust port of the TypeScript 7 compiler."
-    state: watchlist
+    state: superseded
+    superseded_by: [vp-check]
     when: >-
       CI type-check time is the bottleneck and the repo can tolerate a port with open divergences.
     why: >-
       tsc-rs ports the TypeScript 7 compiler to Rust and its authors report 4.35x tsc 7's speed on a
-      project, which would cut the longest step in a CI gate. Not enough evidence yet to make it a
-      default: it had open compiler divergences and no commits for six weeks as of 8 Dec 2026, so its
+      project, which would cut the longest step in a CI gate. Superseded by `vp-check`, which ships tsrs as its default type checker: tsc-rs had open compiler divergences and no commits for six weeks as of 8 Dec 2026, so its
       output can differ from the compiler that gates the build.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (last push 28 Oct 2026; self-reported 4.35x)"
@@ -121,15 +121,40 @@ options:
       docs: "https://github.com/pingdotgg/ts-rust"
     recheck_when: "Commits resume and its diagnostics match tsc 7 on one repo."
   - id: bun-check
-    name: "Bun's built-in check for Bun-runtime repos"
-    state: watchlist
+    name: "Bun's built-in `bun check`, `bun lint` and `bun fmt`, for Bun-runtime repos"
+    state: proven
     when: "The repo is Bun-runtime."
     why: >-
-      A Bun-runtime repo already has Bun's built-in check, so adding Vite+ only to check would add a
-      second toolchain. Not enough evidence yet to make it a default: it has not been compared with vp
-      check on the same repo.
+      A Bun-runtime repo already has a type checker, linter and formatter in Bun 1.5, so adding Vite+ only to check
+      would add a second toolchain. `bun check` is a port of typescript-go that reports what `tsc` from TypeScript
+      7.1 reports. `bun lint` has 1,048 rules, 62 of them type-aware and run in process on the same checker, and
+      reads an existing `eslint.config.*`, `.eslintrc.*`, `.oxlintrc.json` or `oxlint.config.ts`. `bun fmt` is
+      Prettier-compatible and reads a Prettier or oxfmt config, and `bun test` runs test files written for Vitest.
+      It is not the default: there is no language server yet, rules from JavaScript plugins get only basic type
+      information, and this catalogue's Fallow and Effect-TSGO wiring targets Vite+ and Oxlint.
+    how:
+      contract: >-
+        Run `bun check`, `bun lint` and `bun fmt --check` in one script, called the same way by a developer, an
+        agent and CI, or `bun test --check` to type check before the tests run.
+      traps:
+        - >-
+          A `package.json` script named `check`, `lint`, `fmt` or `compile` runs instead of the built-in command;
+          pass `--no-script` for the built-in one.
+        - >-
+          `bun test` does not read `vitest.config.ts`: move its options (environment, setup files, globals) to the
+          `[test]` table in `bunfig.toml`, and browser mode, `bench` and in-source tests are not supported.
+        - >-
+          A JavaScript plugin rule that needs more than basic type information makes `bun lint` exit with code 2.
+        - >-
+          `bun check` moved from TypeScript 7.0 to 7.1 with no way back, so code that passed can get 7.1's new
+          errors; the editor's `typescript` package should match `process.versions.typescript`.
+      verified_on: "2026-12-19"
     signal:
-      source: "tsrs note; Vite+ docs (viteplus.dev)"
+      source: "Bun 1.5 release notes (18 Dec 2026); Matt, 19 Dec 2026: proven"
     pointers:
-      docs: "https://bun.com/docs/runtime/check"
-    recheck_when: "Not stated in the catalogue."
+      docs:
+        - "https://bun.com/docs/runtime/check"
+        - "https://bun.com/docs/lint"
+        - "https://bun.com/docs/format"
+      llms_txt: "https://bun.com/llms.txt"
+    recheck_when: "Bun ships a language server, or one Bun repo compares `bun lint` findings with vp check on the same code."

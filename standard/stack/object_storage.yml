@@ -4,20 +4,77 @@ domain: stack
 area: object_storage
 question: "Where should this repo store objects and files?"
 optional: true
+epoch: 2
+shifts:
+  - release: "0.60.0"
+    note: >-
+      `railway-buckets` joins `cloudflare-r2` as a default and `convex-file-storage` as proven, so a repo that recorded S3, a Railway bucket or Convex file storage as outside-catalogue records one of them instead.
+    wakes: [outside-catalogue]
 options:
   - id: cloudflare-r2
     name: "Cloudflare R2: presigned uploads straight from the client, or a read Worker with the Cache API."
-    state: bake-off
+    state: default
     when: >-
       The product stores user files or build artefacts and already deploys on Cloudflare.
     why: >-
       R2 speaks the S3 API and charges no egress, so a client can PUT to a presigned URL and read back
       through a Worker that serves byte ranges, conditional GETs and the Cache API. Uploads never pass
       through the Worker, so a large file costs no Worker CPU or memory, and `forceDestroy` stays off in
-      production so a teardown cannot delete user objects. Not enough evidence yet to make it a default:
-      no app has measured stored bytes and egress against a second provider.
+      production so a teardown cannot delete user objects. It is the default for an app that deploys on Cloudflare; an app on Railway keeps its objects in `railway-buckets`.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (R2 in every inspected production stack)"
     pointers:
       docs: "https://developers.cloudflare.com/r2/"
     recheck_when: "One app's stored bytes, egress and restore path are measured against a second provider."
+  - id: railway-buckets
+    name: "Railway Storage Buckets: private S3-compatible buckets in the app's Railway project."
+    state: default
+    when: "The product stores user files, uploads or backups and already deploys on Railway."
+    why: >-
+      A Railway bucket is private, S3-compatible object storage inside the same project as the services that use
+      it, so any S3 client works and Railway injects `BUCKET`, `ENDPOINT`, `REGION` and the access keys as
+      variables, with no external provider to wire up. A client reads or uploads a file through a presigned URL,
+      or a backend proxies it. Bucket egress and every S3 API call are free and storage is $0.015 per GB-month, so
+      serving files through presigned URLs costs storage only; a file sent through a service counts as that
+      service's egress. Server-side encryption, object versioning and object locks are not supported yet.
+    how:
+      contract: >-
+        Keep the bucket private, read and write it with an S3 client configured from the variables Railway
+        injects, and serve files to users through short-lived presigned URLs rather than through a service.
+      traps:
+        - >-
+          `RAILWAY_BUCKET_NAME` is the display name, not the S3 bucket name: pass `BUCKET` to the S3 client.
+        - >-
+          New Railway buckets use virtual-hosted-style URLs, but a bucket created before that change may need
+          path-style ones: set the client's addressing style to what the bucket's Credentials tab shows.
+        - >-
+          There is no object versioning or object lock, so a delete or overwrite is final: back up what cannot be
+          recreated.
+      verified_on: "2026-12-19"
+    signal:
+      source: "Matt, 19 Dec 2026: default; live check 19 Dec 2026: docs.railway.com Storage Buckets and CLI (`railway bucket`)"
+    pointers:
+      docs:
+        - "https://docs.railway.com/guides/storage-buckets"
+        - "https://docs.railway.com/reference/cli-api"
+      llms_txt: "https://docs.railway.com/llms.txt"
+    recheck_when: "Railway adds versioning, object locks or server-side encryption, or changes bucket pricing."
+  - id: convex-file-storage
+    name: "Convex File Storage, or Cloudflare R2 through the `@convex-dev/r2` component, for a Convex app."
+    state: proven
+    when: "The store is Convex and the app stores user files referenced from its documents."
+    why: >-
+      Convex stores a file and hands back an id that a document references, so uploads, metadata and deletes run in
+      the same mutations and actions as the rest of the app, with no second provider. Its URLs are bearer URLs that
+      do not expire, and an HTTP action that checks access per request returns at most 100 MiB. File storage is
+      priced per GB beyond the plan's included amount, so a media-heavy app compares that with R2, which charges no
+      egress; the `@convex-dev/r2` component stores files in R2 from the same mutations and actions and serves them
+      through Cloudflare. It is not the default: a large or public media library costs less in R2 or a Railway bucket.
+    signal:
+      source: "Matt, 19 Dec 2026: proven; live check 19 Dec 2026: docs.convex.dev/file-storage, convex.dev/components/cloudflare-r2, convex.dev/pricing"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/file-storage"
+        - "https://www.convex.dev/components/cloudflare-r2"
+        - "https://www.convex.dev/pricing"
+    recheck_when: "Convex changes file storage or bandwidth pricing, or adds expiring URLs."
