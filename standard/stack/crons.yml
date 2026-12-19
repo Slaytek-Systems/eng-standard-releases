@@ -15,15 +15,14 @@ shifts:
 options:
   - id: cloudflare-workers-crons
     name: "One Cloudflare Workers `scheduled` handler, a switch per task, with its own timeout and span."
-    state: bake-off
+    state: proven
     when: >-
       The app runs on Cloudflare Workers and needs platform-level prunes or periodic jobs.
     why: >-
       A `scheduled` handler runs on Cloudflare's cron triggers with no extra service, and a switch per task
       keeps each job isolated, so one slow prune cannot delay the others and each gets its own timeout and
       span. Idempotent platform prunes fit it; a per-tenant schedule does not, so that needs a Durable
-      Object plus a queue instead of an account-level trigger. Not enough evidence yet to make it a
-      default: no app has measured overlapping runs and a missed run's recovery.
+      Object plus a queue instead of an account-level trigger. It is not the default: no app has measured overlapping runs and a missed run's recovery.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (every inspected production stack uses `scheduled` crons)"
     pointers:
@@ -31,7 +30,7 @@ options:
     recheck_when: "One app's cron overlap and missed-run recovery are measured."
   - id: convex-scheduler
     name: "Convex scheduled functions and cron jobs, with the Crons component for schedules users set."
-    state: adopted
+    state: default
     when: "The store is Convex and a job runs on a fixed or user-set schedule."
     why: >-
       Convex runs cron jobs declared in `convex/crons.ts` and functions scheduled from a mutation, and a
@@ -47,7 +46,7 @@ options:
     recheck_when: "A Convex app measures a missed or doubled scheduled run."
   - id: systemd-user-timers
     name: "systemd user timers: one `.timer` and one oneshot `.service` per job, run by the service user's own manager."
-    state: adopted
+    state: default
     when: >-
       A Linux single-host server or operations repo whose jobs run on that host, not on a managed platform
       that has its own scheduler.

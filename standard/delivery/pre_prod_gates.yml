@@ -6,7 +6,7 @@ question: "Which pre-production gate should this repo use?"
 options:
   - id: tier-1
     name: "Tier 1: disposable local or CI container"
-    state: adopted
+    state: default
     when: "Pre-pilot or cost-conscious."
     why: >-
       A disposable local or CI container proves the change before it ships direct to production, behind a
@@ -21,7 +21,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: tier-2
     name: "Tier 2: ephemeral preview per Lander batch"
-    state: adopted
+    state: default
     when: "Paid web app or live SaaS."
     why: >-
       Paying users notice a broken deploy, so each lander batch gets an ephemeral preview, automated smoke
@@ -34,7 +34,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: tier-3
     name: "Tier 3: persistent staging plus canary or blue-green"
-    state: adopted
+    state: default
     when: "High-stakes or regulated, zero-downtime multi-service."
     why: >-
       A high-stakes or regulated system cannot absorb a bad deploy, so changes pass through persistent

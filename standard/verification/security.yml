@@ -10,7 +10,7 @@ options:
     name: >-
       pnpm 12 supply-chain settings: an explicit, strict minimum release age, `trustPolicy: no-downgrade`,
       an explicit `allowBuilds` list, and dependency skills left unapproved.
-    state: adopted
+    state: default
     when: "A repo installs npm packages with pnpm."
     why: >-
       A freshly published or compromised version is a common way into a build, and pnpm can refuse one
@@ -63,7 +63,7 @@ options:
     recheck_when: "pnpm renames a default, or a legitimate upgrade needs the release-age rule raised."
   - id: secrets-history-scan
     name: "betterleaks on commit, the same scan required in CI, and one history scan per repo."
-    state: adopted
+    state: default
     when: "Any repo with a git history and a CI gate."
     why: >-
       A secret that reaches a commit stays in the history after the file changes, so a scan of the working
@@ -110,7 +110,7 @@ options:
     recheck_when: "The scanner stops shipping releases, or CI cannot run it on every pull request."
   - id: authz-boundary-tests
     name: "Deny-by-default authorization tests at each server boundary, asserting the refusal and no side effect."
-    state: adopted
+    state: default
     when: "Any app with signed-in users or tenant-scoped data."
     why: >-
       A permission check that answers wrongly rarely shows up in a happy-path test, so each boundary gets
@@ -146,7 +146,7 @@ options:
     recheck_when: "A new boundary, role or tenant scope has no denial test."
   - id: agent-skill-integrity
     name: "Hash-pinned agent skills, a SARIF skill scan in CI, and the OWASP Agentic Skills Top 10 as the checklist."
-    state: bake-off
+    state: experimental
     when: >-
       A repo ships or loads agent skills, including skills inside dependencies.
     why: >-
@@ -164,14 +164,13 @@ options:
     recheck_when: "One repo scans its skills on every pull request and a changed hash fails the gate."
   - id: zizmor-workflow-scan
     name: "Verify npm provenance for public packages, on top of the SHA pins and zizmor check in `delivery/ci_gate`."
-    state: bake-off
+    state: proven
     when: >-
       A public GitHub repo publishes a public npm package through a trusted publisher.
     why: >-
       A consumer cannot tell from a package alone which source and workflow built it. npm can attach
       provenance that lets consumers verify which workflow built a public package, so a release built outside
-      that workflow stands out. Trial verification of the published attestation before requiring it. Not
-      enough evidence yet to make it a default: no repo has moved a publish to a trusted publisher and checked
+      that workflow stands out. Trial verification of the published attestation before requiring it. It is not the default: no repo has moved a publish to a trusted publisher and checked
       the attestation.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (SHA pins plus zizmor; npm OIDC with provenance)"
@@ -182,7 +181,7 @@ options:
     recheck_when: "One repo runs zizmor on every pull request and publishes with a trusted publisher."
   - id: install-firewall
     name: "An install-time package firewall: Socket Firewall Free (`sfw`) or Aikido Safe Chain."
-    state: bake-off
+    state: experimental
     when: "A repo installs npm packages on developer machines, agent sandboxes or CI."
     why: >-
       A malicious package does its damage at install time, through an install script or code it fetches on
@@ -201,7 +200,7 @@ options:
     recheck_when: "One repo runs a firewall on every install for a month and counts blocks and false positives."
   - id: aikido-platform
     name: "Aikido: one platform for dependency, code, secrets, IaC, container and cloud scanning, with an MCP server."
-    state: bake-off
+    state: experimental
     when: >-
       A team wants one hosted security scanner across code and cloud, not separate tools.
     why: >-
@@ -216,17 +215,17 @@ options:
       docs:
         - "https://www.aikido.dev/"
         - "https://www.aikido.dev/pricing"
-    recheck_when: "One repo trials it and compares its findings with the adopted scans."
+    recheck_when: "One repo trials it and compares its findings with the default scans."
   - id: osv-scanner
     name: "OSV-Scanner: a pull-request check that reports the vulnerabilities a change adds to its lockfiles."
-    state: bake-off
+    state: proven
     when: >-
       A repo with lockfiles wants a newly added known-vulnerable dependency to fail its pull request.
     why: >-
       A full dependency scan on every pull request reports old findings the change cannot fix, so the check is
       ignored. The reusable pull-request workflow in `google/osv-scanner-action` scans the target
       branch and the pull request and reports the vulnerabilities the pull request adds; a failing check blocks
-      merging when it is a required status check. Not enough evidence yet to make it a default.
+      merging when it is a required status check.
     signal:
       source: "Research 12 Dec 2026: agentic-era security forensics (OSV-Scanner v2.7.1 reusable pull-request workflow)"
     pointers:
@@ -237,7 +236,7 @@ options:
     recheck_when: "One repo runs the pull-request scan as a required check for a month."
   - id: uv-supply-chain-defaults
     name: "uv supply-chain settings: a relative `exclude-newer` window in `pyproject.toml` and OSV-Scanner on `uv.lock`."
-    state: bake-off
+    state: proven
     when: "A repo installs Python packages with uv and commits `uv.lock`."
     why: >-
       A freshly published or compromised release is a common way into a build. uv's `exclude-newer`, set to a
@@ -248,7 +247,7 @@ options:
       days, hours or weeks, never months or years; and `false` under `exclude-newer-package` exempts a package
       for good, so an exemption written to unblock one upgrade outlives it. OSV-Scanner reads `uv.lock`, so the
       same check that gates a JavaScript lockfile can fail a pull request that adds a known-vulnerable Python
-      package. Not enough evidence yet to make it a default.
+      package.
     signal:
       source: "Research 18 Dec 2026: uv 0.13.4 settings reference and OSV-Scanner supported lockfiles"
     pointers:
@@ -259,13 +258,13 @@ options:
     recheck_when: "One Python repo enables `exclude-newer` and gates `uv.lock` with `osv-scanner` in CI."
   - id: cargo-deny
     name: "cargo-deny: RustSec advisories, banned crates, licenses and allowed sources checked from one deny.toml."
-    state: bake-off
+    state: proven
     when: >-
       A Rust repo with a `Cargo.lock`.
     why: >-
       A Rust dependency graph can pull in a crate with a security advisory, a license the project cannot ship, or
       a crate from an unexpected registry or git source. cargo-deny checks advisories, bans, licenses and sources
-      against one `deny.toml`, so one CI step covers all four. Not enough evidence yet to make it a default.
+      against one `deny.toml`, so one CI step covers all four.
     signal:
       source: "Research 12 Dec 2026: agentic-era security forensics (cargo-deny 0.22.3)"
     pointers:
@@ -275,7 +274,7 @@ options:
     recheck_when: "One Rust repo runs it on every pull request."
   - id: agent-trust-boundary
     name: "An agent trust boundary: base-branch instructions in CI, a hidden-character check on changed text, and tool scopes set outside the model."
-    state: bake-off
+    state: proven
     when: >-
       An agent reads pull requests, issues, skills or tool results written outside the team.
     why: >-
@@ -287,8 +286,7 @@ options:
       first: Zed's agent asked before editing `.zed/settings.json` but not before editing an in-repo symlink to it,
       so a prompt-injected edit to `hello.txt` could change its MCP or LSP configuration and run code
       (GHSA-v428-q8gr-cfpg); reject in-repo symlinks that resolve into agent or editor configuration, such as
-      `.zed/`, `.cursor/`, `.claude/`, `.codex/`, `.mcp.json` or `AGENTS.md`. Not enough evidence yet to make it a
-      default.
+      `.zed/`, `.cursor/`, `.claude/`, `.codex/`, `.mcp.json` or `AGENTS.md`.
     signal:
       source: "Research 12 Dec 2026: agentic-era security forensics (GitHub MCP prompt injection, malicious ClawHub skills); Zed symlink advisory GHSA-v428-q8gr-cfpg (11 Dec 2026)"
     pointers:
@@ -299,14 +297,14 @@ options:
     recheck_when: "One repo runs all three checks on every pull request an agent reviews."
   - id: opengrep
     name: "Opengrep: self-hosted SAST that runs Semgrep-format rules."
-    state: watchlist
+    state: proven
     when: >-
       A repo must run static application security testing without sending code to a vendor.
     why: >-
       Static application security testing matches code against rules for known flaw patterns, such as
       injection and unsafe deserialisation. Opengrep is an LGPL-2.1 fork that runs Semgrep-format rules
       entirely on the repo's own runner, so no code leaves it. Since 2.1.0 it no longer reads `.gitignore`, so paths
-      to skip go in `.semgrepignore`. Not enough evidence yet to make it a default: no repo has measured its
+      to skip go in `.semgrepignore`. It is not the default: no repo has measured its
       false-positive rate against the boundary tests that already guard authorization.
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (Opengrep, LGPL-2.1)"
@@ -315,7 +313,7 @@ options:
     recheck_when: "A customer or audit requires SAST with no vendor."
   - id: sandchest
     name: "Sandchest: an LLM attacker that threat-models a repo and backs each finding with a runnable proof."
-    state: watchlist
+    state: experimental
     when: >-
       A team wants an automated attacker's view of a repo as advisory input, never a merge gate.
     why: >-

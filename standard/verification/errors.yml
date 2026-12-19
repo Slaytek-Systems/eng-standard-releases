@@ -6,7 +6,7 @@ question: "How should this repo model and surface errors?"
 options:
   - id: effect-tagged-errors
     name: "Data.TaggedError / Schema.TaggedError at domain boundaries."
-    state: adopted
+    state: default
     when: Any JS/TS app or service.
     why: >-
       Each failure is a tagged class in the function's error type. Expected failures stay in the `Effect`

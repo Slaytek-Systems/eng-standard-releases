@@ -21,7 +21,7 @@ options:
       tests for non-stateful logic; statechart (TLA+ / TLC) for high-risk flows (merge gates,
       billing, auth, sync). Bend2 is an optional lane. Prefer verifications over mindless unit
       tests.
-    state: adopted
+    state: default
     when: "Any repo that needs runtime proof of its domain and service code."
     why: >-
       @effect/vitest runs Effect code with test `Layer`s and TestClock, so retries and timeouts test in
@@ -46,7 +46,7 @@ options:
       e2e (e2e.com, Apache-2.0): one TypeScript end-to-end runner for web, mobile, Electron, HTTP APIs and
       visual snapshots, with deterministic locators, cached self-healing agent steps, decision models,
       `defineService` and `defineTool`, `e2e mcp` and `e2e explore`.
-    state: adopted
+    state: default
     when: >-
       Any repo with a UI, HTTP API, mobile or Electron app, or an end-to-end user journey to prove against
       a running app.
@@ -107,7 +107,7 @@ options:
       assertions outweighs what deterministic locators catch.
   - id: pytest-hypothesis
     name: "Python proof: pytest, pytest-xdist with at most 4 workers, and Hypothesis property tests"
-    state: adopted
+    state: default
     when: "A Python repo, such as a CLI, automation or operations repo."
     why: >-
       pytest runs plain `assert` tests with fixtures and no class boilerplate. pytest-xdist spreads them across
@@ -140,7 +140,7 @@ options:
     recheck_when: "A faster runner such as karva covers the repo's fixtures and plugins."
   - id: karva
     name: "karva: a Python test framework written in Rust that runs tests in parallel"
-    state: watchlist
+    state: experimental
     when: "A Python repo whose pytest suite is slow enough that the runner itself is the cost."
     why: >-
       karva aims to be a faster alternative to pytest and unittest, running tests in parallel from a Rust
@@ -155,7 +155,7 @@ options:
     recheck_when: "karva leaves alpha, or runs a real pytest suite here with the same results."
   - id: tanstack-oracles
     name: "TanStack Oracles: property, model and mutation testing, plus an `oracle-gaps` CLI."
-    state: watchlist
+    state: experimental
     when: >-
       A repo must find production behaviour no test judges, not just raise a coverage number.
     why: >-
@@ -170,7 +170,7 @@ options:
     recheck_when: "It reaches a 0.1 or later release with a green `main`, or a repo runs `oracle-gaps` on a real codebase."
   - id: apalache
     name: "Apalache"
-    state: watchlist
+    state: proven
     when: "A TLC model runs out of time or memory."
     why: >-
       Apalache checks TLA+ specs with a symbolic solver, which can cover state spaces too large for TLC's
@@ -183,11 +183,11 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: alloy
     name: "Alloy"
-    state: watchlist
+    state: proven
     when: "The risk sits in a data model or permission rules, not in a step-by-step flow."
     why: >-
       Alloy finds counterexamples in models of structures and relations, which suits data models and
-      permission rules more than step-by-step flows. Not enough evidence yet to make it a default: no
+      permission rules more than step-by-step flows. It is not the default: no
       measured case shows it catching what TLA+ and property tests miss, so it needs a budget before use.
     signal:
       source: "Layer 4 decision (27 Nov 2026)"
@@ -196,7 +196,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: bend2
     name: "Bend2"
-    state: watchlist
+    state: experimental
     when: >-
       An optional lane for niche pure-logic or state kernels where mathematical proof pays off, such as
       gate logic or billing math.
@@ -211,14 +211,13 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: hidden-acceptance-tests
     name: "Hidden acceptance tests"
-    state: watchlist
+    state: proven
     when: "A repo wants acceptance tests the builder cannot read."
     why: >-
       Withholding the tests reduces the chance a builder targets specific assertions. StrongDM's Software
       Factory describes the holdout pattern: end-to-end scenarios often stored outside the codebase, like a
       holdout set in model training, so a builder cannot lazily rewrite them to match its code. Storing them
-      elsewhere does not by itself stop a builder that can write there. Not enough evidence yet to pick a
-      mechanism: none has been shown to keep the tests hidden from the builder.
+      elsewhere does not by itself stop a builder that can write there. It is not the default, and no mechanism is picked: none has been shown to keep the tests hidden from the builder.
     signal:
       source: "Layer 4 decision (27 Nov 2026); StrongDM Software Factory write-up, read 10 Dec 2026"
     pointers:
@@ -226,7 +225,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: tear
     name: "Tear (deterministic simulation & model-based testing)"
-    state: watchlist
+    state: experimental
     when: >-
       Stateful, concurrent or distributed Effect v4, Cloudflare Workers/DO or browser apps needing
       deterministic simulation and shrunk replay of real code.

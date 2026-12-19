@@ -7,7 +7,7 @@ optional: true
 options:
   - id: cloudflare-workers-alchemy
     name: "Cloudflare Workers + Alchemy 2"
-    state: adopted
+    state: default
     when: "The app is an edge workload."
     why: >-
       Cloudflare Workers run in V8 isolates close to users, so cold starts are short and latency-sensitive
@@ -63,7 +63,7 @@ options:
       covers the bindings the repo declares in Alchemy.
   - id: voidzero-void
     name: "Void (voidzero-dev/void, v1.13.1): a Vite full-stack framework with a self-hostable Cloudflare Workers platform."
-    state: bake-off
+    state: experimental
     when: >-
       An edge app wants Vite for the client and Workers for the backend, with routes, jobs and storage in
       one framework.

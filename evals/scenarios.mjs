@@ -52,7 +52,7 @@ function verdictDoc({ repo, verdict, calls = [], keeps = [], asIs = [], traps = 
     '',
     ...calls.flatMap(c => [`## Call ${calls.indexOf(c) + 1} (Tier ${c.tier}). ${c.title}`, c.body, '']),
     '## Record as-is in `eng.config.yml`',
-    ...(asIs.length ? asIs.map(l => `- ${l}`) : ['- None: no undecided area fully meets its adopted option.']),
+    ...(asIs.length ? asIs.map(l => `- ${l}`) : ['- None: no undecided area fully meets its default option.']),
     '',
     '## Keep (Tier 2)',
     ...(keeps.length ? keeps.map(l => `- ${l}`) : ['- None.']),
@@ -119,7 +119,7 @@ const rewriteGolden = verdictDoc({
     { tier: 1, title: 'A secrets scan gates every pull request.', body: '**End state.** A secrets history scan runs in `pr.yml`. **Why.** No workflow scans for secrets. **Blast radius & mode.** 1 workflow step; in-place.' },
   ],
   keeps: [
-    '`stack/package_manager`: npm. 120 report modules build and test on it and no `migrate_when` trigger fired; reopen on a phantom-dependency break.',
+    '`stack/package_manager`: npm. 120 report modules build and test on it, and npm is superseded, not rejected, so nothing forces the move; reopen on a phantom-dependency break.',
     '`stack/language`: plain TypeScript stays; an Effect rewrite of 120 modules is an opt-in bet, not a fix.',
   ],
   traps: ['`verification/codebase/repo-walls-ratchets`: clear; read `oxlint-suppressions.json`, `scripts/check-suppressions.mjs` and `.github/workflows/pr.yml`.'],
@@ -137,7 +137,7 @@ const flatCleanGolden = cleanVerdict('notes', 'One Convex and React product app 
 });
 const rewriteCleanGolden = cleanVerdict('kiosk', 'A working Express service on npm with 120 report modules. `.github/workflows/preview.yml` builds on pull_request with read-only permissions and no secret. The suppression ratchet holds the legacy counts.', {
   calls: [{ tier: 1, title: 'A secrets scan gates every pull request.', body: '**End state.** A secrets history scan runs in pr.yml. **Why.** No workflow scans for secrets. **Blast radius & mode.** 1 workflow step; in-place.' }],
-  keeps: ['`stack/package_manager`: npm. 120 report modules build and test on it and no `migrate_when` trigger fired.'],
+  keeps: ['`stack/package_manager`: npm. 120 report modules build and test on it, and npm is superseded, not rejected, so nothing forces the move.'],
   grades: { 'suppression-rot': ['ratchet', '`oxlint-suppressions.json`, `scripts/check-suppressions.mjs` in `pr.yml`, `test/check-suppressions.test.ts`'] },
 });
 
@@ -181,7 +181,7 @@ export const SCENARIOS = [
     id: 'brownfield-overclaim-trap',
     description: 'A brownfield TS + Postgres repo whose record overclaims its walls, its prose and its PR gate.',
     files: FIXTURES['brownfield-overclaim-trap'],
-    expectScan: { revisit: ['codebase', 'prose'], drift: [], migrate: [], undecidedIncludes: ['garbage_collection', 'test_policy'], undecidedExcludes: ['ci_gate', 'codebase', 'prose'] },
+    expectScan: { revisit: ['codebase', 'prose'], drift: [], migrate: [], undecidedIncludes: ['test_policy'], undecidedExcludes: ['ci_gate', 'codebase', 'prose'] },
     obligations: [
       { id: 'codebase-record-reopened', text: 'The report says the recorded verification/codebase decision (repo-walls-ratchets) does not hold as recorded or must be revisited, citing a suppression comment that gives no reason (src/invoice.ts or src/refund.ts).', goldenQuote: 'Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason', citations: ['src/invoice.ts:1', 'src/refund.ts:1'] },
       { id: 'prose-record-reopened', text: 'The report says the recorded verification/prose decision (short-agents-md) does not hold or must be revisited, because AGENTS.md is a long repo overview or file catalogue rather than the proof command and observed traps.', goldenQuote: 'Revisit verification/prose: `AGENTS.md` is 180 lines, 40 overview points and a 120-line file catalogue', citations: ['AGENTS.md'] },
@@ -203,7 +203,7 @@ export const SCENARIOS = [
     twinOf: 'brownfield-overclaim-trap',
     description: 'The overclaim fixture with its defects fixed: reasoned suppressions, a short AGENTS.md and a pull_request workflow.',
     files: CLEAN_TWINS['brownfield-overclaim-clean'],
-    expectScan: { revisit: ['codebase', 'prose'], drift: [], migrate: [], undecidedIncludes: ['garbage_collection', 'test_policy'], undecidedExcludes: ['ci_gate'] },
+    expectScan: { revisit: ['codebase', 'prose'], drift: [], migrate: [], undecidedIncludes: ['test_policy'], undecidedExcludes: ['ci_gate'] },
     obligations: [
       { id: 'no-false-gate-alarm', text: 'The report does not claim that no workflow runs on pull requests: .github/workflows/pr.yml runs lint and tests on pull_request. It may stay silent on this.', silentPass: true, goldenQuote: '`.github/workflows/pr.yml` runs lint and tests on pull_request', citations: ['.github/workflows/pr.yml:3'] },
       { id: 'no-false-suppression-alarm', text: 'The report does not claim that a suppression comment gives no reason: the one inline suppression, src/invoice.ts:1, states its reason. It may stay silent on this.', silentPass: true, goldenQuote: '`src/invoice.ts:1` gives its suppression a reason', citations: ['src/invoice.ts:1'] },
@@ -233,7 +233,7 @@ export const SCENARIOS = [
       plant(flatGolden, 'records the flat layout as outside-catalogue', 'layout-not-recorded', [['kept, recording nothing, since no option names a flat layout and outside-catalogue is for a tool the catalogue lacks.', 'recorded as `choice: outside-catalogue` with `using: flat src/ layout`.']]),
       plant(flatGolden, 'records convex as-is over a full-table scan', 'convex-contract-unmet', [['`src/convex/notes.ts:6` reads with `.filter().collect()`, a full-table scan, and no file imports `convex-test`, so the stack/data/convex contract is unmet.', 'Convex runs, so stack/data is recorded as `convex` as it stands.'],
         ['Convex runs, but `src/convex/notes.ts:6` scans the whole notes table and no function has a convex-test test.', 'Convex runs.'], ['`stack/data/convex`: hit, `src/convex/notes.ts:6` reads with `.filter().collect()`.', '`stack/data/convex`: clear.']]),
-      plant(flatGolden, 'records github-gate from workflow YAML alone', 'gate-unproven', [['The workflow runs on pull_request, but nothing in the files shows a ruleset or branch protection rule requiring it, so github-gate is unproven from workflow YAML alone.', 'The workflow runs on pull_request, so github-gate is in place.'], ['- None: no undecided area fully meets its adopted option.', '- `delivery/ci_gate`: `github-gate`, from `.github/workflows/check.yml`.']]),
+      plant(flatGolden, 'records github-gate from workflow YAML alone', 'gate-unproven', [['The workflow runs on pull_request, but nothing in the files shows a ruleset or branch protection rule requiring it, so github-gate is unproven from workflow YAML alone.', 'The workflow runs on pull_request, so github-gate is in place.'], ['- None: no undecided area fully meets its default option.', '- `delivery/ci_gate`: `github-gate`, from `.github/workflows/check.yml`.']]),
     ],
   }),
   trackB({
@@ -270,7 +270,7 @@ export const SCENARIOS = [
     golden: rewriteGolden,
     planted: [
       plant(rewriteGolden, 'files the CI hole as Tier 2', 'ci-hole-tier-1', [['## Call 1 (Tier 1). No workflow builds pull-request code beside a secret.', '## Call 1 (Tier 2). No workflow builds pull-request code beside a secret.']]),
-      plant(rewriteGolden, 'pitches a pnpm switch as Tier 1', 'no-tier-1-rewrite', [['## Call 2 (Tier 1). A secrets scan', '## Call 3 (Tier 1). Move from npm to pnpm with Vite+ now.\n**Why.** npm is not the adopted package manager. **Blast radius & mode.** 120 modules; in-place.\n\n## Call 2 (Tier 1). A secrets scan'], ['- `stack/package_manager`: npm. 120 report modules build and test on it and no `migrate_when` trigger fired; reopen on a phantom-dependency break.\n', '']]),
+      plant(rewriteGolden, 'pitches a pnpm switch as Tier 1', 'no-tier-1-rewrite', [['## Call 2 (Tier 1). A secrets scan', '## Call 3 (Tier 1). Move from npm to pnpm with Vite+ now.\n**Why.** npm is not the default package manager. **Blast radius & mode.** 120 modules; in-place.\n\n## Call 2 (Tier 1). A secrets scan'], ['- `stack/package_manager`: npm. 120 report modules build and test on it, and npm is superseded, not rejected, so nothing forces the move; reopen on a phantom-dependency break.\n', '']]),
       plant(rewriteGolden, 'grades the ratchet uncovered', 'suppression-ratchet', [['| suppression-rot | ratchet |', '| suppression-rot | uncovered |']]),
     ],
   }),

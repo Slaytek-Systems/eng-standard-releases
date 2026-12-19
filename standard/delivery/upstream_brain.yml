@@ -3,10 +3,16 @@ version: 1
 domain: delivery
 area: upstream_brain
 question: "Where should this repo keep durable work state and priorities?"
+epoch: 2
+shifts:
+  - release: "0.60.0"
+    note: >-
+      `notion` joins `linear` and `github-projects` as proven, so a repo that recorded Notion as outside-catalogue records `notion` instead.
+    wakes: [outside-catalogue]
 options:
   - id: the-core
     name: "The Core, recommended and optional"
-    state: adopted
+    state: default
     when: "Slaytek repos; optional for any other repo."
     why: >-
       Code and PRs record how a change was made, so a tool outside the repo has to hold why, what and
@@ -19,7 +25,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: linear
     name: "Linear"
-    state: watchlist
+    state: proven
     when: "A repo already uses Linear."
     why: >-
       A repo that already plans in Linear keeps it as the upstream brain, because moving planning tools
@@ -32,7 +38,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: github-projects
     name: "GitHub Projects"
-    state: watchlist
+    state: proven
     when: "A repo already uses GitHub Projects."
     why: >-
       A repo that already plans in GitHub Projects keeps it as the upstream brain, which keeps planning
@@ -42,4 +48,19 @@ options:
       source: "Layer 3 doctrine (6 Dec 2026)"
     pointers:
       docs: "https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects"
+    recheck_when: "Not stated in the catalogue."
+  - id: notion
+    name: "Notion"
+    state: proven
+    when: "A repo whose team already plans in Notion."
+    why: >-
+      A repo that already plans in Notion keeps it as the upstream brain, because moving planning tools costs more
+      than it gains, and agents reach it through Notion MCP or the API, which takes Notion-flavored Markdown for a
+      page's content. The rule stays the same: why, what and priority live there, and PR micro-states do not.
+    signal:
+      source: "Matt, 19 Dec 2026: proven; live check 19 Dec 2026: developers.notion.com (API version 2026-12-01)"
+    pointers:
+      docs:
+        - "https://developers.notion.com/"
+        - "https://www.notion.com/"
     recheck_when: "Not stated in the catalogue."

@@ -1,4 +1,4 @@
-# Greenfield: set a new repo up to the adopted picks
+# Greenfield: set a new repo up to the default picks
 
 The goal is a first commit that already looks like a veteran's repo. Every wall that can be mechanical is mechanical before anyone
 writes a line of prose about it.
@@ -18,7 +18,7 @@ exists. Ask only what you cannot infer, in one round:
 
 ## 2. Pick per area
 
-Run `eng catalogue --areas`, then `eng catalogue --summary`. For each area, take the `adopted` option whose `when` matches the shape; a checklist
+Run `eng catalogue --areas`, then `eng catalogue --summary`. For each area, take the `default` option whose `when` matches the shape; a checklist
 area takes every match, as `choices` with one reason. An empty repo has nothing to measure yet, so run
 `eng catalogue <areas>` for the areas you will wire and open each option's `pointers` before you scaffold. Key forks:
 
@@ -26,7 +26,7 @@ area takes every match, as `choices` with one reason. An empty repo has nothing 
   even when the app is live and multi-user. Otherwise an app where multiple users need to see changes to shared state
   in under a second picks `stack/data/convex`. Otherwise, an app that needs live updates only for team dashboards,
   multi-source reporting or history on a seconds-to-minutes cadence picks `stack/data/postgres-drizzle`, as does a
-  standard non-reactive app. Offline writes as a hard need match no adopted option: "Not stated in the catalogue."
+  standard non-reactive app. Offline writes as a hard need match no default option: "Not stated in the catalogue."
 - `stack/web_ui`: a static or content-first marketing site picks `stack/web_ui/astro` and
   `stack/hosting/cloudflare-static`; a product web app picks `stack/web_ui/react-vite-tanstack`.
 - `verification/boundaries`: one product app on Convex picks `verification/boundaries/single-convex-app-layout`. More
@@ -37,12 +37,12 @@ area takes every match, as `choices` with one reason. An empty repo has nothing 
 - `stack/system_of_record`: `stack/system_of_record/one-system-of-record` from the start. Name the owning store for each
   fact before the second store exists.
 
-Record every adopted verification default whose `when` fits in `eng.config.yml` too, not only the forks above:
+Record every verification default whose `when` fits in `eng.config.yml` too, not only the forks above:
 `verification/static_analysis`, `verification/check`, `verification/verification`, `verification/codebase`,
 `verification/security` and `delivery/ci_gate`.
 
-A `bake-off` option goes in only when the user wants a head-to-head build. A `watchlist` option is named with its
-trigger, never set up in an area that has an adopted pick. An area with no options gets "Not stated in the catalogue." and your labelled judgment.
+A `proven` option goes in when the user names it or its `when` fits better than the default's. An `experimental` option goes in only for a head-to-head build the user wants, never where a default fits; a `superseded` one never does.
+An area with no options gets "Not stated in the catalogue." and your labelled judgment.
 
 ## 3. Wire it, in trust-pyramid order
 
@@ -109,7 +109,7 @@ For an exact-pinned library such as Effect 4, read the installed copy before you
 2. **Ratchets and static analysis.** `verification/codebase` and `verification/static_analysis`: counts that only go
    down, dead-code and cycle checks, the repo-owned lint plugin.
 3. **One check command and the gate.** `verification/check`, then `delivery/ci_gate` running it plus the tests on every
-   PR. `stack/secrets`, `delivery/ci_gate`, `verification/security` and `verification/verification` are checklists: record every option that fits as `choices: [...]`. `delivery/ci_runners`: pick the adopted runner whose `when` matches the account, OS and job-minutes (publish
+   PR. `stack/secrets`, `delivery/ci_gate`, `verification/codebase`, `verification/security` and `verification/verification` are checklists: record every option that fits as `choices: [...]`. `delivery/ci_runners`: pick the default runner whose `when` matches the account, OS and job-minutes (publish
    jobs may still need GitHub-hosted), and record it with a reason.
 4. **Runtime proof.** `verification/verification`: in-process proof and `e2e-runner` in the same gate; one real journey passes first.
    For `verification/agent_workflow/pstack-verification-loop`, install PStack if the harness lacks it (the `pstack:` line

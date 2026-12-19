@@ -19,7 +19,7 @@ options:
       change; no repo overview or file catalogue. A rule that repeats is promoted to a check or hook and then
       deleted from the prose. CLAUDE.md contains @AGENTS.md. One canonical skills/ folder, symlinked into
       whichever harness folders the repo uses.
-    state: adopted
+    state: default
     when: "Any repo that agents work in."
     why: >-
       A harness that loads AGENTS.md pays for each line in every session. A study of context files found they

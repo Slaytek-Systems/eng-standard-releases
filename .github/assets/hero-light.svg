@@ -19,43 +19,44 @@
 
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" transform="translate(34, 192)">
     <circle cx="5" cy="-4" r="4" fill="#1D8A56"/>
-    <text x="15" y="0" fill="#2A302C">adopted</text>
+    <text x="15" y="0" fill="#2A302C">default</text>
 
-    <circle cx="88" cy="-4" r="4" fill="none" stroke="#B67810" stroke-width="1.5"/>
-    <path d="M 88 -8 A 4 4 0 0 1 88 0 Z" fill="#B67810"/>
-    <text x="98" y="0" fill="#2A302C">bake-off</text>
+    <circle cx="76" cy="-4" r="4" fill="none" stroke="#1D8A56" stroke-width="1.5"/>
+    <text x="86" y="0" fill="#2A302C">proven</text>
 
-    <circle cx="176" cy="-4" r="4" fill="none" stroke="#686E66" stroke-width="1.5"/>
-    <text x="186" y="0" fill="#596058">watchlist</text>
+    <circle cx="141" cy="-4" r="4" fill="none" stroke="#B67810" stroke-width="1.5"/>
+    <path d="M 141 -8 A 4 4 0 0 1 141 0 Z" fill="#B67810"/>
+    <text x="151" y="0" fill="#2A302C">experimental</text>
 
-    <text x="264" y="0" fill="#C62B30" font-weight="700">✕</text>
-    <text x="278" y="0" fill="#2A302C">rejected</text>
+    <circle cx="246" cy="-4" r="4" fill="none" stroke="#686E66" stroke-width="1.5" stroke-dasharray="2 1.5"/>
+    <text x="256" y="0" fill="#596058">superseded</text>
+
+    <text x="334" y="0" fill="#C62B30" font-weight="700">✕</text>
+    <text x="348" y="0" fill="#2A302C">rejected</text>
   </g>
 
   <line x1="448" y1="28" x2="448" y2="204" stroke="#D8D2C5" stroke-width="1"/>
 
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">
-    <text x="472" y="46" fill="#686E66">$ eng catalogue --summary</text>
-
-    <circle cx="477" cy="74" r="3.5" fill="#1D8A56"/>
-    <text x="490" y="78" fill="#181C1A">stack/data/convex</text>
-    <text x="842" y="78" fill="#1D8A56" text-anchor="end">adopted</text>
-
-    <circle cx="477" cy="104" r="3.5" fill="#1D8A56"/>
-    <text x="490" y="108" fill="#181C1A">stack/language/typescript-effect</text>
-    <text x="842" y="108" fill="#1D8A56" text-anchor="end">adopted</text>
-
-    <circle cx="477" cy="134" r="3.5" fill="none" stroke="#B67810" stroke-width="1.4"/>
-    <path d="M 477 130.5 A 3.5 3.5 0 0 1 477 137.5 Z" fill="#B67810"/>
-    <text x="490" y="138" fill="#181C1A">stack/data/tanstack-db</text>
-    <text x="842" y="138" fill="#B67810" text-anchor="end">bake-off</text>
-
-    <circle cx="477" cy="164" r="3.5" fill="none" stroke="#686E66" stroke-width="1.4"/>
-    <text x="490" y="168" fill="#596058">stack/language/blood</text>
-    <text x="842" y="168" fill="#686E66" text-anchor="end">watchlist</text>
-
-    <text x="473" y="198" fill="#C62B30" font-weight="700">✕</text>
-    <text x="490" y="198" fill="#594F4D">delivery/release_cutting/no-tags</text>
-    <text x="842" y="198" fill="#C62B30" text-anchor="end">rejected</text>
+    <text x="472" y="46" fill="#686E66">$ eng catalogue --summary --all</text>
+    <circle cx="477" cy="70" r="3.5" fill="#1D8A56"/>
+    <text x="490" y="74" fill="#181C1A">stack/data/convex</text>
+    <text x="842" y="74" fill="#1D8A56" text-anchor="end">default</text>
+    <circle cx="477" cy="95" r="3.5" fill="#1D8A56"/>
+    <text x="490" y="99" fill="#181C1A">stack/language/typescript-effect</text>
+    <text x="842" y="99" fill="#1D8A56" text-anchor="end">default</text>
+    <circle cx="477" cy="120" r="3.5" fill="none" stroke="#1D8A56" stroke-width="1.4"/>
+    <text x="490" y="124" fill="#181C1A">stack/language/rust</text>
+    <text x="842" y="124" fill="#1D8A56" text-anchor="end">proven</text>
+    <circle cx="477" cy="145" r="3.5" fill="none" stroke="#B67810" stroke-width="1.4"/>
+    <path d="M 477 141.5 A 3.5 3.5 0 0 1 477 148.5 Z" fill="#B67810"/>
+    <text x="490" y="149" fill="#181C1A">stack/data/tanstack-db</text>
+    <text x="842" y="149" fill="#B67810" text-anchor="end">experimental</text>
+    <circle cx="477" cy="170" r="3.5" fill="none" stroke="#686E66" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+    <text x="490" y="174" fill="#596058">stack/package_manager/npm</text>
+    <text x="842" y="174" fill="#686E66" text-anchor="end">superseded</text>
+    <text x="473" y="199" fill="#C62B30" font-weight="700">✕</text>
+    <text x="490" y="199" fill="#594F4D">delivery/release_cutting/no-tags</text>
+    <text x="842" y="199" fill="#C62B30" text-anchor="end">rejected</text>
   </g>
 </svg>

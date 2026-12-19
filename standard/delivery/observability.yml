@@ -15,7 +15,7 @@ shifts:
 options:
   - id: axiom-sentry
     name: "Axiom + Sentry"
-    state: adopted
+    state: default
     when: "The app runs in production."
     why: >-
       Sentry groups reported exceptions by fingerprint and shows issues and regressions by release. Axiom lets you query logs and traces from instrumented
@@ -65,14 +65,13 @@ options:
       Cloudflare Workers, where Cloudflare observability applies.
   - id: cloudflare-observability
     name: "Cloudflare observability"
-    state: watchlist
+    state: proven
     when: >-
       The app runs only on Cloudflare Workers, where a second vendor would duplicate its logs and traces.
     why: >-
       Cloudflare observability shows logs and traces for Workers with no extra vendor, and Issues (open beta,
       free during the beta) groups Worker failures and can hand an issue to Claude Code, Cursor or Devin.
-      OpenTelemetry export, a separate feature, can send the same data to Axiom or Sentry. Not enough
-      evidence yet to make it a default: it covers only Cloudflare workloads, and its usage pricing started on
+      OpenTelemetry export, a separate feature, can send the same data to Axiom or Sentry. It is not the default: it covers only Cloudflare workloads, and its usage pricing started on
       1 Dec 2026.
     signal:
       source: "Layer 5 decision (27 Nov 2026)"

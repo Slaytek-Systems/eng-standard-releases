@@ -8,7 +8,7 @@ options:
     name: >-
       Effect 4 at an exact pin for cloud SaaS, Cloudflare edge, Convex real-time and local
       daemons.
-    state: adopted
+    state: default
     when: >-
       A backend is needed (pick the fitting archetype); a Convex backend adopting Effect uses
       convex-effect-adapter.
@@ -31,7 +31,7 @@ options:
       boundaries compiled to Convex validators, Data.TaggedError mapped to ConvexError with a
       code and a message, vendor integrations as live and test Effect Layers, and retries with
       Effect Schedule.
-    state: adopted
+    state: default
     when: "A Convex backend adopts Effect."
     why: >-
       Convex enforces its `v.*` validators in its Rust core, so they must stay; the adapter compiles each
@@ -55,7 +55,7 @@ options:
     recheck_when: "The first bundle-size proof on a real Convex deployment fails a Convex limit."
   - id: confect
     name: "Confect (@confect/core 11.1.0): a community-maintained Effect framework over the whole Convex API."
-    state: watchlist
+    state: experimental
     when: >-
       A Convex backend adopting Effect wants Effect over every function, not one owned adapter.
     why: >-
@@ -79,7 +79,7 @@ options:
       a second maintainer.
   - id: psychoscript
     name: "psychoscript (0.15.0): a confined, resumable JavaScript VM for model-authored code."
-    state: bake-off
+    state: experimental
     when: >-
       The product runs JavaScript a model or user wrote, against host functions the server picks.
     why: >-
@@ -96,10 +96,10 @@ options:
       docs:
         - "https://github.com/anomalyco/psychoscript"
         - "https://www.npmjs.com/package/psychoscript"
-    recheck_when: "One bake-off against `@tanstack/ai-isolate` measures isolation, resume and failure behaviour."
+    recheck_when: "One head-to-head against `@tanstack/ai-isolate` measures isolation, resume and failure behaviour."
   - id: tanstack-ai
     name: "TanStack AI (1.11.0), including its `@tanstack/ai-isolate` runtime packages."
-    state: watchlist
+    state: experimental
     when: >-
       A backend runs model-routed or model-authored code and wants sessions, adapters, tools and isolates
       in one library.

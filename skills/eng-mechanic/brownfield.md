@@ -8,7 +8,7 @@ decisive end state backed by numbers you measured, in landing order. A plan some
 - **Calls, not patches.** A call changes where something lives, who owns it, or what model the code runs on. "Rename
   this", "add a null check", "split this file" and lint findings are never a headline: only evidence under a call, or nothing.
 - **The evidence sets the count.** Usually 3 to 7 calls; one is right when one change resolves the evidence. Never add
-  a call to fill a quota; more than 7 means you are listing findings. Grouping 5 to 8 related differing adopted
+  a call to fill a quota; more than 7 means you are listing findings. Grouping 5 to 8 related differing default
   areas under one architectural call is expected, so the verdict stays 3 to 7 calls and under about 3,000 words.
 - **Decisive.** Each call states one end state. "They are bets, not options." No menus, no "consider".
 - **Measured.** Every claim has a count, a `path:line` or a `git log` figure you re-measured yourself; an earlier number is a lead.
@@ -21,7 +21,7 @@ decisive end state backed by numbers you measured, in landing order. A plan some
     `choice: outside-catalogue` with `using:` only for a tool the catalogue lacks; a layout no option names records nothing.
     Make it a call only when a `migrate_when` trigger fired, measured pain argues for it, or the owner asks. Any other
     `rejected` option in use is a Tier 2 removal call, never a keep.
-  - Greenfield repos and net-new modules take the adopted pick at full strength.
+  - Greenfield repos and net-new modules take the default pick at full strength.
 
 ## Diagnostic instincts
 
@@ -32,7 +32,7 @@ decisive end state backed by numbers you measured, in landing order. A plan some
   then weigh latest X, a rebuild onto the standard's Y, and current X as it is. A stale X against the current Y is no call.
 - **Two-sided calls, no rubber stamps.** Never record a legacy or divergent choice to reach `questions: 0`, and never
   push the standard by rote. Each major divergence is a call before hygiene. A `rejected` pattern's call is removal,
-  citing the catalogue's `why`. An unadopted framework gets "Move to Y because ..." or "Stay on X over Y because ...",
+  citing the catalogue's `why`. A framework that is neither a default nor a fitting proven option gets "Move to Y because ..." or "Stay on X over Y because ...",
   citing a measured repo fact and a live upstream one.
 
 ## 1. Work in four passes, and read the graph
@@ -42,8 +42,8 @@ decisive end state backed by numbers you measured, in landing order. A plan some
    current gap. Keep local install drift (stale `node_modules` against the lockfile) out of the calls: it is a reinstall.
    A `baseline pass:` line, or an `undecided, files already show an option` block, marks confirm-and-record areas, not gaps.
 1. **Inventory.** `eng scan`, `eng catalogue --areas`, `eng catalogue --summary`, then step 2. Take each count the scan prints; never count by hand.
-2. **Domain sweeps**, stack, then verification, then delivery: `eng catalogue <domain>`. For each adopted tool the repo
-   runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
+2. **Domain sweeps**, stack, then verification, then delivery: `eng catalogue <domain>`. For each default or proven tool
+   the repo runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
    and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call,
    and a *Traps checked* line naming the file that causes it (the script or workflow passing a flag, the env file).
    Where the harness can delegate, the sweeps may run as parallel read-only helpers.
@@ -53,14 +53,14 @@ decisive end state backed by numbers you measured, in landing order. A plan some
 
 Each `migrate` or `drift` question is a candidate call or evidence; in an `undecided` area the code decides what is true.
 **Record as-is only on a full match.** An undecided area goes under *Record as-is in `eng.config.yml`* only when the
-code, layout and enforcement already satisfy the adopted option's `name` and `how.contract`, never because its `when`
-fits. A flat `src/convex/` is not `verification/boundaries/single-convex-app-layout`, which needs `apps/web`,
+code, layout and enforcement already satisfy a default or proven option's `name` and its `how.contract` where it has
+one, never because its `when` fits. A flat `src/convex/` is not `verification/boundaries/single-convex-app-layout`, which needs `apps/web`,
 `packages/backend` and `packages/domain`. Workflow YAML alone is not `delivery/ci_gate/github-gate`, which needs an
-active ruleset or branch protection rule. A partial match differs from the adopted option: a call or a named step.
+active ruleset or branch protection rule. A partial match differs from that option: a call or a named step.
 Reopen any recorded decision whose `reason:` or choice the files contradict (a suppression with no reason under
 `repo-walls-ratchets`, an oversized `AGENTS.md` under `short-agents-md`): call it a revisit and cite the evidence. A
 reason after `--` on the suppression itself (`// oxlint-disable-next-line <rule> -- <reason>`) is a stated reason. Never
-keep an adopted tool as-is when its code breaks the option's `how.contract` (`.filter().collect()` on Convex is a Tier 1
+keep a default or proven tool as-is when its code breaks the option's `how.contract` (`.filter().collect()` on Convex is a Tier 1
 fix), and run `eng catalogue verification/boundaries` before calling a layout unlisted.
 An option eligible to record (never `rejected`) that the repo fully meets is recorded even when a call improves it.
 
@@ -94,7 +94,6 @@ line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each sch
 | Secrets in git history, with live validation | betterleaks | `verification/security/secrets-history-scan` |
 | Install-time supply chain | Socket Firewall Free (`sfw`) or Aikido Safe Chain | `verification/security/install-firewall` |
 | Repo-wide dependency, code, secrets and IaC scan | Aikido free tier | `verification/security/aikido-platform` |
-| A second reader on local changes | CodeRabbit CLI (`coderabbit review`, free and rate-limited) | `verification/human_review/coderabbit-cli` |
 | Convex deployment health: OCC conflict retries and permanent failures, transactions near or over the 16 MiB read and 32,000-document scan caps | `npx --no-install convex insights --json --deployment-name <name>`, naming the existing Cloud deployment (the fetch reads health data over a fixed recent window; `--details`) | `stack/data/convex` |
 
 `convex insights` runs only where `convex` is installed, the reviewer is logged in (`npx convex login`) and the deployment is on Convex Cloud: the CLI refuses a deploy or project key (exit 1, before it fetches insights), but a deployment's deploy key in `CONVEX_DEPLOY_KEY` (production or dev) set beside `CONVEX_OVERRIDE_ACCESS_TOKEN` fetches insights for the key's deployment and ignores the named one, so unset `CONVEX_DEPLOY_KEY` first; without `--deployment-name` (bare, or with `--prod`), resolving credentials can call Convex's provisioning endpoint; and a self-hosted backend has no insights data. Where any of that fails, record "deployment health unmeasured"; never count it as a pass.
@@ -102,7 +101,7 @@ line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each sch
 ## 3. Turn measurements into calls
 
 Group the evidence by the end state it argues for. Each group is a call. Map it to the catalogue by naming the area and
-the adopted option it lands on (`stack/system_of_record/one-system-of-record`, `stack/business_logic/versioned-domain-code`,
+the default option it lands on (`stack/system_of_record/one-system-of-record`, `stack/business_logic/versioned-domain-code`,
 `verification/boundaries`, where one product app on Convex picks `verification/boundaries/single-convex-app-layout`, and
 more than one product app, or a web app with its own server API, picks `verification/boundaries/canonical-layout`, and so
 on). A call with no catalogue home goes in the gaps section as your labelled judgment.
@@ -118,9 +117,10 @@ X. The standard has no catalogue data on X yet. You can keep X (`choice: outside
 recheck trigger), or here is what the standard suggests for this kind of app and the measured blast radius of a parallel rebuild + parity swap."
 Never block on X or invent a rule for it. A kept X goes in catalogue gaps with that reason and trigger, never as `choice: X` (drift).
 
-List every area where the repo's current choice differs from the adopted option its `when` fits. Each one lands as a
+List every area where the repo's current choice is neither the default nor a proven option whose `when` fits. A full
+match of a fitting proven option is no gap: record it as-is. Each other one lands as a
 call, a named step in the sequence (last where the port should be last), or a Tier 2 *Keep* line. Never drop one silently.
-A kept working pick is recorded by its own option id, never the adopted target's; silence is no keep. An undecided
+A kept working pick is recorded by its own option id, never the default target's; silence is no keep. An undecided
 area the repo's shape rules out (`stack/billing` for a tool that takes no payments) gets a *Not applicable* line.
 
 Every call has:
@@ -161,10 +161,10 @@ thing that is good. End with: "My calls are below. They are bets, not options.">
 <Numbered steps. Each names its calls, its mode and what it deletes.>
 
 ## Record as-is in `eng.config.yml`
-<One line per undecided area whose code, layout and enforcement meet the adopted option's name and how.contract, with the evidence.>
+<One line per undecided area whose code, layout and enforcement meet a default or proven option's name and how.contract, with the evidence.>
 
 ## Keep (Tier 2)
-<One line per working pick that differs from the adopted option with no trigger fired: the record, the measured reason, the reopening trigger.>
+<One line per working pick that is neither a default nor a fitting proven option, with no trigger fired: the record, the measured reason, the reopening trigger.>
 
 ## Traps checked
 <One line per installed tool with `how:`: its option, then each trap hit (`path:line`) or clear, with the files read.>
@@ -190,8 +190,8 @@ and each kept stack the catalogue lacks as `choice: outside-catalogue` with `usi
 record an option the repo does not run in full, such as `vp-check-fallow` without Vite+ or `typescript-effect` for plain TS.
 
 **Revisit, recheck and rethink.** `revisit` (a shift since the record's `reviewed_epoch`) and `recheck due:` (its
-`recheck_when` is the note) take one path: read the shift notes, the adopted options' `why` and live `pointers` (an
-outside X's live releases too), and measure the adopted `when` against the code. No fit: **keep**, with a `reason`
+`recheck_when` is the note) take one path: read the shift notes, the default options' `why` and live `pointers` (an
+outside X's live releases too), and measure the default `when` against the code. No fit: **keep**, with a `reason`
 naming the fact that holds and the shift weighed. Same family (Effect v3 to v4): an **in-place** call. A new model: a
 **two-sided call** per step 3. A tool the catalogue now carries: its id, no `using`. Stamp `reviewed_epoch` and
 `reviewed_on` when the lead accepts, never without a measured reason. A **rethink pass** (`eng scan --rethink`, on

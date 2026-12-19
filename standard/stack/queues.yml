@@ -4,44 +4,50 @@ domain: stack
 area: queues
 question: "How should this repo run background queues?"
 optional: true
+epoch: 2
+shifts:
+  - release: "0.60.0"
+    note: >-
+      `transactional-outbox-workflows` is the default for a Postgres app's background jobs and `redis-queues` joins as proven for short-lived work outside the database, so a repo that recorded a queue as outside-catalogue checks whether one of them now fits.
+    wakes: [outside-catalogue]
 options:
   - id: cloudflare-queues
     name: "Cloudflare Queues: one queue per job class, with its own batch, retry and dead-letter policy."
-    state: bake-off
+    state: proven
     when: >-
       Work leaves the request and can be retried, and the app already runs on Cloudflare Workers.
     why: >-
       Queues hand a message from a Worker to a consumer and retry delivery on their own schedule, so a
       failing send leaves the request path. Batch size and retry count are set per queue, which lets a
       slow deployment queue retry a hundred times while a usage-events queue batches a hundred messages per
-      call, and a dead-letter queue keeps what never succeeds instead of losing it. Not enough evidence
-      yet to make it a default: no app has measured duplicate delivery and throughput under load.
+      call, and a dead-letter queue keeps what never succeeds instead of losing it. It is not the default: no app has measured duplicate delivery and throughput under load.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (per-queue batch and retry policies in two frontier stacks)"
     pointers:
       docs: "https://developers.cloudflare.com/queues/"
     recheck_when: "One app measures duplicate delivery and backlog drain time against its current queue."
   - id: transactional-outbox-workflows
-    name: "A transactional outbox, or Cloudflare Workflows and a Durable Object scheduler, with no queue hop."
-    state: bake-off
-    when: "Work must be recorded atomically with a database commit and run at least once (idempotent by job id), and no worker-to-worker queue step is needed."
+    name: "A transactional outbox: jobs in Postgres claimed with `FOR UPDATE SKIP LOCKED`, or Cloudflare Workflows and a Durable Object scheduler, with no queue hop."
+    state: default
+    when: "A Postgres app's background work, above all a job of more than about 50 to 100 ms or one that must be recorded atomically with a database commit and run at least once (idempotent by job id), with no worker-to-worker queue step."
     why: >-
       Writing the job row in the same transaction as the state change means the work exists exactly when
       the data does, so a crash cannot commit the data and lose the job. A poller, Cloudflare Workflows or a
       Durable Object then runs it with retries and its own durable state, and no broker sits between the two
       writes. A worker can crash after starting a job and before recording it done, so a retry runs it again:
-      each job must be idempotent by its job id. Not enough evidence yet to make it a default: the outbox and the Durable Object shapes have
-      not been compared on the same workload.
+      each job must be idempotent by its job id. In Postgres, workers claim rows with `SELECT ... FOR UPDATE SKIP
+      LOCKED`, so many of them drain one table without taking the same job twice or waiting on each other's locks.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (outbox in an Effect worker; Workflows with Postgres leases)"
     pointers:
       docs:
+        - "https://www.postgresql.org/docs/current/sql-select.html"
         - "https://effect.website/docs/v4/onboarding"
         - "https://developers.cloudflare.com/workflows/"
     recheck_when: "One app runs both shapes and measures missed work and recovery time."
   - id: convex-workflow-workpool
     name: "Convex Workflow and Workpool components: durable, retried and throttled background work inside Convex."
-    state: adopted
+    state: default
     when: "The store is Convex and work must finish across invocations."
     why: >-
       Workflow runs a multi-step job whose progress is stored in the same Convex database as the app, so a
@@ -61,3 +67,26 @@ options:
         - "https://www.convex.dev/components/workflow"
         - "https://www.convex.dev/components/workpool"
     recheck_when: "A Convex app measures a workflow that is lost or runs twice, or Convex folds either component into the core."
+  - id: redis-queues
+    name: "Redis lists or streams, or a Redis-backed library such as BullMQ, for short-lived work outside the database."
+    state: proven
+    when: >-
+      Sub-50 ms, ephemeral work that touches no database row: a hot cache refresh, rate-limit counters or a burst of
+      analytics events. Never a job of more than about 100 ms or one that must commit with the database.
+    why: >-
+      Redis holds the queue in memory, so a push and a pop take well under a millisecond and a burst of small events
+      drains without touching the main database. Its replication is asynchronous, so after a failover a message or
+      a consumer group's progress can be missing. AOF with a strong fsync policy narrows that, and `WAIT` (which returns at once inside
+      `MULTI`, and from Redis 7.0 inside a script) blocks until a number of replicas acknowledge the connection's preceding
+      writes, returning how many did, which can fall short on timeout;
+      even a write replicas acknowledged can be lost, because failover promotes a replica on a best-effort basis. That suits work the app can lose or redo. A job
+      that must exist exactly when its data does belongs in `transactional-outbox-workflows`, and BullMQ itself can
+      run on Postgres 13 or later. It is not the default: it adds a second store to run, and its delivery is at
+      least once at best.
+    signal:
+      source: "Matt, 19 Dec 2026: proven, scoped to sub-50 ms non-database work; live check 19 Dec 2026: Redis Streams persistence notes, BullMQ docs"
+    pointers:
+      docs:
+        - "https://redis.io/docs/latest/develop/data-types/streams/"
+        - "https://docs.bullmq.io/"
+    recheck_when: "A Redis-backed queue loses a job that mattered, or the app's Postgres queue cannot keep up with its bursts."

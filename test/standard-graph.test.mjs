@@ -1,4 +1,4 @@
-// The 3-domain graph is data, not code. These tests pin the locked schema and the adopted options, without importing the
+// The 3-domain graph is data, not code. These tests pin the locked schema and the default options, without importing the
 // CLI, so any loader sees the same graph.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,9 +7,9 @@ import { DOMAINS, FILES, readDomain } from '../lib/catalogue.mjs';
 // Each domain as one graph, { version, domain, areas }, read from its folder of area files.
 const graphs = Object.fromEntries(DOMAINS.map(domain => [domain, readDomain(FILES[domain], domain)]));
 
-const STATES = ['adopted', 'bake-off', 'watchlist', 'rejected'];
+const STATES = ['default', 'proven', 'experimental', 'superseded', 'rejected'];
 const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when'];
+const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 
 const isText = value => typeof value === 'string' && value.trim() !== '';
 const isUrl = value => typeof value === 'string' && /^https:\/\/[^\s]+$/.test(value);
@@ -40,10 +40,10 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 });
 
 test('every area asks one question and holds an options list', () => {
-  const CHECKLISTS = ['stack/secrets', 'verification/security', 'verification/verification', 'delivery/ci_gate'];
+  const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/security', 'verification/verification', 'delivery/ci_gate'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
-    'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'delivery/product_analytics'];
+    'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -102,8 +102,8 @@ test('no area id appears in two domains', () => {
     }
 });
 
-// The adopted option ids each area carries. These are the house picks the graph must keep.
-const ADOPTED = {
+// The default option ids each area carries. These are the house picks the graph must keep.
+const DEFAULTS = {
   language: ['python-stdlib', 'typescript-effect'],
   web_ui: ['astro', 'react-vite-tanstack'],
   data: ['convex', 'postgres-drizzle'],
@@ -113,21 +113,21 @@ const ADOPTED = {
   native_terminal: ['electron-expo-effect-cli-opentui'],
   boundaries: ['canonical-layout', 'single-convex-app-layout'],
   data_shape: ['effect-schema-contracts'],
-  auth: ['better-auth', 'clerk', 'convex-auth', 'workos-authkit'],
+  auth: ['better-auth', 'convex-auth', 'workos-authkit'],
   billing: ['stripe-billing-entitlements'],
   codebase: ['repo-walls-ratchets'],
   static_analysis: ['ruff-ty-shellcheck', 'vp-check-fallow'],
   verification: ['e2e-runner', 'effect-vitest-e2e', 'pytest-hypothesis'],
   errors: ['effect-tagged-errors'],
   app_config: ['effect-config-schema'],
-  secrets: ['bitwarden-secrets-manager', 'ci-oidc', 'platform-native-secrets', 'sops-age', 'varlock'],
+  secrets: ['bitwarden-secrets-manager', 'ci-oidc', 'platform-native-secrets', 'varlock'],
   prose: ['short-agents-md'],
   human_review: ['human-review-lightest'],
   package_manager: ['pnpm-viteplus', 'uv'],
   check: ['python-bash-check', 'vp-check'],
   install_shape: ['one-standard-machine-tool'],
   ci_gate: ['github-gate', 'sha-pinned-zizmor', 'split-build-oidc-publish'],
-  ci_runners: ['blacksmith', 'github-hosted', 'local-webhook-dag', 'namespace'],
+  ci_runners: ['blacksmith', 'boat', 'local-webhook-dag'],
   notifications: ['slack-one-way'],
   hosting: ['cloudflare-static', 'railway', 'single-host-release-bundles'],
   database: ['postgres'],
@@ -136,24 +136,30 @@ const ADOPTED = {
   observability: ['axiom-sentry'],
   release_cutting: ['changesets-semver'],
   email: ['resend'],
-  queues: ['convex-workflow-workpool'],
+  queues: ['convex-workflow-workpool', 'transactional-outbox-workflows'],
   crons: ['convex-scheduler', 'systemd-user-timers'],
   reversibility: ['reversibility-classes'],
   security: ['authz-boundary-tests', 'pnpm-supply-chain-defaults', 'secrets-history-scan'],
-  garbage_collection: [],
-  test_policy: [],
+  test_policy: ['keep-bar-test-delta'],
+  olap: ['duckdb-motherduck'],
+  object_storage: ['cloudflare-r2', 'railway-buckets'],
+  tool_manager: ['mise'],
+  research_tools: ['exa', 'parallel'],
+  product_analytics: [],
+  upstream_brain: ['the-core'],
+  review_triage: ['review-triage'],
 };
 
-test('each area pins the adopted option ids the table names', () => {
-  for (const [area, expected] of Object.entries(ADOPTED)) {
+test('each area pins the default option ids the table names', () => {
+  for (const [area, expected] of Object.entries(DEFAULTS)) {
     const found = areaInGraph(area);
     assert.ok(found, `${area}: area exists`);
-    const adopted = found.node.options.filter(option => option.state === 'adopted').map(option => option.id).sort();
-    assert.deepEqual(adopted, [...expected].sort(), `${area}: adopted options`);
+    const defaults = found.node.options.filter(option => option.state === 'default').map(option => option.id).sort();
+    assert.deepEqual(defaults, [...expected].sort(), `${area}: default options`);
   }
 });
 
-test('the errors and app_config adopted options state when they apply', () => {
+test('the errors and app_config default options state when they apply', () => {
   const when = (domain, areaId, optionId) => graphs[domain].areas[areaId].options.find(option => option.id === optionId).when;
   assert.equal(when('verification', 'errors', 'effect-tagged-errors'), 'Any JS/TS app or service.');
   assert.equal(when('stack', 'app_config', 'effect-config-schema'), 'Any JS/TS app or service.');
@@ -162,14 +168,14 @@ test('the errors and app_config adopted options state when they apply', () => {
 const option = (domain, areaId, optionId) =>
   graphs[domain].areas[areaId].options.find(candidate => candidate.id === optionId);
 
-test('a static marketing site has its own adopted picks, told apart from the app picks', () => {
+test('a static marketing site has its own default picks, told apart from the app picks', () => {
   const astro = option('stack', 'web_ui', 'astro');
-  assert.equal(astro.state, 'adopted', 'web_ui/astro is adopted');
+  assert.equal(astro.state, 'default', 'web_ui/astro is a default');
   assert.equal(astro.when, 'Static or content-first marketing site.');
   assert.ok(astro.pointers.docs.includes('https://docs.astro.build/'), 'web_ui/astro points at the live docs');
 
   const staticHost = option('stack', 'hosting', 'cloudflare-static');
-  assert.equal(staticHost.state, 'adopted', 'hosting/cloudflare-static is adopted');
+  assert.equal(staticHost.state, 'default', 'hosting/cloudflare-static is a default');
   assert.equal(staticHost.when, 'Static marketing site (such as Astro).');
   assert.ok(staticHost.pointers.docs.length >= 2, 'hosting/cloudflare-static points at static assets and builds');
 
@@ -203,23 +209,26 @@ test('the delivery domain holds the doctrine areas from spec sections 8 and 10',
     assert.ok(graphs.delivery.areas[area]?.options.length > 0, `delivery/${area}: exists with options`);
 });
 
-// Crons and queues have no unconditional default. Each adopted option there is pinned with its exact `when`, so a
-// widened condition, or a new adopted option, fails here until it is approved.
-// Each adopted option is pinned to the narrow when that keeps it off every other repo: Convex, or a Linux single-host
-// server or operations repo, so a web app on a platform never sees systemd timers.
-const CONVEX_ONLY_ADOPTED = {
-  queues: { 'convex-workflow-workpool': 'The store is Convex and work must finish across invocations.' },
+// Crons and queues have no unconditional default. Each default option there is pinned with its exact `when`, so a
+// widened condition, or a new default option, fails here until it is approved.
+// Each default option is pinned to the narrow when that keeps it off every other repo: Convex, a Postgres app, or a
+// Linux single-host server or operations repo, so a web app on a platform never sees systemd timers.
+const NARROW_DEFAULTS = {
+  queues: {
+    'convex-workflow-workpool': 'The store is Convex and work must finish across invocations.',
+    'transactional-outbox-workflows': "A Postgres app's background work, above all a job of more than about 50 to 100 ms or one that must be recorded atomically with a database commit and run at least once (idempotent by job id), with no worker-to-worker queue step.",
+  },
   crons: {
     'convex-scheduler': 'The store is Convex and a job runs on a fixed or user-set schedule.',
     'systemd-user-timers': 'A Linux single-host server or operations repo whose jobs run on that host, not on a managed platform that has its own scheduler.',
   },
 };
-test('crons and queues have no unconditional default: each adopted option is pinned to its narrow when', () => {
-  for (const [area, pinned] of Object.entries(CONVEX_ONLY_ADOPTED)) {
+test('crons and queues have no unconditional default: each default option is pinned to its narrow when', () => {
+  for (const [area, pinned] of Object.entries(NARROW_DEFAULTS)) {
     const found = areaInGraph(area);
     assert.ok(found, `${area}: area exists`);
-    const adopted = Object.fromEntries(found.node.options.filter(option => option.state === 'adopted').map(option => [option.id, option.when]));
-    assert.deepEqual(adopted, pinned, `${area}: adopted options and their when, exactly`);
+    const defaults = Object.fromEntries(found.node.options.filter(option => option.state === 'default').map(option => [option.id, option.when]));
+    assert.deepEqual(defaults, pinned, `${area}: default options and their when, exactly`);
   }
 });
 
@@ -241,82 +250,99 @@ test('no why leans on internal shorthand instead of a reason', () => {
   assert.deepEqual(bad, [], 'state the real reason: what the choice solves or breaks, and why it beats the alternatives');
 });
 
-// Entries verified against live upstream sources on 8 Dec 2026. The state records the evidence, so a
-// watchlist option never quietly reads as a house default and a bake-off never reads as settled.
+// Entries verified against live upstream sources from 8 Dec 2026, mapped onto the five states in 0.60.0 (Matt, 19 Dec
+// 2026). The state records the evidence, so an experimental option never quietly reads as a house default and a
+// proven one never reads as the pick to move to.
 const FRONTIER = {
-  'stack/language/blood': 'watchlist',
-  'stack/web_ui/effect-ui': 'bake-off',
-  'stack/data/tanstack-db': 'bake-off',
-  'stack/backend/psychoscript': 'bake-off',
-  'stack/backend/tanstack-ai': 'watchlist',
-  'stack/native_terminal/rune': 'watchlist',
-  'stack/edge/voidzero-void': 'bake-off',
-  'stack/object_storage/cloudflare-r2': 'bake-off',
-  'stack/queues/cloudflare-queues': 'bake-off',
-  'stack/queues/transactional-outbox-workflows': 'bake-off',
-  'stack/crons/cloudflare-workers-crons': 'bake-off',
-  'verification/static_analysis/effect-tsgo': 'bake-off',
-  'verification/verification/tanstack-oracles': 'watchlist',
-  'verification/verification/tear': 'watchlist',
-  'verification/check/tanstack-intent': 'bake-off',
-  'verification/check/ts-rust': 'watchlist',
-  'verification/security/pnpm-supply-chain-defaults': 'adopted',
-  'verification/security/secrets-history-scan': 'adopted',
-  'verification/security/authz-boundary-tests': 'adopted',
-  'verification/security/agent-skill-integrity': 'bake-off',
-  'verification/security/zizmor-workflow-scan': 'bake-off',
-  'delivery/ci_runners/vite-plus-remote-cache': 'watchlist',
-  'delivery/product_analytics/posthog-first-party-proxy': 'bake-off',
-  'delivery/product_analytics/openpanel': 'watchlist',
-  'delivery/product_analytics/rybbit': 'watchlist',
-  'verification/security/install-firewall': 'bake-off',
-  'verification/security/aikido-platform': 'bake-off',
-  'verification/security/opengrep': 'watchlist',
-  'verification/security/sandchest': 'watchlist',
-  'stack/billing/stripe-billing-entitlements': 'adopted',
-  'stack/billing/autumn': 'bake-off',
-  'stack/billing/polar-mor': 'watchlist',
-  'stack/billing/metronome-orb': 'watchlist',
+  'stack/language/blood': 'experimental',
+  'stack/web_ui/effect-ui': 'experimental',
+  'stack/data/tanstack-db': 'experimental',
+  'stack/backend/psychoscript': 'experimental',
+  'stack/backend/tanstack-ai': 'experimental',
+  'stack/native_terminal/rune': 'experimental',
+  'stack/edge/voidzero-void': 'experimental',
+  'stack/object_storage/cloudflare-r2': 'default',
+  'stack/queues/cloudflare-queues': 'proven',
+  'stack/queues/transactional-outbox-workflows': 'default',
+  'stack/crons/cloudflare-workers-crons': 'proven',
+  'verification/static_analysis/effect-tsgo': 'proven',
+  'verification/verification/tanstack-oracles': 'experimental',
+  'verification/verification/tear': 'experimental',
+  'verification/check/tanstack-intent': 'experimental',
+  'verification/check/ts-rust': 'superseded',
+  'verification/security/pnpm-supply-chain-defaults': 'default',
+  'verification/security/secrets-history-scan': 'default',
+  'verification/security/authz-boundary-tests': 'default',
+  'verification/security/agent-skill-integrity': 'experimental',
+  'verification/security/zizmor-workflow-scan': 'proven',
+  'delivery/ci_runners/vite-plus-remote-cache': 'experimental',
+  'delivery/product_analytics/posthog-first-party-proxy': 'proven',
+  'delivery/product_analytics/openpanel': 'experimental',
+  'delivery/product_analytics/rybbit': 'experimental',
+  'verification/security/install-firewall': 'experimental',
+  'verification/security/aikido-platform': 'experimental',
+  'verification/security/opengrep': 'proven',
+  'verification/security/sandchest': 'experimental',
+  'stack/billing/stripe-billing-entitlements': 'default',
+  'stack/billing/autumn': 'proven',
+  'stack/billing/polar-mor': 'proven',
+  'stack/billing/metronome-orb': 'proven',
   'stack/billing/lago': 'rejected',
-  'stack/auth/convex-auth': 'adopted',
-  'stack/auth/better-auth': 'adopted',
-  'stack/auth/clerk': 'adopted',
-  'stack/auth/workos-authkit': 'adopted',
-  'delivery/ci_gate/sha-pinned-zizmor': 'adopted',
-  'delivery/ci_gate/split-build-oidc-publish': 'adopted',
-  // 0.48.0: GitHub offers a merge queue only on organization-owned repos that are public or on Enterprise Cloud, and
-  // no Slaytek build has run one, so it is on the watchlist.
-  'delivery/ci_gate/merge-queue': 'watchlist',
-  'delivery/ci_runners/github-hosted': 'adopted',
-  'delivery/ci_runners/blacksmith': 'adopted',
-  'delivery/ci_runners/namespace': 'adopted',
-  // stack/secrets, researched 11 Dec 2026; varlock adopted on Matt's call.
-  'stack/secrets/platform-native-secrets': 'adopted',
-  'stack/secrets/ci-oidc': 'adopted',
-  'stack/secrets/bitwarden-secrets-manager': 'adopted',
-  'stack/secrets/varlock': 'adopted',
-  // verification failure-mode options, researched live 11 Dec 2026; the two new areas adopt nothing.
-  'verification/codebase/oxlint-anti-slop-rules': 'watchlist',
-  'verification/codebase/doc-code-bidirectional-check': 'watchlist',
-  'verification/garbage_collection/golden-principle-sweep': 'watchlist',
-  'verification/test_policy/keep-bar-test-delta': 'bake-off',
-  'verification/test_policy/full-coverage-floor': 'watchlist',
-  'verification/test_policy/no-unit-tests-runtime-only': 'watchlist',
-  'stack/secrets/sops-age': 'adopted',
-  'stack/secrets/infisical': 'bake-off',
-  'stack/secrets/doppler': 'bake-off',
-  'stack/secrets/onepassword-environments': 'bake-off',
-  'stack/secrets/dotenvx': 'bake-off',
-  'stack/secrets/varlock-credential-proxy': 'bake-off',
-  'stack/secrets/gondolin': 'bake-off',
-  'stack/secrets/infisical-agent-vault': 'bake-off',
-  'stack/secrets/onepassword-openshell': 'watchlist',
+  'stack/auth/convex-auth': 'default',
+  'stack/auth/better-auth': 'default',
+  'stack/auth/clerk': 'proven',
+  'stack/auth/workos-authkit': 'default',
+  'delivery/ci_gate/sha-pinned-zizmor': 'default',
+  'delivery/ci_gate/split-build-oidc-publish': 'default',
+  // 0.48.0: GitHub offers a merge queue only on organization-owned repos that are public or on Enterprise Cloud, so it
+  // is not a default; 0.60.0 maps it to proven.
+  'delivery/ci_gate/merge-queue': 'proven',
+  'delivery/ci_runners/github-hosted': 'proven',
+  'delivery/ci_runners/blacksmith': 'default',
+  'delivery/ci_runners/namespace': 'proven',
+  // stack/secrets, researched 11 Dec 2026; varlock a default on Matt's call.
+  'stack/secrets/platform-native-secrets': 'default',
+  'stack/secrets/ci-oidc': 'default',
+  'stack/secrets/bitwarden-secrets-manager': 'default',
+  'stack/secrets/varlock': 'default',
+  // verification failure-mode options, researched live 11 Dec 2026.
+  'verification/codebase/oxlint-anti-slop-rules': 'proven',
+  'verification/codebase/doc-code-bidirectional-check': 'proven',
+  'verification/codebase/golden-principle-sweep': 'proven',
+  'verification/test_policy/keep-bar-test-delta': 'default',
+  'verification/test_policy/full-coverage-floor': 'superseded',
+  'verification/test_policy/no-unit-tests-runtime-only': 'superseded',
+  'stack/secrets/sops-age': 'proven',
+  'stack/secrets/infisical': 'proven',
+  'stack/secrets/doppler': 'proven',
+  'stack/secrets/onepassword-environments': 'proven',
+  'stack/secrets/dotenvx': 'proven',
+  'stack/secrets/varlock-credential-proxy': 'experimental',
+  'stack/secrets/gondolin': 'experimental',
+  'stack/secrets/infisical-agent-vault': 'experimental',
+  'stack/secrets/onepassword-openshell': 'experimental',
   'stack/secrets/plaintext-secret-files': 'rejected',
-  // 0.55.0, researched live 16 Dec 2026: a managed Postgres host to trial, and an optional OLAP area that adopts nothing.
-  'stack/database/planetscale-postgres': 'bake-off',
-  'stack/olap/clickhouse': 'watchlist',
-  'stack/olap/duckdb-motherduck': 'watchlist',
-  'stack/olap/timescaledb': 'watchlist',
+  // 0.55.0, researched live 16 Dec 2026: a managed Postgres host, and the optional OLAP area (DuckDB a default from 0.60.0).
+  'stack/database/planetscale-postgres': 'proven',
+  'stack/olap/clickhouse': 'proven',
+  'stack/olap/duckdb-motherduck': 'default',
+  'stack/olap/timescaledb': 'proven',
+  // 0.60.0, verified live 19 Dec 2026 and placed by Matt: the new options and the Bun 1.5 refresh.
+  'stack/billing/clerk-billing': 'proven',
+  'stack/object_storage/railway-buckets': 'default',
+  'stack/object_storage/convex-file-storage': 'proven',
+  'stack/queues/redis-queues': 'proven',
+  'stack/tool_manager/mise': 'default',
+  'stack/tool_manager/thorn': 'experimental',
+  'stack/package_manager/bun': 'proven',
+  'stack/package_manager/npm': 'superseded',
+  'stack/package_manager/yarn': 'superseded',
+  'verification/check/bun-check': 'proven',
+  'verification/codebase/step-function': 'proven',
+  'delivery/review_triage/coderabbit-cli': 'superseded',
+  'delivery/ci_runners/boat': 'default',
+  'delivery/product_analytics/umami': 'proven',
+  'delivery/upstream_brain/notion': 'proven',
 };
 
 test('every frontier entry carries the evidence state the research recorded', () => {
@@ -355,7 +381,7 @@ test('security options stay defensive, with no exploit case or payload', () => {
 
 // The four auth picks split on who holds the user list and which enterprise needs apply, so each when names the
 // boundary the others defer to and a repo matches one of them.
-test('stack/auth: the four adopted picks defer to one another on stated boundaries', () => {
+test('stack/auth: the four picks defer to one another on stated boundaries', () => {
   const when = id => option('stack', 'auth', id).when;
   assert.match(when('workos-authkit'), /SAML SSO, SCIM or audit-log export/);
   assert.match(when('workos-authkit'), /more than about 50,000/);
@@ -389,17 +415,17 @@ test('the loader refuses a multi flag that is not a boolean', async () => {
   assert.doesNotThrow(() => parseDomain(graph(undefined), 'stack'));
 });
 
-test('verification/agent_workflow adopts the PStack verification loop and points at its plugin', () => {
+test('verification/agent_workflow defaults to the PStack verification loop and points at its plugin', () => {
   const area = graphs.verification.areas.agent_workflow;
   assert.ok(area, 'verification/agent_workflow exists');
-  assert.deepEqual(area.options.map(o => [o.id, o.state]), [['pstack-verification-loop', 'adopted']]);
+  assert.deepEqual(area.options.map(o => [o.id, o.state]), [['pstack-verification-loop', 'default']]);
   assert.equal(area.options[0].pointers.docs, 'https://github.com/cursor/plugins/tree/main/pstack');
   assert.equal(area.options[0].pointers.tooling, 'https://github.com/cursor/plugins');
 });
 
 test('verification/verification: in-process proof and the e2e runner are separate options', () => {
   const runner = option('verification', 'verification', 'e2e-runner');
-  assert.equal(runner.state, 'adopted');
+  assert.equal(runner.state, 'default');
   assert.equal(runner.pointers.docs, 'https://e2e.com/docs');
   const inProcess = option('verification', 'verification', 'effect-vitest-e2e');
   assert.ok(![inProcess.pointers.docs].flat().some(url => url.includes('e2e.com')), 'the e2e runner has its own option');
@@ -426,7 +452,7 @@ test('a recheck_when names an event, never calendar time', () => {
     'verification/static_analysis/vp-check-fallow', 'verification/verification/tanstack-oracles', 'delivery/ci_gate/sha-pinned-zizmor',
     'delivery/observability/axiom-sentry', 'delivery/observability/cloudflare-observability', 'stack/backend/confect',
     'stack/backend/convex-effect-adapter', 'verification/data_shape/effect-schema-contracts', 'verification/errors/effect-tagged-errors',
-    'verification/human_review/coderabbit-cli', 'verification/verification/e2e-runner']) {
+    'delivery/review_triage/coderabbit-cli', 'verification/verification/e2e-runner']) {
     const [domain, areaId, optionId] = id.split('/');
     assert.doesNotMatch(option(domain, areaId, optionId).recheck_when, CALENDAR, `${id}: recheck_when names no calendar time`);
   }
@@ -441,7 +467,8 @@ test('no option claims to keep secrets from an agent', () => {
 // 0.39.0: how is upstream-first wiring guidance, written only after its option's primary sources are read live. It holds
 // a stable contract, version-anchored traps and the day they were checked, plus an optional guide command; web links
 // live in pointers, where the daily drift check watches them. Adding a how to another option changes this list on purpose.
-test('the researched adopted options carry a structured how, checked live, with no web link', () => {
+// From 0.60.0 a proven option may carry one too, only where it has real traps.
+test('the researched default and proven options carry a structured how, checked live, with no web link', () => {
   const HOW = ['stack/language/typescript-effect', 'stack/secrets/varlock', 'verification/check/vp-check',
     'verification/static_analysis/vp-check-fallow', 'verification/verification/e2e-runner',
     'verification/agent_workflow/pstack-verification-loop', 'verification/codebase/repo-walls-ratchets',
@@ -457,7 +484,9 @@ test('the researched adopted options carry a structured how, checked live, with 
     'verification/verification/pytest-hypothesis', 'verification/check/python-bash-check',
     'delivery/ci_runners/local-webhook-dag', 'delivery/notifications/slack-one-way',
     // 0.59.0: the single-host operations picks, and the AGENTS.md ceiling eng scan checks.
-    'stack/crons/systemd-user-timers', 'stack/hosting/single-host-release-bundles', 'verification/prose/short-agents-md'];
+    'stack/crons/systemd-user-timers', 'stack/hosting/single-host-release-bundles', 'verification/prose/short-agents-md',
+    // 0.60.0: the Bun 1.5 refresh (proven) and the two new defaults with real traps.
+    'stack/package_manager/bun', 'verification/check/bun-check', 'stack/object_storage/railway-buckets', 'stack/tool_manager/mise'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
@@ -470,7 +499,7 @@ test('the researched adopted options carry a structured how, checked live, with 
     if (option.how === undefined) return;
     const where = `${domain}/${area}/${option.id}`;
     carried.push(where);
-    assert.equal(option.state, 'adopted', `${where}: a how is wiring guidance for an adopted pick`);
+    assert.ok(['default', 'proven'].includes(option.state), `${where}: a how is wiring guidance for a default or proven pick`);
     const { guide, contract, traps, verified_on: verifiedOn, ...rest } = option.how;
     assert.deepEqual(Object.keys(rest), [], `${where}: how holds guide, contract, traps and verified_on only`);
     assert.ok(isText(contract) && Array.isArray(traps) && traps.length && traps.every(isText), `${where}: contract and traps`);
@@ -483,8 +512,22 @@ test('the researched adopted options carry a structured how, checked live, with 
   assert.deepEqual(carried.sort(), HOW.sort());
 });
 
-test('delivery/ci_gate/merge-queue is watched and carries no how', () => {
+test('delivery/ci_gate/merge-queue is proven, not a default, and carries no how', () => {
   const queue = option('delivery', 'ci_gate', 'merge-queue');
-  assert.equal(queue.state, 'watchlist');
-  assert.equal(queue.how, undefined, 'a watchlist option carries no how');
+  assert.equal(queue.state, 'proven');
+  assert.equal(queue.how, undefined, 'merge-queue has no researched how');
+});
+
+// 0.60.0: the loader holds each state to its fields, as the generated schema does.
+test('the loader holds superseded_by, how and migrate_when to their states', async () => {
+  const { parseDomain } = await import('../lib/catalogue.mjs');
+  const opt = (id, state, extra = {}) => ({ id, name: id, state, when: 'w', why: 'y', pointers: { docs: 'https://example.com/' }, ...extra });
+  const load = options => () => parseDomain({ version: 1, domain: 'stack', areas: { web_ui: { question: 'Which?', options } } }, 'stack');
+  assert.doesNotThrow(load([opt('a', 'default'), opt('b', 'superseded', { superseded_by: ['a'] })]));
+  assert.throws(load([opt('a', 'default'), opt('b', 'superseded')]), /superseded_by is not a non-empty list/);
+  assert.throws(load([opt('a', 'default'), opt('b', 'superseded', { superseded_by: ['a', 'a'] })]), /superseded_by names an option twice/);
+  assert.throws(load([opt('a', 'experimental'), opt('b', 'superseded', { superseded_by: ['a'] })]), /superseded_by names a, which is no default or proven option/);
+  assert.throws(load([opt('a', 'default', { superseded_by: ['a'] })]), /only a superseded option has one/);
+  assert.throws(load([opt('a', 'default', { migrate_when: 'later' })]), /only a rejected option has one/);
+  assert.throws(load([opt('a', 'experimental', { how: { contract: 'c', traps: ['t'], verified_on: '2026-12-19' } })]), /only a default or proven option has one/);
 });

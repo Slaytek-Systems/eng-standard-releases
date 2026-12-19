@@ -8,7 +8,7 @@ options:
     name: >-
       React 19 + Compiler on Vite+ and TanStack; Tailwind v4 tokens; Base UI behind a repo-owned
       components/ui; Effect UI is a pilot; SvelteKit is skipped for now.
-    state: adopted
+    state: default
     when: "A JS/TS product web app with interactive workflows."
     why: >-
       React 19 with the Compiler removes most hand-written memoization, and Base UI gives unstyled,
@@ -70,11 +70,11 @@ options:
         - "https://tanstack.com/"
     recheck_when: >-
       Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts, or the
-      web_ui/effect-ui bake-off picks Effect UI. For embeds, tight
+      web_ui/effect-ui head-to-head picks Effect UI. For embeds, tight
       JS budgets and small owned apps, Svelte 5 can still be the pick without changing this default.
   - id: astro
     name: "Astro, with islands for the interactive pieces."
-    state: adopted
+    state: default
     when: "Static or content-first marketing site."
     why: >-
       Astro can generate static HTML and hydrate only the interactive islands. The rest of the page
@@ -95,7 +95,7 @@ options:
       applies and Astro keeps only its content pages.
   - id: sveltekit
     name: "SvelteKit"
-    state: watchlist
+    state: proven
     when: "Embeds, tight JS budgets, or small owned apps."
     why: >-
       Svelte 5 compiles components to small JavaScript with no virtual DOM runtime, which helps embeds,
@@ -109,7 +109,7 @@ options:
     recheck_when: "Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts."
   - id: effect-ui
     name: "Effect UI (effect/ui, on npm in effect 4.2.1)"
-    state: bake-off
+    state: experimental
     when: "One internal greenfield build, head-to-head with the default."
     why: >-
       Effect UI would put UI state on the same Effect model as the backend, with an Elm-style state
@@ -127,7 +127,7 @@ options:
     recheck_when: "Effect UI leaves @stability experimental."
   - id: ui-sdk-behaviors
     name: "UI SDK (@ui-sdk/core): zero-dep headless WAI-ARIA behaviors with APG tests and an agent snapshot of state and actions"
-    state: watchlist
+    state: experimental
     when: >-
       Custom interactive behaviors Base UI does not cover, or one headless behavior layer across multiple
       UI frameworks.

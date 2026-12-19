@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.60.0 (19 Dec 2026)
+
+A minor release. Options now take one of five states: `default`, `proven`, `experimental`,
+`superseded` and `rejected` (adopted is now default; each watchlist or bake-off option is now proven,
+experimental or superseded). `eng catalogue --summary` prints default options in full and proven ones by id, and leaves
+the rest to the drill-downs. `eng scan` lists recorded experimental picks under `experimental:`, and recorded or
+detected superseded picks under `superseded:` with what replaced them; only a rejected option raises `migrate`. A
+superseded option names its replacements in `superseded_by`, and `how:` is limited to default and proven options.
+`verification/state_machines` and `verification/garbage_collection` fold into `verification/codebase`, now a
+checklist, and
+`coderabbit-cli` moves to `delivery/review_triage` as superseded: a record under an old key is drift that says where it
+went, never a crash. `stack/research_tools` is optional. New options: Clerk Billing, Railway Buckets, Convex file
+storage, Redis queues, mise, Umami and Notion; Bun 1.5 facts refresh the Bun entries. Six areas move to epoch 2, waking
+only outside-catalogue records. `docs/lifecycle.md` documents the states and the Agent-First Scorecard.
+
 ## 0.59.1 (18 Dec 2026)
 
 A patch. `eng scan` no longer raises false drift on `delivery/ci_runners` for a repo that records

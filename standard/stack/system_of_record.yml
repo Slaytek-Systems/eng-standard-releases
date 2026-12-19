@@ -6,7 +6,7 @@ question: "Which store owns each business fact?"
 options:
   - id: one-system-of-record
     name: "One system of record: every business fact has one owning store."
-    state: adopted
+    state: default
     when: "Any app that stores business facts."
     why: >-
       A second store, such as a SQL analytics warehouse, is a single-writer derived copy that

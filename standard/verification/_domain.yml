@@ -9,9 +9,7 @@ areas:
   - boundaries
   - data_shape
   - errors
-  - state_machines
   - codebase
-  - garbage_collection
   - test_policy
   - static_analysis
   - verification

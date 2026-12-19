@@ -6,7 +6,7 @@ question: "How should this repo triage review findings?"
 options:
   - id: review-triage
     name: "Review Triage doctrine: one advisory pass, then a check or a redesign"
-    state: adopted
+    state: default
     when: "Every review, before any finding reaches a builder."
     why: >-
       Unbounded review stalls merges on matters of taste, and an agent builder will patch anything a
@@ -40,3 +40,23 @@ options:
       docs: "https://docs.github.com/en/pull-requests"
       muse: "https://google.github.io/eng-practices/review/"
     recheck_when: "Re-check when the Core doctrine is revised or a real review loop contradicts it."
+  - id: coderabbit-cli
+    name: "CodeRabbit CLI: an AI review of local changes before a human or the PR sees them."
+    state: superseded
+    superseded_by: [review-triage]
+    when: >-
+      A repo wants a second reader on an agent's local diff before it opens a PR.
+    why: >-
+      An agent that reviews its own diff shares the blind spots that wrote it. `coderabbit review` reads the
+      committed, staged and unstaged tracked changes from the terminal. `--agent` emits NDJSON events,
+      findings among them, and `--gate <severity>` fails the command when a finding meets that threshold, so
+      an agent can stop before it pushes. With CLI 0.9.7 or later, `coderabbit verify` tests local changes
+      against a running app in a hosted sandbox without a push or pull request, billed by usage after a
+      trial, and `coderabbit skills` installs CodeRabbit's skills into supported agents. The free plan runs basic
+      static analysis with limited daily usage; paid plans add the organization's learnings and higher limits.
+      Superseded by `review-triage`: an AI reader is one more advisory pass, never a human review, and review triage closes a recurring finding only with a deterministic check in required CI.
+    signal:
+      source: "Verified 10 Dec 2026: docs.coderabbit.ai/cli (CLI still open beta; free plan rate-limited; Verify needs CLI 0.9.7+)"
+    pointers:
+      docs: "https://docs.coderabbit.ai/cli"
+    recheck_when: "One repo runs it on every agent change and counts the findings its checks and tests missed."

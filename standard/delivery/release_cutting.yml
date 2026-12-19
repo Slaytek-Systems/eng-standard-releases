@@ -16,7 +16,7 @@ options:
       `<package name>@X.Y.Z`, such as `@scope/pkg@1.2.3`, for a monorepo package), create a GitHub Release from the tag, and publish from
       CI after the Version PR; a multi-package repo publishes a staging dist-tag, then promotes
       latest.
-    state: adopted
+    state: default
     when: "A repo that publishes versions."
     why: >-
       SemVer signals compatibility once the public API is stable. Declaring the bump in a Changeset

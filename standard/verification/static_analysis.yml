@@ -16,7 +16,7 @@ options:
       Vite+ check (oxfmt + oxlint + tsrs); Fallow (dead code, cycles, duplication; exact pin);
       drift checks; a repo-owned AST oxlint plugin; ratchets. The taste layer is a mechanism with
       an open engine list.
-    state: adopted
+    state: default
     when: "Any JS/TS repo."
     why: >-
       Rules that read the syntax tree catch patterns regex rules miss, and skip false hits in strings and
@@ -70,7 +70,7 @@ options:
     name: >-
       Python and shell: Ruff (lint and format), ty (types) and `shellcheck -S error`, each behind a JSON
       suppression ratchet
-    state: adopted
+    state: default
     when: "A Python or shell repo, such as a CLI, automation or operations repo."
     why: >-
       Ruff lints and formats, and ty (stable since 1.0 on 1 Dec 2026) type-checks, both fast enough to run on
@@ -118,14 +118,14 @@ options:
       changes.
   - id: effect-tsgo
     name: "`@effect/tsgo` (Effect-TS/tsgo): Effect diagnostics and quick fixes over tsgo, tsrs and oxlint."
-    state: bake-off
+    state: proven
     when: >-
       The repo writes Effect code and wants Effect mistakes to fail the check, not a review.
     why: >-
       tsgo wraps TypeScript-Go and tsrs to add the Effect Language Service, so a missing `yield*`, an
       unhandled error channel or a wrong `Layer` dependency reports where the mistake is written instead of
       at runtime. It reports through the type checker and linter the repo already runs, so the diagnostics
-      arrive without a second toolchain. Not enough evidence yet to make it a default: it tracks exact
+      arrive without a second toolchain. It is not the default: it tracks exact
       TypeScript-Go, tsrs and oxlint versions, so pin it exactly, and its packaged builds do not support
       Linux musl. Through `effect-tsgo vp` the Effect diagnostics can run as `effecttsgo/*` Oxlint rules, with
       `diagnostics: false` in the Effect tsconfig, so `oxlint-disable` replaces `@effect-diagnostics` comments
@@ -145,12 +145,12 @@ options:
     name: >-
       Taste engines (no pick): ESLint or Oxlint plugins, ast-grep, GritQL, Biome, Semgrep,
       Stylelint or Terrazzo, axe, Chromatic or Percy, Vale, Impeccable detect.
-    state: watchlist
+    state: proven
     when: >-
       A repo needs taste checks beyond oxlint, such as accessibility, visual regression or prose.
     why: >-
       Taste rules, such as style, accessibility, visual and prose checks, need an engine, and each listed
-      engine covers a different file type or rule shape. Not enough evidence yet to pick one: none has
+      engine covers a different file type or rule shape. None is the default: none has
       been compared with the others on the same rules.
     signal:
       source: "Taste layer decision (29 Nov 2026)"

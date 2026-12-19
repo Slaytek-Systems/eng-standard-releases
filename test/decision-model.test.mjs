@@ -98,9 +98,10 @@ function factsFor(profile, detected, quiet, record) {
 }
 
 const optionList = (profile, stateA) => [
-  { id: profile.A[0], state: stateA === 'adopted+migrate' ? 'adopted' : stateA, ...(stateA === 'adopted+migrate' ? { migrate_when: 'later' } : {}) },
-  { id: profile.B[0], state: 'adopted' },
-  { id: C, state: 'adopted' },
+  { id: profile.A[0], state: stateA === 'rejected+migrate' ? 'rejected' : stateA,
+    ...(stateA === 'rejected+migrate' ? { migrate_when: 'later' } : {}), ...(stateA === 'superseded' ? { superseded_by: [profile.B[0]] } : {}) },
+  { id: profile.B[0], state: 'default' },
+  { id: C, state: 'default' },
 ].map(option => ({ when: 'w', why: 'y', pointers: {}, recheck_when: null, ...option }));
 
 const areaFor = (profile, { multi, optional, stateA, epoch = 1, shifts = [] }) => deepFreeze({
@@ -169,7 +170,7 @@ function reference(area, detected, quiet, yaml) {
   }
   if (reasoned) return out.sort();
   for (const option of area.options)
-    if ((option.state === 'rejected' || option.migrate_when) && seen.has(option.id)) out.push(`migrate:${option.id}`);
+    if (option.state === 'rejected' && seen.has(option.id)) out.push(`migrate:${option.id}`);
   if (drift) return out.sort();
   const silent = !hint && !present && (area.optional || (quiet && ['auth', 'web_ui', 'backend', 'errors'].includes(area.id)));
   if (!silent) out.push(`undecided${seen.size ? ':matched' : ''}`);
@@ -184,7 +185,7 @@ test('questions() matches the reference on every area shape, option state, detec
   for (const profile of PROFILES)
     for (const multi of [false, true])
       for (const optional of [false, true])
-        for (const stateA of ['adopted', 'adopted+migrate', 'rejected', 'watchlist', 'bake-off']) {
+        for (const stateA of ['default', 'proven', 'experimental', 'superseded', 'rejected', 'rejected+migrate']) {
           const area = areaFor(profile, { multi, optional, stateA });
           const catalogue = { areas: [area] };
           for (const quiet of profile.quiet || profile.quietJs ? [false, true] : [false])
@@ -226,7 +227,7 @@ test('revisit and stamps: every epoch, shift, wakes list and reviewed_epoch/revi
     for (const multi of [false, true])
       for (const shape of SHIFTS) {
         const shifts = shape.shifts.map(s => s.wakes ? { ...s, wakes: s.wakes.map(w => (w === 'A' ? profile.A[0] : profile.B[0])) } : s);
-        const area = areaFor(profile, { multi, optional: false, stateA: 'adopted', epoch: shape.epoch, shifts });
+        const area = areaFor(profile, { multi, optional: false, stateA: 'default', epoch: shape.epoch, shifts });
         for (const detected of [[], ['A']])
           for (const base of [{ choice: profile.A[0], reason: 'r' }, { choice: profile.B[0], reason: 'r' }, { choice: NA, reason: 'r' },
             { choice: OUTSIDE, using: 't', reason: 'r' }, { choices: [profile.A[0], profile.B[0]], reason: 'r' }, { choice: profile.A[0] }])
@@ -246,12 +247,12 @@ test('revisit and stamps: every epoch, shift, wakes list and reviewed_epoch/revi
 
 const dayText = n => new Date(n * 86400000).toISOString().slice(0, 10);
 
-test('recheckDue: exactly the reasoned, unasked watchlist, bake-off and outside-catalogue picks more than 182 days old, monotonic in the day', () => {
+test('recheckDue: exactly the reasoned, unasked experimental, superseded and outside-catalogue picks more than 182 days old, monotonic in the day', () => {
   const REVIEWED = '2026-01-10', reviewedDay = validDay(REVIEWED);
   let cases = 0;
   for (const profile of PROFILES.filter(p => ['billing', 'secrets'].includes(p.id)))
     for (const multi of [false, true])
-      for (const stateA of ['adopted', 'watchlist', 'bake-off', 'rejected'])
+      for (const stateA of ['default', 'proven', 'experimental', 'superseded', 'rejected'])
         for (const shifted of [false, true]) {
           const area = areaFor(profile, { multi, optional: false, stateA, epoch: shifted ? 2 : 1, shifts: shifted ? [{ release: '0.50.0', note: 'n' }] : [] });
           const catalogue = { areas: [area] };
@@ -274,7 +275,7 @@ test('recheckDue: exactly the reasoned, unasked watchlist, bake-off and outside-
                   const today = dayText(reviewedDay + offset);
                   const due = recheckDue(catalogue, facts, raised, today);
                   const want = day === REVIEWED && reasoned && !asked && offset > 182
-                    ? picks.filter(id => ['watchlist', 'bake-off', OUTSIDE].includes(stateOf(id))).map(id => ({
+                    ? picks.filter(id => ['experimental', 'superseded', OUTSIDE].includes(stateOf(id))).map(id => ({
                       domain: 'stack', area: area.id, choice: id, state: stateOf(id), reviewed_on: REVIEWED,
                       due_on: dayText(reviewedDay + 183), days: offset, recheck_when: area.options.find(o => o.id === id)?.recheck_when ?? null }))
                     : [];
@@ -293,7 +294,7 @@ test('rethink: every reasoned, unasked record lands in exactly one group, revisi
   let cases = 0;
   for (const profile of PROFILES.filter(p => ['billing', 'secrets'].includes(p.id)))
     for (const multi of [false, true])
-      for (const stateA of ['adopted', 'watchlist', 'bake-off', 'rejected'])
+      for (const stateA of ['default', 'proven', 'experimental', 'superseded', 'rejected'])
         for (const shifted of [false, true]) {
           const area = areaFor(profile, { multi, optional: false, stateA, epoch: shifted ? 2 : 1, shifts: shifted ? [{ release: '0.50.0', note: 'n' }] : [] });
           const catalogue = { areas: [area] };
@@ -323,7 +324,7 @@ test('rethink: every reasoned, unasked record lands in exactly one group, revisi
                 } else {
                   assert.equal(groups.revisit.length + groups.not_applicable.length, 0, where);
                   for (const id of picks) {
-                    const group = stateOf(id) === 'adopted' ? 'settled' : due.some(d => d.choice === id) ? 'recheck_due' : 'standing';
+                    const group = ['default', 'proven'].includes(stateOf(id)) ? 'settled' : due.some(d => d.choice === id) ? 'recheck_due' : 'standing';
                     for (const other of ['settled', 'recheck_due', 'standing']) assert.equal(count(other, id), other === group ? 1 : 0, `${where} ${id}`);
                   }
                   assert.equal(groups.settled.length + groups.recheck_due.length + groups.standing.length, picks.length, where);
@@ -357,7 +358,7 @@ test('contract drift matches the reference on every layout, Convex functions pla
   let cases = 0;
   for (const { id, picks } of CONTRACT_AREAS) {
     const area = deepFreeze({ domain: 'verification', id, question: `Which ${id}?`, multi: false, optional: false, epoch: 1, shifts: [],
-      options: [...picks, C].map(option => ({ id: option, state: 'adopted', when: 'w', why: 'y', pointers: {}, recheck_when: null })) });
+      options: [...picks, C].map(option => ({ id: option, state: 'default', when: 'w', why: 'y', pointers: {}, recheck_when: null })) });
     for (const pick of [...picks, C])
       for (const reason of ['r', null])
         for (const dirs of subsets(LAYOUT))

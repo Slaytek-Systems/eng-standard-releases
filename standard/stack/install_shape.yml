@@ -6,7 +6,7 @@ question: "How should this repo install the engineering standard?"
 options:
   - id: one-standard-machine-tool
     name: "One standard, not two packs. eng is a machine tool, never a repo dependency."
-    state: adopted
+    state: default
     when: "Any repo adopting the standard."
     why: >-
       If eng were a repo dependency, every repo would have to pin and upgrade it, and a bad eng release

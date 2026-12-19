@@ -4,10 +4,16 @@ domain: stack
 area: billing
 question: "How should this repo handle billing, subscriptions and entitlements?"
 optional: true
+epoch: 2
+shifts:
+  - release: "0.60.0"
+    note: >-
+      `clerk-billing` joins as proven beside `autumn`, `polar-mor` and `metronome-orb`, so a repo that recorded Clerk Billing or another biller as outside-catalogue checks whether one of them now fits.
+    wakes: [outside-catalogue]
 options:
   - id: stripe-billing-entitlements
     name: "Stripe Billing with Entitlements and Meters, and typed webhooks applied through an outbox."
-    state: adopted
+    state: default
     when: >-
       The app charges for subscriptions or usage, and the company can act as merchant and file its own VAT
       or sales tax.
@@ -52,7 +58,7 @@ options:
     recheck_when: "Stripe changes Billing pricing, or the webhook outbox becomes the app's main source of bugs."
   - id: autumn
     name: "Autumn: credits, seats, limits, trials and top-ups as config over Stripe."
-    state: bake-off
+    state: proven
     when: >-
       Pricing changes often across credits, seats, limits, trials, overage or prepaid top-ups, and the
       team would rather not build that ledger over Stripe itself.
@@ -61,7 +67,7 @@ options:
       usage, so the app asks whether a customer may use a feature instead of reading Stripe objects. An agent can
       provision a sandbox without an existing account and drive it over MCP. On service failures, `check()`
       allows access and `track()` returns a fallback by default, so an Autumn outage does not lock users out.
-      Not enough evidence yet to make it a default: the core is closed with no self-host, its Effect adapter is
+      It is not the default: the core is closed with no self-host, its Effect adapter is
       unproven, and pricing moves from free at $25,000 of monthly billing volume to $375 a month on Pro. It ships
       a Convex component, `@useautumn/convex`, but no app has proven it, and its 0.0.23 release declares
       `autumn-js` ^0.1.24 as a peer, not the 1.x SDK, so that is not yet evidence here.
@@ -74,14 +80,14 @@ options:
     recheck_when: "One app measures access and usage accounting during an Autumn outage."
   - id: polar-mor
     name: "Polar as merchant of record."
-    state: watchlist
+    state: proven
     when: >-
       The app sells self-serve worldwide, and the company has no finance function to register and file VAT
       or sales tax.
     why: >-
       A merchant of record sells on the company's behalf, so it registers, collects and files VAT and sales tax
       and handles refunds and disputes, which a small team cannot do in every country. Polar is open source and
-      ships an MCP server and a TanStack Start adapter. Not enough evidence yet to make it a default: its starter
+      ships an MCP server and a TanStack Start adapter. It is not the default: its starter
       fee of 5% plus 50 cents per sale costs more than direct Stripe, and no app has measured it.
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (Polar starter pricing)"
@@ -91,12 +97,12 @@ options:
     recheck_when: "One app sells abroad and compares Polar's fees with its tax filing cost."
   - id: metronome-orb
     name: "Metronome or Orb for committed-spend contracts."
-    state: watchlist
+    state: proven
     when: "Enterprise contracts commit spend up front and draw usage down against it."
     why: >-
       Metronome and Orb track committed spend as usage draws down a credit balance. Compare their rollover and
       true-up rules with the contract before choosing a ledger, since Stripe Billing credits also cover simple
-      prepaid usage. Stripe acquired Metronome in January 2026. Not enough evidence yet to make it a default: no app sells committed-spend contracts.
+      prepaid usage. Stripe acquired Metronome in January 2026. It is not the default: few apps sell committed-spend contracts.
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (Metronome acquired by Stripe, January 2026)"
     pointers:
@@ -118,3 +124,26 @@ options:
     pointers:
       tooling: "https://github.com/getlago/lago"
     recheck_when: "A no-SaaS or data-residency mandate applies to billing."
+  - id: clerk-billing
+    name: "Clerk Billing: plans and features kept in the Clerk Dashboard, a `<PricingTable />`, and `has()` checks, over Stripe payments."
+    state: proven
+    when: >-
+      The app already signs users in with Clerk (`stack/auth/clerk`) and sells plain recurring subscriptions to
+      users or organizations, with no usage-based pricing.
+    why: >-
+      Clerk Billing keeps plans, features and subscriptions beside the users and organizations Clerk already holds,
+      so `<PricingTable />` renders the plans and `has()` checks a plan or feature on the server or the client with
+      no webhook sync written by the app. It covers B2C plans for users and B2B plans for organizations. It costs
+      0.7% of billing volume on top of Stripe's processing fees, and Stripe processes the payments, but the plans and
+      subscriptions live in Clerk's own catalog and are not synced to Stripe Billing, so Stripe's dashboard does
+      not show them. Checkout runs only in web apps (Expo web included), it is not offered in Brazil, India,
+      Malaysia, Mexico, Singapore or Thailand, and usage-based billing has not shipped. It is not the default: it
+      ties billing to the auth vendor, and `stripe-billing-entitlements` keeps the catalog in Stripe itself.
+    signal:
+      source: "Matt, 19 Dec 2026: proven; live check 19 Dec 2026: clerk.com/docs/billing, clerk.com/pricing (0.7% of billing volume plus Stripe processing)"
+    pointers:
+      docs:
+        - "https://clerk.com/docs/billing/overview"
+        - "https://clerk.com/docs/reference/components/billing/pricing-table"
+        - "https://clerk.com/pricing"
+    recheck_when: "Clerk ships usage-based billing, or changes its 0.7% fee or its sync with Stripe Billing."

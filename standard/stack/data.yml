@@ -15,7 +15,7 @@ options:
   - id: postgres-drizzle
     name: >-
       Postgres + Drizzle 1.0 (pinned rc) + Effect SQL; PGlite for tests.
-    state: adopted
+    state: default
     when: >-
       Heavy relational, multi-table data (ERP, reporting), even live and multi-user; or no sub-second
       shared-state requirement, with live updates only for team dashboards, multi-source reporting or
@@ -69,7 +69,7 @@ options:
       are a hard need. Re-check at Drizzle 1.0 GA.
   - id: convex
     name: "Convex"
-    state: adopted
+    state: default
     when: >-
       Multiple users must see shared-state changes in under a second; the domain is not heavy relational,
       multi-table (ERP, reporting); no hard offline-write need.
@@ -153,14 +153,14 @@ options:
       single-node self-host RAM.
   - id: tanstack-db
     name: "TanStack DB (1.0.0-rc.1.7): a reactive client store that composes above Convex or PowerSync."
-    state: bake-off
+    state: experimental
     when: >-
       A screen needs live queries and optimistic local state without leaving the store it already uses.
     why: >-
       TanStack DB keeps a reactive collection on the client over the backend store, so a query re-renders
       from local data and a write appears before the round trip finishes, while the store stays the system
       of record. It composes above Convex and PowerSync rather than replacing them, so one screen can run
-      the bake-off on the same backend. Not enough evidence yet to make it a default: it is at
+      the head-to-head on the same backend. Not enough evidence yet to make it a default: it is at
       1.0.0-rc, and no shipped app has compared it with plain query caching on the same screen.
     signal:
       source: "Research 8 Dec 2026: 5-org frontier forensics (1.0.0-rc.1.7 on 2 Dec 2026)"
@@ -168,10 +168,10 @@ options:
       docs:
         - "https://github.com/TanStack/db"
         - "https://tanstack.com/db"
-    recheck_when: "TanStack DB reaches 1.0, or one screen's bake-off measures a win over query caching."
+    recheck_when: "TanStack DB reaches 1.0, or one screen's head-to-head measures a win over query caching."
   - id: powersync
     name: "PowerSync"
-    state: watchlist
+    state: experimental
     when: "Offline writes are a hard need."
     why: >-
       PowerSync keeps a local SQLite copy of Postgres data on each client. With persistent local SQLite storage, PowerSync keeps queued writes across app restarts. It adds a sync service and write
@@ -183,7 +183,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: zero
     name: "Zero"
-    state: watchlist
+    state: experimental
     when: "The main Postgres-shaped alternative for live multi-user sync."
     why: >-
       Zero syncs Postgres data into a client-side cache so queries update live, which could give
