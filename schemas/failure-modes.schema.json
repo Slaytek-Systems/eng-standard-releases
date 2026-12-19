@@ -183,6 +183,7 @@
                 "delivery/ci_runners/github-hosted",
                 "delivery/ci_runners/blacksmith",
                 "delivery/ci_runners/namespace",
+                "delivery/ci_runners/depot",
                 "delivery/ci_runners/self-hosted",
                 "delivery/ci_runners/boat",
                 "delivery/ci_runners/lizard",

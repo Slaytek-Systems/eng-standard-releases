@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { collectFacts, questions } from '../lib/scan.mjs';
 import { loadCatalogue } from '../lib/catalogue.mjs';
+import { forAll } from './support/property.mjs';
 
 // Synthetic public recipients, correctly encoded (Bech32 checksum, SSH wire format) over counting bytes; no key exists.
 const AGE_A = 'age1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0savhh7m';
@@ -184,6 +185,75 @@ test('ci-oidc counts a federation action only in its federated mode', () => {
     ['aws-actions/configure-aws-credentials@v5', { 'role-to-assume': 'arn:aws:iam::0:role/a', 'Role-To-Assume': 'arn:aws:iam::0:role/b' }],
   ];
   for (const [uses, inputs] of staticKeys) assert.deepEqual(run(uses, inputs), [], `${uses} ${Object.keys(inputs).join(',')}`);
+});
+
+// 0.61.0: create-github-app-token 3.5.0 federates when private-key is empty (actions/create-github-app-token main.js at
+// v3.5.0): client-id is required, app-id alone is refused, enterprise is refused, and a tag before v3.5.0 has no OIDC.
+const appTokenRun = (uses, inputs, permissions = { 'id-token': 'write' }) => detected(scratch({ '.github/workflows/app.yml': YAML.stringify({
+  on: 'push', permissions, jobs: { bot: { 'runs-on': 'ubuntu-latest', steps: [{ uses, with: inputs }] } } }) }));
+test('ci-oidc counts create-github-app-token only in its federated mode', () => {
+  const SHA = '0123456789abcdef0123456789abcdef01234567';
+  const federated = [
+    ['actions/create-github-app-token@v3', { 'client-id': '${{ vars.APP_CLIENT_ID }}' }],
+    ['actions/create-github-app-token@v3.5.0', { 'client-id': 'Iv23synthetic', owner: 'example-org' }],
+    ['actions/create-github-app-token@v3.6', { 'client-id': 'Iv23synthetic', repositories: 'a\nb' }],
+    ['actions/create-github-app-token@v4', { 'client-id': 'Iv23synthetic' }],
+    [`actions/create-github-app-token@${SHA}`, { 'client-id': 'Iv23synthetic', 'permission-contents': 'read' }],
+    ['actions/create-github-app-token@main', { 'client-id': 'Iv23synthetic' }],
+    ['Actions/Create-GitHub-App-Token@v3', { 'Client-ID': 'Iv23synthetic' }],
+    ['actions/create-github-app-token@v3', { 'client-id': 'Iv23synthetic', 'app-id': '123', 'private-key': '' }],
+    ['actions/create-github-app-token@v3.4.0-beta', { 'client-id': 'Iv23synthetic' }],
+    ['actions/create-github-app-token@v3.5.0-beta', { 'client-id': 'Iv23synthetic' }],
+  ];
+  for (const [uses, inputs] of federated) assert.deepEqual(appTokenRun(uses, inputs), ['ci-oidc'], `${uses} ${JSON.stringify(inputs)}`);
+  const not = [
+    ['actions/create-github-app-token@v3', { 'client-id': 'Iv23synthetic', 'private-key': '${{ secrets.APP_PRIVATE_KEY }}' }],
+    ['actions/create-github-app-token@v3', { 'app-id': '123' }],
+    ['actions/create-github-app-token@v3', {}],
+    ['actions/create-github-app-token@v3', { 'client-id': 'Iv23synthetic', enterprise: 'example-enterprise' }],
+    ['actions/create-github-app-token@v3.4.0', { 'client-id': 'Iv23synthetic' }],
+    ['actions/create-github-app-token@v3.4', { 'client-id': 'Iv23synthetic' }],
+    ['actions/create-github-app-token@v2', { 'client-id': 'Iv23synthetic' }],
+    ['actions/create-github-app-token@v1.12.0', { 'client-id': 'Iv23synthetic' }],
+    // Review round 1: a v3.0.0 prerelease still requires app-id and private-key.
+    ['actions/create-github-app-token@v3.0.0-beta.6', { 'client-id': 'Iv23synthetic' }],
+    ['actions/create-github-app-token@v3', { 'client-id': 'Iv23synthetic', 'PRIVATE-KEY': '${{ secrets.K }}' }],
+    ['actions/create-github-app-token@v3', { 'client-id': 'a', 'CLIENT-ID': 'b' }],
+    ['example/create-github-app-token@v3', { 'client-id': 'Iv23synthetic' }],
+  ];
+  for (const [uses, inputs] of not) assert.deepEqual(appTokenRun(uses, inputs), [], `${uses} ${JSON.stringify(inputs)}`);
+  assert.deepEqual(appTokenRun('actions/create-github-app-token@v3', { 'client-id': 'Iv23synthetic' }, { contents: 'read' }), [],
+    'without id-token: write the job cannot request the token');
+});
+
+// The same rule as a property: over generated inputs and refs, the scan agrees with an oracle that holds no rule of its
+// own for refs. Its table is upstream's: each tag's action.yml read on 19 Dec 2026, true where private-key documents
+// OIDC mode. The refs past it (a SHA, a branch, a later version) follow the release notes' promise of what comes next.
+const UPSTREAM_OIDC = {
+  'v3.5.0': true, 'v3.5.0-beta': true, 'v3.4.0': false, 'v3.4.0-beta': true, 'v3.3.0': false, 'v3.2.0': false, 'v3.1.1': false,
+  'v3.1.0': false, 'v3.0.0': false, 'v3.0.0-beta.6': false, 'v3.0.0-beta.1': false, 'v3': true, 'v2.2.2': false, 'v2.0.0': false,
+  'v2': false, 'v1': false, main: true, '0123456789abcdef0123456789abcdef01234567': true, 'v3.5.1': true, 'v3.6.0-beta': true, 'v4': true,
+};
+test('create-github-app-token federation agrees with an oracle of the action as upstream tags it', () => {
+  const VALUES = [undefined, '', '  ', 'Iv23synthetic', '${{ vars.ID }}', '${{ secrets.KEY }}', false];
+  const REFS = Object.keys(UPSTREAM_OIDC);
+  const draw = r => {
+    const inputs = {};
+    for (const key of ['client-id', 'app-id', 'private-key', 'enterprise', 'owner']) {
+      const value = r.pick(VALUES);
+      if (value !== undefined) inputs[key] = value;
+    }
+    return { ref: r.pick(REFS), inputs };
+  };
+  // The action reads every input as a string, so a YAML false is the text "false", which is set.
+  const set = v => v !== undefined && String(v).trim() !== '';
+  const oracle = ({ ref, inputs }) => {
+    const hasOidc = UPSTREAM_OIDC[ref];
+    return set(inputs['client-id']) && !set(inputs['private-key']) && !set(inputs.enterprise) && hasOidc;
+  };
+  forAll({ draw, *shrink() {} }, c =>
+    assert.deepEqual(appTokenRun(`actions/create-github-app-token@${c.ref}`, c.inputs), oracle(c) ? ['ci-oidc'] : [], JSON.stringify(c)),
+  { seed: 61, runs: 150 });
 });
 
 test('a tool counts only as the command a segment runs, and op run options end at --', () => {

@@ -114,6 +114,8 @@ export function receiptProblems(receipt, hash, scenarios = SCENARIOS) {
     // Every trial ran the receipt's agent, and a Track B trial was graded by its judge on every obligation, all PASS.
     if (entry.trials.some(t => t.runner !== receipt.agent?.runner || !same(t.model, receipt.agent?.model) || !same(t.effort, receipt.agent?.effort)))
       problems.push(`${s.id}: a trial ran another agent than the receipt names`);
+    // 0.61.0: a codex trial ran inside the bubblewrap jail, so it could not read evals/ or another copy of the standard.
+    if (receipt.agent?.runner === 'codex' && entry.trials.some(t => t.jail !== 'bwrap')) problems.push(`${s.id}: a codex trial ran outside the bwrap jail`);
     if (s.track === 'B') {
       const ids = (s.obligations ?? []).map(o => o.id).sort();
       if (entry.trials.some(t => !same(t.judge, { runner: receipt.judge?.runner, model: receipt.judge?.model }))) problems.push(`${s.id}: a trial was judged by another judge than the receipt names`);

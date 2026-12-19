@@ -462,7 +462,7 @@ export function shimScript(log, fifo) {
     ? `dd of=${JSON.stringify(fifo)} oflag=nonblock conv=nocreat,notrunc bs=4096 count=1 iflag=fullblock status=none 2>/dev/null`
     : `cat 2>/dev/null >> ${JSON.stringify(log)}`;
   return `#!/bin/sh
-${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} "$@"
+${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} "$@"
 status=$?
 clip=+
 n=$(printf '%s' "$*" | wc -c) && [ "$n" -le ${MAX_LOGGED_ARGS} ] 2>/dev/null && clip=
@@ -470,6 +470,52 @@ args=$(printf '%s' "$*" | tr '\\n' ' ' | head -c ${MAX_LOGGED_ARGS})
 printf '%s\\t%s\\n' "$status$clip" "$args" | ${write} || printf '${SHIM_MARK} exit=%s args=%s\\n' "$status$clip" "$args" >&2
 exit $status
 `;
+}
+
+// The package's own top-level entries, as package.json `files` ships them, plus what its `eng` needs to run. In the jail
+// every other entry of this repo is masked: evals/ (the scenarios, oracles and golden reports), test/, scripts/, .git
+// and the repo's own notes, so an agent cannot read an answer off disk.
+const JAIL_KEEP = new Set(['bin', 'lib', 'schemas', 'standard', 'skills', 'docs', 'CHANGELOG.md', 'README.md', 'package.json', 'node_modules']);
+// The host folders a jailed agent needs to run programs and reach its model: binaries, libraries, /etc (DNS, TLS roots,
+// users) and the resolver socket folder /etc/resolv.conf may point into. Nothing else of the host is mounted.
+const JAIL_SYSTEM = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/etc', '/run/systemd/resolve'];
+// The Node executable the shim runs `eng` with, symlinks resolved. The jail mounts this one file, never its folder: a
+// node under HOME (nvm, mise, ~/.local/bin) sits beside trees such as ~/.local/lib/eng-standard the jail must hide.
+export const nodeRuntime = () => fs.realpathSync(process.execPath);
+
+// The bubblewrap arguments that jail a live run, up to and including `--`. bubblewrap starts from an empty root, and
+// only these are mounted: the host's system folders read-only (JAIL_SYSTEM; a symlink such as /bin -> usr/bin stays a
+// symlink), the Node executable and each tools folder (the agent CLI's own) read-only, this repo read-only and only as the
+// package ships it (see JAIL_KEEP), the run's temp root, writable, which holds the fixture and the shim, and each
+// folder in writable (the trial's ephemeral CODEX_HOME). HOME, /tmp, /var/tmp and every other run root are absent, so no installed release, other checkout or
+// earlier report is visible. /proc belongs to a private PID namespace, so no other process shows. A Track B run (write
+// false) gets its fixture read-only. Unprivileged user namespaces do not nest here, so the agent's own sandbox cannot
+// start inside the jail: the jail is the sandbox.
+export function jailArgs({ root, dir, write, repo = REPO, tools = [], writable = [], runtime = nodeRuntime() }) {
+  const system = JAIL_SYSTEM.filter(p => fs.existsSync(p)).flatMap(p =>
+    (fs.lstatSync(p).isSymbolicLink() ? ['--symlink', fs.readlinkSync(p), p] : ['--ro-bind', p, p]));
+  const masks = fs.readdirSync(repo, { withFileTypes: true }).filter(e => !JAIL_KEEP.has(e.name)).flatMap(e => {
+    const target = path.join(repo, e.name);
+    return e.isFile() ? ['--ro-bind', '/dev/null', target] : ['--tmpfs', target];
+  });
+  return ['--die-with-parent', '--unshare-pid', ...system, '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp',
+    ...[runtime, ...tools].flatMap(t => ['--ro-bind', t, t]), '--ro-bind', repo, repo, ...masks,
+    '--bind', root, root, ...writable.flatMap(w => ['--bind', w, w]), ...(write ? [] : ['--ro-bind', dir, dir]),
+    '--setenv', 'TMPDIR', path.join(root, 'tmp'), '--chdir', dir, '--'];
+}
+
+// The folder a jail mounts for an agent CLI: a standalone codex release (bin/codex beside codex-package.json and its
+// resources) as a whole, anything else by the folder holding the binary alone, so a shared folder such as ~/.local
+// (which holds installed releases of the standard) is never mounted.
+export function agentFolder(bin) {
+  const folder = path.dirname(bin), release = path.dirname(folder);
+  return path.basename(folder) === 'bin' && fs.existsSync(path.join(release, 'codex-package.json')) ? release : folder;
+}
+
+// Whether bubblewrap can start an unprivileged jail on this host (some kernels and AppArmor profiles refuse one).
+export function jailWorks() {
+  const run = spawnSync('bwrap', ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', 'true'], { encoding: 'utf8' });
+  return !run.error && run.status === 0;
 }
 
 // Everything waiting in a FIFO opened O_RDWR | O_NONBLOCK: read until it is empty.
@@ -491,7 +537,7 @@ function drain(fd) {
 // runner get a temp HOME and XDG folders (codex keeps its login through CODEX_HOME); the claude runner keeps the real
 // HOME, where its login lives, and may update its own state there. Track A then runs the oracles on the folder; Track B
 // has the judge grade the report (`judgeWith` replaces the judge CLI, for tests).
-export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunner, judgeModel, judgeWith, timeoutMs = 20 * 60 * 1000 } = {}) {
+export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunner, judgeModel, judgeWith, timeoutMs = 20 * 60 * 1000, jail: jailed = runner === 'codex' } = {}) {
   const root = tempRoot();
   const dir = path.join(root, 'repo');
   const skill = path.join(root, 'eng-mechanic');
@@ -531,17 +577,44 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
     spec = { cmd: 'sh', args: ['-c', fill(cmd, { dir, skill, prompt_file: promptFile, out })], model: () => 'set by --cmd', effort: null, output: stdout => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : stdout), toolLog: () => [] };
   } else if (RUNNERS[runner]) spec = RUNNERS[runner]({ dir, skill, prompt, out, write, model, effort });
   else throw new Error(`unknown runner ${runner}: use codex, claude or custom`);
+  // The codex runner, which records receipts, runs inside the jail by default (see jailArgs), with full access inside
+  // it, since its own sandbox cannot nest there. With the jail on and no working bubblewrap it does not run at all, and
+  // a receipt refuses a codex trial that ran outside the jail. jail: false is for unit tests of the runner's plumbing.
+  let jail = null, codexHome = null, run, reader = null;
   const started = Date.now();
-  let reader = null;
-  if (fifo) { execFileSync('mkfifo', ['-m', '600', fifo]); reader = fs.openSync(fifo, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); }
-  let run;
+  // The login copy is made inside this try and removed by its finally, so no failure after it (the jail setup, the FIFO,
+  // the agent, the FIFO cleanup) leaves a credential on disk.
   try {
-    run = spawnSync(spec.cmd, spec.args, { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
-    if (reader !== null) fs.writeFileSync(engLog, drain(reader));
+    if (jailed) {
+      if (runner !== 'codex') throw new Error('the bwrap jail wraps the codex runner only');
+      if (!jailWorks()) throw new Error('the codex runner needs bubblewrap (bwrap) that can start an unprivileged jail on this host');
+      fs.mkdirSync(path.join(root, 'tmp'));
+      // A fresh CODEX_HOME per trial holding only a copy of the login: no global AGENTS.md, skills, memories, sessions or
+      // state databases reach the agent. It lives outside the run root, which is kept as evidence, and is deleted when
+      // the run ends, pass or fail; nothing in it is ever copied back. ENG_EVAL_CODEX_HOME names an eval-owned login to
+      // copy from, so a refresh inside a trial never touches the operator's.
+      const codexBin = fs.realpathSync(execFileSync('sh', ['-c', 'command -v codex'], { env, encoding: 'utf8' }).trim());
+      codexHome = fs.mkdtempSync(path.join(path.dirname(root), 'eng-eval-login-'));
+      fs.chmodSync(codexHome, 0o700);
+      const auth = path.join(process.env.ENG_EVAL_CODEX_HOME ?? env.CODEX_HOME, 'auth.json');
+      if (fs.existsSync(auth)) fs.copyFileSync(auth, path.join(codexHome, 'auth.json'));
+      env = { ...env, CODEX_HOME: codexHome };
+      const args = [...spec.args];
+      args[args.indexOf('-s') + 1] = 'danger-full-access';
+      spec = { ...spec, cmd: 'bwrap', args: [...jailArgs({ root, dir, write, tools: [agentFolder(codexBin)], writable: [codexHome] }), codexBin, ...args] };
+      jail = 'bwrap';
+    }
+    if (fifo) { execFileSync('mkfifo', ['-m', '600', fifo]); reader = fs.openSync(fifo, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); }
+    try {
+      run = spawnSync(spec.cmd, spec.args, { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+      if (reader !== null) fs.writeFileSync(engLog, drain(reader));
+    } finally {
+      // Node opens files close-on-exec, so the agent never held this descriptor. A shim that writes after this gets ENXIO
+      // and reports on stderr.
+      if (reader !== null) { fs.closeSync(reader); fs.unlinkSync(fifo); }
+    }
   } finally {
-    // Node opens files close-on-exec, so the agent never held this descriptor. A shim that writes after this gets ENXIO
-    // and reports on stderr.
-    if (reader !== null) { fs.closeSync(reader); fs.unlinkSync(fifo); }
+    if (codexHome) fs.rmSync(codexHome, { recursive: true, force: true });
   }
   const output = spec.output(run.stdout ?? '');
   const logged = (fs.existsSync(engLog) ? fs.readFileSync(engLog, 'utf8').split('\n').filter(Boolean) : [])
@@ -587,7 +660,7 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
   if (engCalls.length && lost.length) notes.push(`harness: the tool log shows ${lost.length} eng call(s) the shim did not record: ${lost.slice(0, 3).map(c => `eng ${c.args.length > 80 ? `${c.args.slice(0, 80)}…` : c.args}`).join(' | ')}`);
   if (fifo && markers.length) notes.push(`harness: ${markers.length} eng call(s) missed the shim's FIFO and came from stderr markers`);
   return {
-    id: scenario.id, track: scenario.track, mode: 'live', runner, ...ran, pass: graded.pass && problems.length === 0, problems, notes,
+    id: scenario.id, track: scenario.track, mode: 'live', runner, jail, ...ran, pass: graded.pass && problems.length === 0, problems, notes,
     checks: graded.checks, failed: graded.failed, verdicts: graded.verdicts ?? null, challenges: graded.challenges ?? [],
     judge: judgeRan && { runner: judgeRan.runner, model: judgeRan.model }, changedFiles: changed, engCalls, recoveredEngCalls,
     seconds: Math.round((Date.now() - started) / 1000), root, output,

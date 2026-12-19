@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.61.0 (19 Dec 2026)
+
+A minor release. `stack/secrets/ci-oidc` now covers an organization-owned GitHub App as an OIDC
+recipient: `actions/create-github-app-token` v3.5.0 or later, given `client-id` and no `private-key`, trades the job's
+token for an installation token, and `eng scan` counts that step as federation only in that mode. New experimental
+option `delivery/ci_runners/depot`, and Depot network policies join `delivery/ci_gate/ci-egress-firewall`.
+`delivery/product_analytics` gets two defaults scoped by `when`, `umami` and `posthog-first-party-proxy` (with
+cost traps in its `how`), so every area now has a default. Live eval runs of the codex runner start inside a
+bubblewrap jail that hides the eval answers and any other copy of the standard; `docs/lifecycle.md` documents it and
+its caveat that Codex's own sandbox cannot nest inside it. No area moves epoch.
+
 ## 0.60.0 (19 Dec 2026)
 
 A minor release. Options now take one of five states: `default`, `proven`, `experimental`,

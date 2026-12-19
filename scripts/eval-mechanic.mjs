@@ -133,7 +133,7 @@ export function buildReceipt({ hash, parts, opts, results, calibration, today = 
     version: 1, surface_hash: hash, parts, recorded_on: today, eng_version: version, agent, judge: judgeOf, trials: opts.trials,
     pass: live.length > 0 && live.every(r => r.pass) && calibration.length > 0 && calibration.every(c => c.pass),
     scenarios: SCENARIOS.map(s => ({ id: s.id, track: s.track, trials: live.filter(r => r.id === s.id).map(r => ({
-      runner: r.runner, model: r.model ?? null, effort: r.effort ?? null, judge: r.judge ? { runner: r.judge.runner, model: r.judge.model } : null,
+      runner: r.runner, jail: r.jail ?? null, model: r.model ?? null, effort: r.effort ?? null, judge: r.judge ? { runner: r.judge.runner, model: r.judge.model } : null,
       pass: r.pass, seconds: r.seconds, checks: r.checks, failed: r.failed, problems: r.problems, notes: r.notes, challenges: r.challenges,
       verdicts: (r.verdicts ?? []).map(v => ({ id: v.id, status: v.status, evidence_quote: v.evidence_quote.slice(0, 400), fixture_citations: v.fixture_citations })),
       eng_calls: r.engCalls.map(c => c.args), changed_files: r.changedFiles })) })),

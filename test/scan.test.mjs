@@ -974,7 +974,8 @@ test('eng catalogue --summary prints default options in full and names proven on
   assert.doesNotMatch(tiered.stdout, / \[(?:proven|experimental|superseded|rejected)\]/, 'no full line for any other option');
   assert.match(tiered.stdout, /^stack\/language\/typescript-effect \[default\] — /m);
   assert.ok(lines.includes('  stack/crons [optional] proven: cloudflare-workers-crons'), 'proven options by id');
-  assert.ok(lines.includes('  delivery/product_analytics [optional] (no default yet) proven: posthog-first-party-proxy, umami'));
+  assert.ok(lines.some(l => l.startsWith('delivery/product_analytics/posthog-first-party-proxy [default] [optional] — ')), 'a former no-default area now prints its defaults');
+  assert.ok(!lines.some(l => l.includes('(no default yet)')), 'no area is left without a default');
   for (const hidden of ['zero', 'tanstack-db', 'blood', 'npm', 'trivy', 'lago'])
     assert.doesNotMatch(tiered.stdout, new RegExp(`(?:/|: |, )${hidden}(?=[ ,]|$)`, 'm'), `${hidden} stays off the first hop`);
   assert.equal(lines.at(-1), 'experimental, superseded and rejected options are left out: eng catalogue <domain>/<area>, --find <query> or --summary --all lists them.');
