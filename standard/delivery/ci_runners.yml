@@ -76,6 +76,32 @@ options:
         - "https://github.com/Effect-TS/effect"
         - "https://github.com/voidzero-dev/vite-plus"
     recheck_when: "Prices drift; re-check before relying on one."
+  - id: depot
+    name: "Depot GitHub Actions runners, with Depot CI and container builds beside them."
+    state: experimental
+    when: >-
+      An organization's repo that also builds container images, or wants CI runs an agent can start and debug
+      locally, and is weighing a managed runner beside Blacksmith or Boat.
+    why: >-
+      Depot runs each GitHub Actions job on an ephemeral, single-tenant EC2 instance it never reuses, so a repo
+      switches by changing `runs-on` to a Depot label and keeps its workflows. A base 2-vCPU Linux minute costs
+      $0.006 past the included minutes (2,000 a month on the $20 Developer plan for 1 user, 20,000 on the $200
+      Startup plan), with Intel or Arm runners from 2 to 64 vCPUs, plus macOS and Windows. Its cache serves up to
+      1000 MiB/s. Depot CI runs GitHub Actions workflows on Depot's own engine with local runs and live debugging,
+      and its container builds run on remote BuildKit builders with native Intel and Arm at $0.04 a minute on the
+      default 16-vCPU builder. The same plans bundle Depot Cache, Registry and Packages, and since 17 Dec 2026
+      network policies that limit where jobs connect (see `delivery/ci_gate/ci-egress-firewall`). Not enough
+      evidence yet to make it a default: no repo has run its jobs on Depot, and Blacksmith is cheaper per x64 minute.
+    signal:
+      source: "Live check 19 Dec 2026: depot.dev pricing, products and GitHub Actions runner docs"
+    pointers:
+      docs:
+        - "https://depot.dev/docs/github-actions/overview"
+        - "https://depot.dev/pricing"
+        - "https://depot.dev/docs/ci/overview"
+    recheck_when: >-
+      One repo runs the same workflows on Depot and on Blacksmith or Boat for a month and compares job time, cache
+      restore time and the bill.
   - id: self-hosted
     name: "Self-hosted runners on local or cloud hardware"
     state: proven

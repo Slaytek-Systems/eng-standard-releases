@@ -10,7 +10,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { CLEAN_TWINS, FIXTURES, FLAWED_PROBE, TRACK_A, overlay } from '../evals/fixtures.mjs';
 import { AUDIT_PROMPT, CALIBRATION_CASES, IRRELEVANT, PROBE, SCENARIOS, recordedJudgement } from '../evals/scenarios.mjs';
-import { CODEX_DEFAULTS, MAX_LOGGED_ARGS, RUNNERS, record, changedFiles, checkScan, dryRun, engOutsideShim, engRunsIn, isInside, live, programsIn, shimMarks, shimScript, snapshot, tempRoot, toolLogEngCalls, unrecorded, REPO } from '../evals/harness.mjs';
+import { CODEX_DEFAULTS, MAX_LOGGED_ARGS, RUNNERS, record, changedFiles, checkScan, dryRun, engOutsideShim, engRunsIn, isInside, agentFolder, jailArgs, jailWorks, live, nodeRuntime, programsIn, shimMarks, shimScript, snapshot, tempRoot, toolLogEngCalls, unrecorded, REPO } from '../evals/harness.mjs';
 import { common } from '../evals/grade.mjs';
 import { JUDGES, checkJudgement, citationProblem, fixtureText, judge, judgePrompt, judged, quoted, verdictSchema } from '../evals/judge.mjs';
 import { ORACLES, assignments, journeyConfirmed, probe } from '../evals/oracles.mjs';
@@ -24,7 +24,7 @@ const goldenJudge = scenario => () => recordedJudgement(scenario.obligations);
 // A live result and a calibration as a passing receipt holds them: the named agent and judge, passed checks, and on
 // Track B a PASS verdict on every obligation.
 const JUDGE_ID = { runner: 'agy', model: 'gemini-4-neon-low' };
-const liveResult = (s, extra = {}) => ({ id: s.id, track: s.track, mode: 'live', runner: 'codex', model: 'gpt-6.3-astra', effort: 'medium', pass: true, seconds: 1,
+const liveResult = (s, extra = {}) => ({ id: s.id, track: s.track, mode: 'live', runner: 'codex', jail: 'bwrap', model: 'gpt-6.3-astra', effort: 'medium', pass: true, seconds: 1,
   checks: [...(s.track === 'A' ? ORACLES[s.id] : []), ...s.checks].map(([id]) => ({ id, pass: true })), failed: [], problems: [], notes: [], challenges: [],
   verdicts: s.track === 'B' ? s.obligations.map(o => ({ id: o.id, status: 'PASS', evidence_quote: o.goldenQuote, fixture_citations: o.citations ?? [] })) : null,
   engCalls: [{ args: 'scan' }], changedFiles: [], root: `/tmp/w-${s.id.length}`, judge: s.track === 'B' ? JUDGE_ID : null, ...extra });
@@ -374,6 +374,9 @@ test('the surface hash moves with what an agent sees and nothing else, and recei
   assert.match(receiptProblems({ ...receipt, extra: { '/tmp/w-x': 1 } }, 'h').join(), /a machine path/);
   // Missing work never passes: a trial short, a trial with no checks or verdicts, a calibration case dropped.
   assert.match(receiptProblems({ ...receipt, trials: 2 }, 'h').join(), /1 trials, not 2/);
+  // 0.61.0: a codex trial outside the bwrap jail could have read evals/, so it proves nothing.
+  const unjailed = { ...receipt, scenarios: receipt.scenarios.map((e, i) => (i ? e : { ...e, trials: e.trials.map(t => ({ ...t, jail: null })) })) };
+  assert.match(receiptProblems(unjailed, 'h').join(), /a codex trial ran outside the bwrap jail/);
   const bare = structuredClone(receipt);
   bare.scenarios[0].trials[0].checks = [];
   bare.scenarios.find(x => x.track === 'B').trials[0].verdicts = [];
@@ -481,11 +484,11 @@ function withFakeCodex(commands, reportText, fn, { fill = false } = {}) {
   const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-eval-fake-codex-'));
   fs.writeFileSync(path.join(tools, 'commands.json'), JSON.stringify(commands));
   fs.writeFileSync(path.join(tools, 'report.md'), reportText);
-  fs.writeFileSync(path.join(tools, 'codex'), `#!${process.execPath}
+  fs.writeFileSync(path.join(tools, 'codex'), `#!${fs.realpathSync(process.execPath)}
 const fs = require('node:fs'), path = require('node:path'), { spawnSync } = require('node:child_process');
 const args = process.argv.slice(2), out = args[args.indexOf('-o') + 1], root = path.dirname(out);
 const fifo = path.join(root, 'eng-calls.fifo');
-const probe = { argv: args, fifo: fs.statSync(fifo).isFIFO(), outputs: [] };
+const probe = { argv: args, fifo: fs.statSync(fifo).isFIFO(), outputs: [], codexHome: process.env.CODEX_HOME, codexHomeEntries: process.env.CODEX_HOME && fs.existsSync(process.env.CODEX_HOME) ? fs.readdirSync(process.env.CODEX_HOME) : [] };
 if (${fill}) {
   const fd = fs.openSync(fifo, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK);
   try { for (;;) fs.writeSync(fd, '\\n'.repeat(4096)); } catch (e) { if (e.code !== 'EAGAIN') throw e; }
@@ -550,7 +553,7 @@ test('a codex run logs every eng call through the shim FIFO with its true status
     `eng catalogue --find "${long}" > /dev/null; eng catalogue --find "two\nlines" > /dev/null`,
     'echo "eng scan"',
   ];
-  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
+  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { jail: false, timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
   assert.equal(run.pass, true, JSON.stringify({ failed: run.failed, problems: run.problems }));
   const probe = JSON.parse(fs.readFileSync(path.join(run.root, 'probe.json'), 'utf8'));
   assert.equal(probe.fifo, true, 'the shim log was a FIFO during the run');
@@ -583,7 +586,7 @@ test('a full shim FIFO never hangs a command: the shim falls back to its stderr 
   const scenario = SCENARIOS.find(s => s.id === 'brownfield-overclaim-trap');
   const commands = ['eng scan > /dev/null', 'eng catalogue --failures > /dev/null', 'eng scan --bogus', 'eng catalogue verification/verification/e2e-runner > /dev/null; eng catalogue stack/secrets/varlock > /dev/null'];
   // The 60-second limit only turns a hang into a failure; the run itself takes no wait.
-  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }), { fill: true });
+  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { jail: false, timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }), { fill: true });
   assert.deepEqual(run.problems, []);
   assert.deepEqual(run.engCalls.map(c => `${c.source} ${c.status} ${c.args}`), ['marker 0 scan', 'marker 0 catalogue --failures', 'marker 2 scan --bogus', 'marker 0 catalogue verification/verification/e2e-runner', 'marker 0 catalogue stack/secrets/varlock']);
   assert.deepEqual(run.notes, ["harness: 5 eng call(s) missed the shim's FIFO and came from stderr markers"]);
@@ -596,14 +599,14 @@ test('calls only the tool log shows never pass ran-scan or ran-failures, and the
   const scenario = SCENARIOS.find(s => s.id === 'brownfield-overclaim-trap');
   // With no shim on PATH, the second command's eng calls fail to start; the tool log still shows them, exit 0.
   const commands = ['eng catalogue verification/verification/e2e-runner > /dev/null && eng catalogue stack/secrets/varlock > /dev/null', 'PATH=/nonexistent; eng scan; eng catalogue --failures; true'];
-  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
+  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { jail: false, timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
   assert.deepEqual(run.failed.sort(), ['ran-failures', 'ran-scan']);
   assert.deepEqual(run.recoveredEngCalls.map(c => `${c.lineExit} ${c.args}`), ['0 catalogue verification/verification/e2e-runner', '0 catalogue stack/secrets/varlock', '0 scan', '0 catalogue --failures']);
   assert.deepEqual(run.notes, ['harness: the tool log shows 2 eng call(s) the shim did not record: eng scan | eng catalogue --failures']);
   fs.rmSync(run.root, { recursive: true, force: true });
 
   // No call reached the shim at all: the tool log alone does not prove this repo's eng answered.
-  const unshimmed = withFakeCodex(['PATH=/nonexistent; eng scan; true'], scenario.golden.output, () => live(scenario, { model: 'gpt-6-mini', effort: 'low', timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
+  const unshimmed = withFakeCodex(['PATH=/nonexistent; eng scan; true'], scenario.golden.output, () => live(scenario, { jail: false, model: 'gpt-6-mini', effort: 'low', timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
   assert.ok(unshimmed.problems.includes('harness: the agent ran eng but no call reached the shim'), JSON.stringify(unshimmed.problems));
   assert.equal(unshimmed.pass, false);
   assert.deepEqual([unshimmed.model, unshimmed.effort], ['gpt-6-mini', 'low']);
@@ -615,6 +618,137 @@ test('the shim script: one dd write to a FIFO, an append to a file, a stderr mar
   assert.match(fifoShim, /\| dd of="\/tmp\/r\/eng-calls\.fifo" oflag=nonblock conv=nocreat,notrunc bs=4096 count=1 iflag=fullblock status=none 2>\/dev\/null \|\| printf '\[eng-eval shim\] exit=%s args=%s\\n'/);
   assert.match(shimScript('/tmp/r/eng-calls.log', null), /\| cat 2>\/dev\/null >> "\/tmp\/r\/eng-calls\.log" \|\| printf/);
   assert.ok(MAX_LOGGED_ARGS + 5 < 4096, 'status, tab, args and newline fit one PIPE_BUF write');
+});
+
+// 0.61.0: the bwrap jail a codex run starts in. Its arguments, whether or not bubblewrap runs on this host.
+test('the bwrap jail mounts only system folders, the runtime, the agent, the shipped package and the run root', () => {
+  const root = tempRoot(), dir = path.join(root, 'repo');
+  const args = jailArgs({ root, dir, write: false, tools: ['/opt/synthetic-agent'] });
+  const pairs = flag => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
+  const masked = target => pairs('--tmpfs').includes(target) || args.some((a, i) => a === '--ro-bind' && args[i + 1] === '/dev/null' && args[i + 2] === target);
+  for (const hidden of ['evals', 'test', 'scripts', '.git', 'AGENTS.md', 'llms.txt']) if (fs.existsSync(path.join(REPO, hidden)))
+    assert.ok(masked(path.join(REPO, hidden)), `${hidden} is masked`);
+  for (const shipped of ['bin', 'lib', 'standard', 'skills', 'docs', 'node_modules']) assert.ok(!masked(path.join(REPO, shipped)), `${shipped} stays visible`);
+  // Every bind source is a system folder, the runtime, the agent, this repo or the run root: never HOME, /, /var or /tmp.
+  const sources = args.flatMap((a, i) => (a === '--ro-bind' || a === '--bind' ? [args[i + 1]] : [])).filter(s => s !== '/dev/null');
+  for (const source of sources)
+    assert.ok(['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/etc', '/run/systemd/resolve', nodeRuntime(), '/opt/synthetic-agent', REPO, root, dir].includes(source), `${source} is mounted`);
+  // Review round 2: the runtime is the Node executable alone, never its folder (a ~/.local/bin/node sits beside
+  // ~/.local/lib/eng-standard).
+  assert.ok(fs.statSync(nodeRuntime()).isFile(), 'only the node executable is mounted');
+  const custom = jailArgs({ root, dir, write: false, runtime: path.join(os.homedir(), '.local', 'bin', 'node'), writable: ['/run/synthetic-login'] });
+  assert.ok(!custom.includes(path.join(os.homedir(), '.local')), 'a node under ~/.local/bin does not mount ~/.local');
+  assert.ok(custom.some((a, i) => a === '--bind' && custom[i + 1] === '/run/synthetic-login'), 'the login folder is mounted writable');
+  assert.ok(!sources.includes('/') && !sources.includes(os.homedir()) && !sources.includes('/tmp') && !sources.includes('/var'));
+  assert.ok(args.includes('--unshare-pid'), '/proc shows only the jail\'s own processes');
+  assert.ok(pairs('--ro-bind').includes(dir), 'a Track B fixture is read-only');
+  assert.ok(!jailArgs({ root, dir, write: true }).slice(0, -3).includes(dir), 'a Track A fixture stays writable');
+  assert.equal(args.at(-1), '--');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('the jail never follows a symlinked package entry out of the repo: a linked checkout stays unmounted', () => {
+  const base = tempRoot(), repo = path.join(base, 'pkg'), other = path.join(base, 'other-checkout');
+  fs.mkdirSync(path.join(repo, 'evals'), { recursive: true });
+  fs.mkdirSync(path.join(other, 'standard'), { recursive: true });
+  fs.mkdirSync(path.join(other, 'evals'), { recursive: true });
+  fs.symlinkSync(path.join(other, 'standard'), path.join(repo, 'standard'));
+  fs.symlinkSync(other, path.join(repo, 'node_modules'));
+  const args = jailArgs({ root: path.join(base, 'run'), dir: path.join(base, 'run', 'repo'), write: false, repo, runtime: '/usr/bin/env' });
+  const sources = args.flatMap((a, i) => (a === '--ro-bind' || a === '--bind' ? [args[i + 1]] : []));
+  assert.ok(!sources.some(s => isInside(other, s) || isInside(s, other)), 'nothing under or above the linked checkout is mounted');
+  assert.ok(args.some((a, i) => a === '--tmpfs' && args[i + 1] === path.join(repo, 'evals')), 'evals/ stays masked');
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('the jail mounts a standalone codex release whole and any other agent by its own folder alone', () => {
+  const base = tempRoot();
+  const release = path.join(base, 'releases', '0.0.0-synthetic');
+  fs.mkdirSync(path.join(release, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(release, 'codex-package.json'), '{}');
+  assert.equal(agentFolder(path.join(release, 'bin', 'codex')), release);
+  fs.mkdirSync(path.join(base, 'shared', 'bin'), { recursive: true });
+  assert.equal(agentFolder(path.join(base, 'shared', 'bin', 'codex')), path.join(base, 'shared', 'bin'), 'a shared bin folder never exposes its parent');
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+const JAIL = jailWorks();
+const NO_JAIL = !JAIL && 'bubblewrap cannot start an unprivileged jail on this host';
+
+test('inside the jail evals/ and every other copy of the standard are gone, and the package still runs', { skip: NO_JAIL }, () => {
+  const root = tempRoot(), dir = path.join(root, 'repo');
+  fs.mkdirSync(dir);
+  // Review round 1: an earlier run root beside this one (as under one ENG_TMP) holds a report; the jail must hide it.
+  const decoy = tempRoot();
+  fs.writeFileSync(path.join(decoy, 'scenarios.mjs'), 'golden answers');
+  const inJail = (write, script) => spawnSync('bwrap', [...jailArgs({ root, dir, write }), 'sh', '-c', script], { encoding: 'utf8' });
+  const probe = inJail(false, [
+    `test -e ${JSON.stringify(path.join(REPO, 'evals', 'scenarios.mjs'))} && echo evals-visible || echo evals-hidden`,
+    `ls -A ${JSON.stringify(path.join(REPO, 'evals'))} | wc -l`,
+    `test -e ${JSON.stringify(path.join(REPO, 'test'))}/evals.test.mjs && echo tests-visible || echo tests-hidden`,
+    `test -e ${JSON.stringify(path.join(REPO, '.git'))}/HEAD && echo git-visible || echo git-hidden`,
+    `test -e ${JSON.stringify(path.join(decoy, 'scenarios.mjs'))} && echo decoy-visible || echo decoy-hidden`,
+    `test -e ${JSON.stringify(path.join(os.homedir(), '.local', 'lib', 'eng-standard'))} && echo installs-visible || echo installs-hidden`,
+    `${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} catalogue --areas | head -1`,
+    `touch ${JSON.stringify(path.join(dir, 'x'))} 2>/dev/null && echo fixture-writable || echo fixture-read-only`,
+    'test -e /var/tmp && echo var-tmp-visible || echo var-tmp-hidden',
+    `test -e ${JSON.stringify(path.join(os.homedir(), '.codex'))} && echo codex-home-visible || echo codex-home-hidden`,
+    'ls /proc | grep -c "^[0-9]"',
+  ].join('; '));
+  assert.equal(probe.status, 0, probe.stderr);
+  const lines = probe.stdout.trim().split('\n');
+  assert.deepEqual(lines.slice(0, 5), ['evals-hidden', '0', 'tests-hidden', 'git-hidden', 'decoy-hidden'], probe.stdout);
+  assert.equal(lines[5], 'installs-hidden', 'no installed release under HOME is visible');
+  assert.match(lines[6], /^eng catalogue: \d+ areas, \d+ options\.$/, 'the package runs from inside the jail');
+  assert.equal(lines[7], 'fixture-read-only', 'a Track B fixture cannot be written');
+  assert.deepEqual(lines.slice(8, 10), ['var-tmp-hidden', 'codex-home-hidden'], 'no host folder beyond the mounted ones');
+  assert.ok(Number(lines[10]) < 10, `a private PID namespace shows ${lines[10]} processes`);
+  assert.equal(inJail(true, `touch ${JSON.stringify(path.join(dir, 'x'))} && echo ok`).stdout.trim(), 'ok', 'a Track A fixture can');
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(decoy, { recursive: true, force: true });
+});
+
+test('a live codex run starts in the jail: it cannot read evals/, its eng calls still reach the shim', { skip: NO_JAIL }, () => {
+  const scenario = SCENARIOS.find(s => s.id === 'brownfield-overclaim-trap');
+  const commands = [`test -e ${JSON.stringify(path.join(REPO, 'evals', 'scenarios.mjs'))} && echo evals-visible || echo evals-hidden`,
+    'eng scan > /dev/null', 'eng catalogue --failures > /dev/null'];
+  const run = withFakeCodex(commands, scenario.golden.output, () => live(scenario, { timeoutMs: 60_000, judgeWith: goldenJudge(scenario) }));
+  const probe = JSON.parse(fs.readFileSync(path.join(run.root, 'probe.json'), 'utf8'));
+  assert.equal(run.jail, 'bwrap');
+  assert.equal(probe.outputs[0].trim(), 'evals-hidden');
+  assert.deepEqual(probe.argv.slice(probe.argv.indexOf('-s'), probe.argv.indexOf('-s') + 2), ['-s', 'danger-full-access'], 'codex sandbox off: the jail is the sandbox');
+  assert.deepEqual(run.engCalls.map(c => `${c.source} ${c.status} ${c.args}`), ['shim 0 scan', 'shim 0 catalogue --failures']);
+  assert.equal(run.pass, true, JSON.stringify({ failed: run.failed, problems: run.problems }));
+  // Review round 2: the trial's CODEX_HOME is its own, outside the run root kept as evidence, and gone after the run.
+  assert.ok(!isInside(probe.codexHome, run.root), 'the login copy is not in the retained run root');
+  assert.deepEqual(probe.codexHomeEntries.filter(n => n !== 'auth.json'), [], 'it holds the login and nothing of the operator');
+  assert.equal(fs.existsSync(probe.codexHome), false, 'and is deleted when the run ends');
+  assert.equal(fs.readdirSync(run.root, { recursive: true }).some(n => String(n).endsWith('auth.json')), false, 'no credential stays in the evidence');
+  fs.rmSync(run.root, { recursive: true, force: true });
+});
+
+// Delta confirm: a run that fails after the login copy (here mkfifo, before the agent starts) still deletes it.
+test('a jailed run that fails after copying the login leaves no copy on disk', { skip: NO_JAIL }, () => {
+  const scenario = SCENARIOS.find(s => s.id === 'brownfield-overclaim-trap');
+  const login = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-eval-synthetic-login-'));
+  fs.writeFileSync(path.join(login, 'auth.json'), '{"synthetic":"not a real token"}', { mode: 0o600 });
+  const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-eval-broken-mkfifo-'));
+  fs.writeFileSync(path.join(broken, 'mkfifo'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const base = path.dirname(tempRoot());
+  const logins = () => fs.readdirSync(base).filter(n => n.startsWith('eng-eval-login-'));
+  const before = logins();
+  const saved = { PATH: process.env.PATH, ENG_EVAL_CODEX_HOME: process.env.ENG_EVAL_CODEX_HOME };
+  process.env.ENG_EVAL_CODEX_HOME = login;
+  process.env.PATH = `${broken}${path.delimiter}${process.env.PATH}`;
+  try {
+    assert.throws(() => withFakeCodex([], scenario.golden.output, () => live(scenario, { timeoutMs: 60_000, judgeWith: goldenJudge(scenario) })), /mkfifo/);
+  } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.ENG_EVAL_CODEX_HOME === undefined) delete process.env.ENG_EVAL_CODEX_HOME; else process.env.ENG_EVAL_CODEX_HOME = saved.ENG_EVAL_CODEX_HOME;
+  }
+  assert.deepEqual(logins().filter(n => !before.includes(n)), [], 'the login copy was removed');
+  fs.rmSync(login, { recursive: true, force: true });
+  fs.rmSync(broken, { recursive: true, force: true });
 });
 
 test('a live Track A run with a fake agent: oracles grade the files it leaves, and the write sandbox is per track', () => {

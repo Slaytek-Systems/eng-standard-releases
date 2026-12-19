@@ -612,7 +612,7 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
 - **A live run** (no `--dry-run`) copies each fixture to a temp folder, puts this repo's `eng` first on `PATH` through a
   shim that logs each call, copies the skill beside the fixture, and starts one agent CLI in the fixture, one scenario
   after another. `--runner codex` (the default) runs `codex exec --ephemeral` without the user's
-  `config.toml` or execpolicy rules (read-only sandbox for Track B, `workspace-write` with no network for Track A), on
+  `config.toml` or execpolicy rules, inside the bubblewrap jail below, on
   `gpt-6.3-astra` at `medium` reasoning effort (`gpt-6-luna` at `high` is an opt-in stress run) unless `--model` or `--effort` says
   otherwise (any lowercase effort word; Codex rejects one the chosen model does not support); `--runner claude` runs `claude -p` with no saved session and `Edit` and `Write` refused for Track B, passing `--model` and
   `--effort` (`low` to `max`) only when given;
@@ -628,10 +628,33 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     body (an unquoted body is read for `$(...)`); it reads common forms and is not a full shell parser, so a form it misses goes unreported. One known miss: it does not
     evaluate what a substitution prints, so `"$(realpath x/eng)" scan` runs an `eng` it cannot see. A help call
     (`--help`, `-h`) exits 0 without doing the work, so it does not count as running a command.
+  - **The jail (0.61.0).** The codex runner, the one receipts record, starts inside bubblewrap (`evals/harness.mjs`,
+    `jailArgs`) from an empty root. Mounted read-only: the host's system folders (`/usr`, `/bin`, `/lib`, `/etc` and
+    the resolver folder), the one Node executable the shim runs (never its folder, so a node in `~/.local/bin` does not
+    expose `~/.local`) and the codex release.
+    This repo is mounted only as the package ships it (`bin`, `lib`, `schemas`, `standard`, `skills`, `docs`,
+    `README.md`, `CHANGELOG.md`, `package.json`, `node_modules`), so the shim's `eng` runs while `evals/` (the scenarios,
+    oracles and golden reports), `test/`, `scripts/`, `.git` and the repo's own notes are masked. The run's temp root is
+    writable, and on Track B the fixture inside it is read-only. Nothing else is there: `HOME`, `/tmp`, `/var/tmp`, other
+    run roots under the same `ENG_TMP`, installed releases and other checkouts are absent, and `/proc` shows only a
+    private PID namespace. Each trial gets a fresh `CODEX_HOME` holding only a copy of the login (`auth.json`), so the
+    operator's global `AGENTS.md`, skills, memories, sessions and state databases never reach the agent. It sits
+    outside the run root kept as evidence, is deleted when the run ends, pass or fail, and nothing in it is copied back.
+    `ENG_EVAL_CODEX_HOME` names an eval-owned login to copy from, so a token refresh inside a trial never touches the
+    operator's own. **Caveat: sandboxes do not nest.**
+    Unprivileged user namespaces cannot be created inside the jail on this host, so Codex's own sandbox cannot start
+    there: the runner passes `-s danger-full-access` and the jail is the only sandbox. Network stays open, since the
+    agent must reach its model. Without a bubblewrap that can start an unprivileged jail (some kernels and AppArmor
+    profiles refuse one), the codex runner refuses to run, and a receipt refuses any codex trial not marked
+    `jail: bwrap`. The claude and custom runners are not jailed. `npm test` proves the jail on any host where bubblewrap
+    starts: inside it `evals/`, `test/`, `.git`, a sibling run root, `/var/tmp`, `~/.codex` and
+    `~/.local/lib/eng-standard` are gone and few processes show, while `eng catalogue` still runs, and a jailed fake
+    codex run still reaches the shim with a `CODEX_HOME` holding only the login; where bubblewrap cannot start, those
+    two tests are skipped and the argument test still runs.
   - **Writes.** The harness writes inside this repo only a receipt. It refuses a `--report` path or an `ENG_TMP` folder inside this repo, or inside `$HOME` unless
     it is under the system temp folder, and gives a custom command and the codex runner a temp `HOME` and XDG
-    folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Neither CLI is a clean sandbox for reads: Codex's sandbox stops
-    writes outside its roots, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
+    folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Outside the
+    jail neither CLI is a clean sandbox for reads, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
     with `Edit` and `Write` refused on Track B) is a permission list, not a sandbox. On Track B the fixture snapshot is what catches a write.
   - Each temp folder is kept for inspection, with the report (`last-message.md`) and `evidence.json` (every `eng` call
     with its source, every command the runner reported, the fixture files that changed, the fixture's path, the model and effort, and for Track B the judge and its verdicts), enough to re-grade the run. The scorecard shows the model and effort for each scenario (`none` for a dry run). `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and

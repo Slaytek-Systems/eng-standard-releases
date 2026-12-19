@@ -145,7 +145,7 @@ const DEFAULTS = {
   object_storage: ['cloudflare-r2', 'railway-buckets'],
   tool_manager: ['mise'],
   research_tools: ['exa', 'parallel'],
-  product_analytics: [],
+  product_analytics: ['posthog-first-party-proxy', 'umami'],
   upstream_brain: ['the-core'],
   review_triage: ['review-triage'],
 };
@@ -276,7 +276,7 @@ const FRONTIER = {
   'verification/security/agent-skill-integrity': 'experimental',
   'verification/security/zizmor-workflow-scan': 'proven',
   'delivery/ci_runners/vite-plus-remote-cache': 'experimental',
-  'delivery/product_analytics/posthog-first-party-proxy': 'proven',
+  'delivery/product_analytics/posthog-first-party-proxy': 'default',
   'delivery/product_analytics/openpanel': 'experimental',
   'delivery/product_analytics/rybbit': 'experimental',
   'verification/security/install-firewall': 'experimental',
@@ -341,7 +341,9 @@ const FRONTIER = {
   'verification/codebase/step-function': 'proven',
   'delivery/review_triage/coderabbit-cli': 'superseded',
   'delivery/ci_runners/boat': 'default',
-  'delivery/product_analytics/umami': 'proven',
+  'delivery/product_analytics/umami': 'default',
+  // 0.61.0, checked live 19 Dec 2026: Depot pricing, products and runner docs.
+  'delivery/ci_runners/depot': 'experimental',
   'delivery/upstream_brain/notion': 'proven',
 };
 
@@ -362,6 +364,13 @@ test('the five areas that had no options now answer their question', () => {
     ['verification', 'security'],
     ['delivery', 'product_analytics'],
   ]) assert.ok(graphs[domain].areas[areaId].options.length > 0, `${domain}/${areaId}: populated`);
+});
+
+// 0.61.0: product_analytics was the last area with no default, so every area now names one shape-scoped pick.
+test('every area has at least one default option', () => {
+  for (const [domain, graph] of Object.entries(graphs))
+    for (const [id, area] of Object.entries(graph.areas))
+      assert.ok(area.options.some(o => o.state === 'default'), `${domain}/${id} has no default`);
 });
 
 test('edge and static hosting point at the cf CLI beside Wrangler', () => {
@@ -486,7 +495,9 @@ test('the researched default and proven options carry a structured how, checked 
     // 0.59.0: the single-host operations picks, and the AGENTS.md ceiling eng scan checks.
     'stack/crons/systemd-user-timers', 'stack/hosting/single-host-release-bundles', 'verification/prose/short-agents-md',
     // 0.60.0: the Bun 1.5 refresh (proven) and the two new defaults with real traps.
-    'stack/package_manager/bun', 'verification/check/bun-check', 'stack/object_storage/railway-buckets', 'stack/tool_manager/mise'];
+    'stack/package_manager/bun', 'verification/check/bun-check', 'stack/object_storage/railway-buckets', 'stack/tool_manager/mise',
+    // 0.61.0: PostHog's cost traps, now that it is a default.
+    'delivery/product_analytics/posthog-first-party-proxy'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).

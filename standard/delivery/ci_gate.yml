@@ -258,7 +258,7 @@ options:
       A Slaytek build on an eligible repo runs a merge queue and measures queue wait against the broken-main fixes
       it saves.
   - id: ci-egress-firewall
-    name: "An egress allow list for CI jobs: StepSecurity Harden-Runner or GitHub's native egress firewall."
+    name: "An egress allow list for CI jobs: StepSecurity Harden-Runner, GitHub's native egress firewall or Depot network policies."
     state: experimental
     when: >-
       CI jobs hold secrets or publish credentials.
@@ -268,13 +268,17 @@ options:
       secrets into its own log: on 15 Dec 2026 a push to `bex-co/bex`'s `main` printed gzip+Base64-encoded secrets into
       public Actions logs, where GitHub's literal-match masking missed them, with no network call. Harden-Runner's free
       Community tier does not support private repositories, and GitHub's native egress firewall is a technical preview
-      for GitHub-hosted Linux runners. Not enough evidence yet to make it a default.
+      for GitHub-hosted Linux runners. Depot network policies (17 Dec 2026) apply reusable allow and deny profiles,
+      with per-job DNS and connection logs, to Linux jobs on Depot runners and Depot CI, to Depot-hosted container
+      builders and to Depot's agents; its egress-filter guide warns that a process with root on the runner can change
+      the rules. Not enough evidence yet to make it a default.
     signal:
-      source: "Research 12 Dec 2026: agentic-era security forensics (Harden-Runner v2.24.0; GitHub native egress firewall technical preview)"
+      source: "Research 12 Dec 2026: agentic-era security forensics (Harden-Runner v2.24.0; GitHub native egress firewall technical preview); live check 19 Dec 2026: Depot network policies"
     pointers:
       docs:
         - "https://docs.stepsecurity.io/github-actions/harden-runner"
         - "https://github.com/github-early-access/actions-native-egress-firewall"
         - "https://www.stepsecurity.io/blog/bex-co-bex-compromise"
+        - "https://depot.dev/docs/network-policies"
       tooling: "https://github.com/step-security/harden-runner"
     recheck_when: "One repo runs an egress allow list in block mode for a month, sees it deny a host outside the list, and counts the hosts it had to add."
