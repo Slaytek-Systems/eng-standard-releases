@@ -41,6 +41,6 @@ options:
         section 8 (6 Dec 2026)
     pointers:
       docs:
-        - "https://docs.railway.com/guides/environments"
+        - "https://docs.railway.com/environments"
         - "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"
     recheck_when: "After the pilot app's rollback rate is measured."

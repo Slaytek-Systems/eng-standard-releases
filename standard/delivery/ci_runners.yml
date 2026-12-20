@@ -129,11 +129,13 @@ options:
     why: >-
       Boat runs each job in a fresh full VM and serves personal and organization accounts, so it isolates
       untrusted PRs and can take overflow from self-hosted runners. CI needs the $20-a-month plan or higher,
-      and its machines run only in Germany, Finland and France.
+      and its machines run only in European data centres (see its compliance page), with no US or Asia region.
     signal:
       source: "CI runner options reference (Nov 2026); Boat vs Lizard"
     pointers:
-      docs: "https://docs.boat.dev/ci"
+      docs:
+        - "https://docs.boat.dev/ci"
+        - "https://docs.boat.dev/compliance"
     recheck_when: "Trials or measurements disagree with the Boat vs Lizard routing view."
   - id: lizard
     name: "Lizard"

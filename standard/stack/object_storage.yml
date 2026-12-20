@@ -56,8 +56,8 @@ options:
       source: "Matt, 19 Dec 2026: default; live check 19 Dec 2026: docs.railway.com Storage Buckets and CLI (`railway bucket`)"
     pointers:
       docs:
-        - "https://docs.railway.com/guides/storage-buckets"
-        - "https://docs.railway.com/reference/cli-api"
+        - "https://docs.railway.com/storage-buckets"
+        - "https://docs.railway.com/cli"
       llms_txt: "https://docs.railway.com/llms.txt"
       skill: "https://github.com/railwayapp/railway-skills/tree/main/plugins/railway/skills/use-railway"
     recheck_when: "Railway adds versioning, object locks or server-side encryption, or changes bucket pricing."
