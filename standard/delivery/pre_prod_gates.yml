@@ -16,7 +16,7 @@ options:
       source: "Matt Slager, 5 Dec 2026"
     pointers:
       docs:
-        - "https://docs.railway.com/guides/environments"
+        - "https://docs.railway.com/environments"
         - "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"
     recheck_when: "Not stated in the catalogue."
   - id: tier-2
@@ -30,7 +30,7 @@ options:
     signal:
       source: "Matt Slager, 5 Dec 2026"
     pointers:
-      docs: "https://docs.railway.com/guides/environments"
+      docs: "https://docs.railway.com/environments"
     recheck_when: "Not stated in the catalogue."
   - id: tier-3
     name: "Tier 3: persistent staging plus canary or blue-green"
@@ -45,5 +45,5 @@ options:
     pointers:
       docs:
         - "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"
-        - "https://docs.railway.com/guides/environments"
+        - "https://docs.railway.com/environments"
     recheck_when: "Not stated in the catalogue."

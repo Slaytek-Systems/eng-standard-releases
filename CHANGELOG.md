@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.1 (20 Dec 2026)
+
+A patch release. `delivery/ci_runners/boat` now says its machines run only in European data centres,
+with no US or Asia region, and points at its compliance page, instead of naming three countries. Three Railway
+pointers in `stack/object_storage`, `delivery/environments` and `delivery/pre_prod_gates` follow the docs to their
+new paths. No area moves epoch.
+
 ## 0.62.0 (20 Dec 2026)
 
 A minor release. Five optional areas: `stack/ai_llm` (`effect-ai` and `convex-agent` default,
