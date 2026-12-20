@@ -18,8 +18,16 @@ options:
       customer data, pause for a human, as a plain-English business risk call, never an audit
       request. Every landed change has a one-step revert path;
       track revert rate as reverts divided by landed PRs, because it is the first trust metric.
+      A schema change stays Class A by landing in steps (expand and contract): add the new column or table and
+      write to both while reads stay on the old one, backfill and verify, switch reads while both are still
+      written, keep writing both through a set rollback window, then stop writing the old one (reading it again
+      after that needs a reconcile and a check first), and only then drop it in its own Class B pull request, so
+      each deploy can be reverted alone. A restore point counts only once a restore from it has been drilled:
+      restore on a schedule to a new service or branch and check the app against it.
     signal:
       source: "Matt Slager, 5 Dec 2026; merged into one option by Eng Manager, 7 Dec 2026"
     pointers:
-      docs: "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/reverting-a-pull-request"
+      docs:
+        - "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/reverting-a-pull-request"
+        - "https://www.postgresql.org/docs/current/continuous-archiving.html"
     recheck_when: "A high revert rate tightens pre-land proof; a near-zero rate widens autonomy."

@@ -2589,3 +2589,69 @@ test('a malformed record does not hide a superseded option the files show', () =
   assert.deepEqual(reasoned.questions.filter(q => q.area === 'package_manager').map(q => q.kind), ['drift']);
   assert.deepEqual(reasoned.superseded.map(e => `${e.area}/${e.choice} ${e.source}`), ['package_manager/npm detected']);
 });
+
+// 0.62.0: five optional frontier areas wake on their own packages. The AI SDK (`ai`) is the peer of the Convex Agent and
+// the base of other picks, so it wakes stack/ai_llm without naming an option, and a recorded convex-agent beside it
+// stays settled; LangChain is a framework outside the catalogue. tanstack-ai and psychoscript left stack/backend.
+test('the 0.62.0 frontier areas wake on their packages, and a backend record of a moved option names its new area', () => {
+  const pkg = deps => ({ 'package.json': json({ name: 'synthetic-app', dependencies: deps }) });
+  const detected = (files, area, decisions) => asked(files, decisions, area).map(q => [q.kind, q.detected?.options ?? [], q.detected?.files ?? []]);
+  assert.deepEqual(detected(pkg({ '@convex-dev/agent': '0.7.14', ai: '7.1.15' }), 'ai_llm'), [['undecided', ['convex-agent'], ['ai']]]);
+  assert.deepEqual(asked(pkg({ '@convex-dev/agent': '0.7.14', ai: '7.1.15' }), { ai_llm: reasoned('convex-agent') }, 'ai_llm'), [],
+    'the AI SDK beside the Agent does not contradict the record');
+  assert.deepEqual(detected(pkg({ ai: '7.1.15' }), 'ai_llm'), [['undecided', [], ['ai']]], 'the AI SDK alone names no option');
+  const langchain = asked(pkg({ langchain: '1.6.13' }), null, 'ai_llm');
+  assert.equal(langchain.length, 1, 'LangChain wakes the area');
+  assert.match(JSON.stringify(langchain[0]), /"langchain"/, 'as a framework outside the catalogue');
+  assert.deepEqual(detected(pkg({ '@tanstack/ai-isolate-node': '1.1.0' }), 'agent_sandboxes'), [['undecided', ['tanstack-ai-isolate'], []]]);
+  assert.deepEqual(detected(pkg({ '@tanstack/ai': '1.15.0' }), 'agent_sandboxes'), [], 'TanStack AI itself is a model-call pick');
+  assert.deepEqual(detected(pkg({ meilisearch: '0.64.2' }), 'search'), [['undecided', ['typesense-meilisearch'], []]]);
+  assert.deepEqual(detected(pkg({ '@openfeature/server-sdk': '1.23.0' }), 'feature_flags'), [['undecided', ['flags-sdk'], []]]);
+  assert.deepEqual(detected(pkg({ 'posthog-js': '1.467.2' }), 'feature_flags'), [], 'analytics alone does not show flags');
+  assert.deepEqual(detected(pkg({ '@modelcontextprotocol/server': '2.6.0' }), 'agent_surface'), [['undecided', [], ['@modelcontextprotocol/server']]]);
+  for (const client of ['@modelcontextprotocol/sdk', '@modelcontextprotocol/client', '@tanstack/intent'])
+    assert.deepEqual(asked(pkg({ [client]: '1.0.0' }), { agent_surface: { choice: 'not-applicable', reason: 'synthetic: no agent surface' } }, 'agent_surface'), [],
+      `${client} alone may be a client or a skill reader, so it does not contradict not-applicable`);
+  // `agents` and `flags` once named unrelated packages (a user-agent library, a flag parser), so the bare names need a
+  // corroborating package before they name an option.
+  const notApplicable = { choice: 'not-applicable', reason: 'synthetic: none here' };
+  assert.deepEqual(asked(pkg({ agents: '0.0.2' }), { ai_llm: notApplicable }, 'ai_llm'), [], 'the old agents package alone is silent');
+  assert.deepEqual(asked(pkg({ flags: '0.2.2' }), { feature_flags: notApplicable }, 'feature_flags'), [], 'the old flags package alone is silent');
+  assert.deepEqual(detected(pkg({ agents: '0.37.1', wrangler: '4.0.0' }), 'ai_llm'), [['undecided', ['cloudflare-agents-sdk'], []]]);
+  assert.deepEqual(detected(pkg({ flags: '4.7.0', next: '16.0.0' }), 'feature_flags'), [['undecided', ['flags-sdk'], []]]);
+  // In a workspace, the corroborating package must sit in the same manifest or the root one: a legacy copy in a CLI
+  // member is not corroborated by an app member beside it.
+  const split = (name, legacy, other) => ({
+    'package.json': json({ name: 'synthetic-monorepo', private: true, workspaces: ['apps/*'] }),
+    'apps/cli/package.json': json({ name: 'synthetic-cli', dependencies: { [name]: legacy } }),
+    'apps/web/package.json': json({ name: 'synthetic-web', dependencies: other }),
+  });
+  assert.deepEqual(asked(split('flags', '0.2.2', { next: '16.0.0' }), { feature_flags: notApplicable }, 'feature_flags'), [],
+    'a legacy flags in one member and Next.js in another stay silent');
+  assert.deepEqual(asked(split('agents', '0.0.2', { wrangler: '4.0.0' }), { ai_llm: notApplicable }, 'ai_llm'), [],
+    'a legacy agents in one member and wrangler in another stay silent');
+  assert.deepEqual(detected({ ...split('flags', '4.7.0', {}), 'apps/cli/package.json': json({ name: 'synthetic-cli', dependencies: { flags: '4.7.0', next: '16.0.0' } }) }, 'feature_flags'),
+    [['undecided', ['flags-sdk'], []]], 'flags beside Next.js in one member names the option');
+  const local = {
+    'package.json': json({ name: 'synthetic-monorepo', private: true, workspaces: ['apps/*', 'packages/*'] }),
+    'packages/flags/package.json': json({ name: 'flags', version: '0.0.0' }),
+    'apps/web/package.json': json({ name: 'synthetic-web', dependencies: { flags: 'workspace:*', next: '16.0.0' } }),
+  };
+  assert.deepEqual(asked(local, { feature_flags: reasoned('db-backed-flags') }, 'feature_flags'), [],
+    'a workspace package named flags is local code, not the Flags SDK');
+  const aliased = { ...local, 'packages/flags/package.json': json({ name: 'local-flags', version: '0.0.0' }),
+    'apps/web/package.json': json({ name: 'synthetic-web', dependencies: { flags: 'workspace:local-flags@*', next: '16.0.0' } }) };
+  assert.deepEqual(asked(aliased, { feature_flags: reasoned('db-backed-flags') }, 'feature_flags'), [],
+    'a workspace alias named flags is local code too');
+  const selfAlias = { ...local, 'packages/flags/package.json': json({ name: 'flags', version: '4.7.0' }),
+    'apps/web/package.json': json({ name: 'synthetic-web', dependencies: { flags: 'npm:flags@4.7.0', next: '16.0.0' } }) };
+  assert.deepEqual(asked(selfAlias, { feature_flags: reasoned('db-backed-flags') }, 'feature_flags'), [],
+    'an npm: alias to a name a member carries may link to the member, so it is local code too');
+  for (const area of ['ai_llm', 'agent_sandboxes', 'agent_surface', 'search', 'feature_flags'])
+    assert.deepEqual(asked(pkg({ react: '19.0.0' }), null, area), [], `${area} stays silent without evidence`);
+  for (const [id, where] of [['tanstack-ai', 'stack/ai_llm'], ['psychoscript', 'stack/agent_sandboxes']]) {
+    const [drift] = asked({}, { backend: reasoned(id) }, 'backend');
+    assert.equal(drift.kind, 'drift');
+    assert.equal(drift.note, `recorded ${id} is not in standard/stack/backend.yml; 0.62.0 moved ${id} to ${where}: record it under decisions.${where.split('/')[1]} instead`);
+  }
+});

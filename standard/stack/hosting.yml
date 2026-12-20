@@ -70,6 +70,7 @@ options:
       tooling:
         - "https://developers.cloudflare.com/workers/wrangler/"
         - "https://developers.cloudflare.com/cf/"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
     recheck_when: >-
       The site needs server-side rendering or per-request personalisation, or Workers Builds stops
       giving each branch a Preview URL.
@@ -85,6 +86,7 @@ options:
       source: "Layer 5 decision (27 Nov 2026)"
     pointers:
       docs: "https://vercel.com/docs"
+      skill: "https://github.com/vercel-labs/agent-skills"
     recheck_when: "Not stated in the catalogue."
   - id: single-host-release-bundles
     name: "Commit-SHA release bundles on one Linux host: an immutable folder per commit, switched by an atomic symlink swap."

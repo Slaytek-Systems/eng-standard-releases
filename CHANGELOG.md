@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.62.0 (20 Dec 2026)
+
+A minor release. Five optional areas: `stack/ai_llm` (`effect-ai` and `convex-agent` default,
+`vercel-ai-sdk` and `cloudflare-agents-sdk` proven, `tanstack-ai` experimental), `stack/agent_sandboxes`
+(`microvm-sandboxes` default), `stack/agent_surface` (`cli-json-codemode-mcp` default), `stack/search`
+(`postgres-search-pgvector` and `convex-search-rag` default, `typesense-meilisearch` proven) and
+`delivery/feature_flags` (`db-backed-flags` default, `posthog-flags` proven). `tanstack-ai` and `psychoscript`
+move out of `stack/backend`; a record of either there is drift that names the new area. Refreshes: TanStack Start
+1.0, Effect 4 long-term support, tear 0.4.0, Aikido Zen Sidequest and Cloudflare AI Labyrinth, a budget rule for
+browsing agents, expand-and-contract migrations and restore drills. Default and proven options now point only at
+skills their vendors publish, and `agent-skill-integrity` and the mechanic skill say to install a skill only from its
+vendor and read it first. No area moves epoch.
+
 ## 0.61.0 (19 Dec 2026)
 
 A minor release. `stack/secrets/ci-oidc` now covers an organization-owned GitHub App as an OIDC

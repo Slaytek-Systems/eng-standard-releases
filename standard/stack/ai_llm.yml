@@ -1,0 +1,175 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: ai_llm
+question: "How should this repo call language models: typed outputs, tools, streaming and per-user spend?"
+optional: true
+options:
+  - id: effect-ai
+    name: "Effect AI: the `effect/ai` module of Effect 4, with `@effect/ai-openai` or `@effect/ai-anthropic` at the same version."
+    state: default
+    when: "An Effect backend that is not on Convex calls a language model."
+    why: >-
+      Effect 4 ships its AI module inside the `effect` package, so a model call is an Effect like any other: its
+      failures are typed (`RateLimitError`, `QuotaExhaustedError`, `StructuredOutputError` and others), a
+      structured output is decoded by an Effect `Schema`, and the model is a `LanguageModel` service that a test
+      swaps for a fake `Layer`, so tests never reach a provider. Providers come as separate packages released at
+      the same version as `effect`.
+    how:
+      guide: >-
+        Read `node_modules/effect/AGENTS.md` and the AI examples in `node_modules/effect/ai-docs/src/71_ai/`
+        (language model, tools, chat) for the installed release.
+      contract: >-
+        Import from `effect/ai`; call the model through the `LanguageModel` service (`generateText`, or
+        `generateObject` with a `Schema`); provide one provider layer at the entrypoint; and test against a fake
+        built with `LanguageModel.make` and provided as a `Layer`.
+      traps:
+        - >-
+          The module is tagged `@stability unstable`, which Effect's 4.0 post says may change in a minor or patch
+          release, so pin `effect` and the `@effect/ai-*` providers to one exact version and read the release
+          notes on every bump.
+        - >-
+          `@effect/ai` on npm (0.37.x) is the Effect 3 package, and the effect.website AI pages still describe it;
+          in Effect 4 the module is `effect/ai`, so code written from those pages or from memory does not compile.
+        - >-
+          No ready-made fake model ships: `effect/testing` holds TestClock and its siblings only, so a test builds
+          its own with `LanguageModel.make`.
+      verified_on: "2026-12-20"
+    signal:
+      source: "Research 20 Dec 2026: effect 4.2.1 package contents and exports, Effect 4.0 release notes and post"
+    pointers:
+      docs:
+        - "https://github.com/Effect-TS/effect/releases/tag/effect%404.0.0"
+        - "https://effect.website/blog/releases/effect/40"
+        - "https://github.com/Effect-TS/effect/tree/main/packages/ai/openai"
+        - "https://github.com/Effect-TS/effect/tree/main/packages/ai/anthropic"
+      llms_txt: "https://github.com/Effect-TS/effect/blob/main/LLMS.md"
+      skill: "https://github.com/Effect-TS/skills"
+    recheck_when: "Effect marks `effect/ai` stable, or a release changes its API."
+  - id: convex-agent
+    name: "Convex Agent (`@convex-dev/agent`), with `@convex-dev/ai-budget` or `@convex-dev/rate-limiter` for per-user spend."
+    state: default
+    when: "A Convex app calls a language model on behalf of its users."
+    why: >-
+      The Agent component keeps each conversation as a thread in the app's own Convex database, streams the
+      reply to every subscribed client as deltas over Convex's sync instead of an HTTP stream, and searches a
+      thread's messages by text and vector together. It is built on the AI SDK, so every AI SDK provider works.
+      Per-user spend is one more component: AI Budget caps tokens and spend per user, action or tag (it routes
+      calls through Convex's paid AI Gateway, or meters calls made with the app's own key), and the free rate
+      limiter gives token buckets keyed by user.
+    how:
+      guide: "Read the component's own skill (the `skill` pointer), which names the version it covers, and `node_modules/@convex-dev/agent/README.md`."
+      contract: >-
+        Define each agent once with its model and tools; store every conversation as a thread; stream replies
+        through the component's deltas; chain long or multi-step work through `@convex-dev/workflow`; and cap
+        each user's spend before the call, not after.
+      traps:
+        - >-
+          It is 0.x (0.7.14), so pin it exactly; it needs AI SDK 7 (`ai ^7`) beside it.
+        - >-
+          One `generateText` or `streamText` call runs its whole tool loop inside one action, which Convex stops
+          after 30 minutes (10 for a Node action), and a failed action is not resumed; split long work into
+          `@convex-dev/workflow` steps, and make every tool in a retried step safe to repeat.
+        - >-
+          AI Budget admits a call on its estimated cost, so a cap can be passed by one call; its gateway route is
+          a paid Convex feature, and `ai.meter` covers calls made with the app's own provider key.
+      verified_on: "2026-12-20"
+    signal:
+      source: "Research 20 Dec 2026: npm @convex-dev/agent 0.7.14 and @convex-dev/ai-budget 1.1.3, Convex agent, workflow and rate-limiting docs"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/agents"
+        - "https://docs.convex.dev/agents/workflows"
+        - "https://docs.convex.dev/agents/rate-limiting"
+        - "https://www.convex.dev/components/ai-budget"
+      llms_txt: "https://docs.convex.dev/llms.txt"
+      skill: "https://www.convex.dev/components/agent/SKILL.md"
+    recheck_when: "The component reaches 1.0, or a tool loop must survive a restart without a workflow."
+  - id: vercel-ai-sdk
+    name: "The AI SDK (`ai` 7) with its provider packages and UI hooks (`@ai-sdk/react`, Vue, Svelte, Angular)."
+    state: proven
+    when: "A TypeScript app outside Effect and Convex streams model output to a UI, or needs one API over many providers."
+    why: >-
+      One API covers every major provider, structured output is a typed object, and the UI packages give a chat
+      hook that consumes the server's stream. Its test helpers ship mock models, so a test needs no provider.
+      Vercel's Chatbase customer story shows it in production in 2024, before major 7.
+    how:
+      guide: >-
+        Read `node_modules/ai/skills/ai-sdk/SKILL.md`, which points to the docs bundled for the installed
+        version in `node_modules/ai/docs/`.
+      contract: >-
+        Call `generateText` or `streamText`, and for structured output pass `output: Output.object(...)` with a
+        schema; test with the mock models from `ai/test`.
+      traps:
+        - >-
+          `generateObject` and `streamObject` are deprecated since 6.0, so structured output written from memory
+          uses the old API; use `Output.object` with `generateText` or `streamText`.
+        - >-
+          AI SDK 7 is ESM only and needs Node.js 22 or later, and AI SDK 5 is deprecated.
+      verified_on: "2026-12-20"
+    signal:
+      source: "Research 20 Dec 2026: npm ai 7.1.15 package contents, Vercel AI SDK 7 changelog and docs, Chatbase customer story"
+    pointers:
+      docs:
+        - "https://vercel.com/docs/ai-sdk"
+        - "https://vercel.com/changelog/ai-sdk-7"
+        - "https://vercel.com/customers/how-chatbase-scaled-rapidly-with-vercels-developer-experience-and-ai-sdk"
+      llms_txt: "https://ai-sdk.dev/llms.txt"
+    recheck_when: "AI SDK ships a new major."
+  - id: cloudflare-agents-sdk
+    name: "Cloudflare Agents SDK (`agents`, `@cloudflare/ai-chat`): agents on Durable Objects, with Workflows for durable steps."
+    state: proven
+    when: "An app on Cloudflare Workers runs a stateful agent per user or session."
+    why: >-
+      Each agent is a Durable Object with its own SQLite state, WebSocket connections and scheduler, so state
+      lives beside the agent with no separate store. Long or approval-gated work runs as a Workflow the agent
+      starts (`AgentWorkflow`, `runWorkflow`, `waitForApproval`), and a chat reply streams back and resumes when
+      the client reconnects. Cloudflare said in April 2026 that the SDK already powered thousands of production
+      agents.
+    how:
+      guide: >-
+        Read `node_modules/agents/docs/`, bundled with the installed release, and Cloudflare's `agents-sdk` skill
+        in its skills repository.
+      contract: >-
+        One `Agent` class per kind of agent, routed with `routeAgentRequest`; chat through `AIChatAgent` from
+        `@cloudflare/ai-chat`; durable multi-step work in an `AgentWorkflow`.
+      traps:
+        - >-
+          `AIChatAgent` and `useAgentChat` moved to `@cloudflare/ai-chat`, and the old `agents/ai-chat-agent`
+          import throws at load, so chat code from memory fails at startup.
+        - >-
+          The SDK is 0.x (0.37.1), and its Streams and Sessions capabilities, which hold an in-progress chat reply,
+          are marked experimental; recovery from a Durable Object eviction (`chatRecovery`) is off by default.
+      verified_on: "2026-12-20"
+    signal:
+      source: "Research 20 Dec 2026: npm agents 0.37.1 and @cloudflare/ai-chat 0.13.0, Agents docs and runtime page, Project Think post (15 Apr 2026)"
+    pointers:
+      docs:
+        - "https://developers.cloudflare.com/agents/"
+        - "https://developers.cloudflare.com/agents/api-reference/chat-agents"
+        - "https://developers.cloudflare.com/agents/agent-class/run-workflows"
+        - "https://developers.cloudflare.com/agents/runtime"
+        - "https://blog.cloudflare.com/project-think"
+      llms_txt: "https://developers.cloudflare.com/agents/llms.txt"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/agents-sdk"
+    recheck_when: "The SDK reaches 1.0, or Streams and Sessions are marked stable."
+  - id: tanstack-ai
+    name: "TanStack AI (1.15.0): provider adapters, typed tools and UI bindings, with an experimental agent harness."
+    state: experimental
+    when: >-
+      An app wants one library for provider adapters, typed tool calls and UI bindings across frameworks, as a
+      deliberate head-to-head with the area's defaults.
+    why: >-
+      TanStack AI 1.0 (23 Oct 2026) made its core APIs stable: 23 provider adapters plus an OpenAI-compatible
+      one, typed tool calls, and bindings for eight UI frameworks, with its skills shipped inside the npm
+      package. Its agent harness (`@tanstack/ai-harness`) adds durable sessions but is 0.x and may change in a
+      minor release. Not enough evidence yet to make it proven: the 1.0 post calls it ready for production, and
+      no source names an app that runs it.
+    signal:
+      source: "Research 20 Dec 2026: TanStack AI 1.0 post (23 Oct 2026), npm @tanstack/ai 1.15.0 package contents, harness docs"
+    pointers:
+      docs:
+        - "https://tanstack.com/ai"
+        - "https://tanstack.com/blog/tanstack-ai-1-0"
+        - "https://github.com/TanStack/ai"
+    recheck_when: "An app runs it in production, or its harness reaches 1.0."

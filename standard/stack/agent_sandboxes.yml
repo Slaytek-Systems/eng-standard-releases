@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: agent_sandboxes
+question: "Where should this repo run code a model or a user wrote, isolated from the app and its secrets?"
+optional: true
+options:
+  - id: microvm-sandboxes
+    name: "A virtual machine per sandbox, such as a Firecracker micro-VM (AWS Lambda MicroVMs, E2B) or a Boat sandbox."
+    state: default
+    when: >-
+      Untrusted or agent-written code needs a real Linux system: installed packages, processes, a file system or
+      a shell.
+    why: >-
+      A process or a container shares the host kernel, so one kernel bug lets the code out; a virtual machine
+      gives each sandbox its own kernel. Firecracker micro-VMs start in under 125 ms with under 5 MiB of
+      overhead, which makes a VM per task affordable. AWS Lambda MicroVMs (22 Jun 2026) run code a user or a
+      model wrote in stateful Firecracker VMs, and AWS names a customer that launches several hundred thousand a
+      month. Boat gives each sandbox its own VM, kernel, disk and IP address, with network policy enforced
+      outside the VM, though its docs do not name the hypervisor. Gondolin runs local micro-VMs with
+      programmable network and file system control, and calls itself experimental.
+    signal:
+      source: "Research 20 Dec 2026: Firecracker site, AWS Lambda MicroVMs launch post and regions note, Boat isolation docs, Gondolin 0.15.0 README"
+    pointers:
+      docs:
+        - "https://firecracker-microvm.github.io/"
+        - "https://aws.amazon.com/lambda/lambda-microvms/"
+        - "https://aws.amazon.com/blogs/aws/run-isolated-sandboxes-with-full-lifecycle-control-aws-lambda-introduces-microvms/"
+        - "https://docs.boat.dev/security/isolation.md"
+        - "https://github.com/earendil-works/gondolin"
+      llms_txt: "https://docs.boat.dev/llms.txt"
+    recheck_when: "A V8 isolate covers the workload's needs at lower cost, or a sandbox escape is published for the VM in use."
+  - id: cloudflare-codemode-dynamic-workers
+    name: "Cloudflare Code Mode (`@cloudflare/codemode`) on Dynamic Workers: model-written TypeScript run in a fresh V8 isolate."
+    state: experimental
+    when: >-
+      An agent on Cloudflare calls many tools, and the code it writes needs no OS: plain TypeScript against typed
+      tool APIs.
+    why: >-
+      Code Mode turns an agent's tools into typed methods and has the model write one script that calls them,
+      instead of one tool call per step; Cloudflare's own MCP server exposes its whole API through two tools in
+      about 1,000 tokens this way. The script runs in a Dynamic Worker, an isolate that Cloudflare says starts
+      around 100 times faster than a typical container with 10 to 100 times less memory, with the network off
+      unless the host passes it in. Not enough evidence yet to make it proven: Cloudflare's docs call Code Mode
+      experimental and warn about production use, the package is 0.x (0.5.10), and Dynamic Workers' last status
+      announcement is an open beta (24 Mar 2026) for paid Workers plans.
+    signal:
+      source: "Research 20 Dec 2026: Code Mode and Dynamic Workers docs, open-beta changelog, Dynamic Workers and Code Mode MCP posts, npm @cloudflare/codemode 0.5.10"
+    pointers:
+      docs:
+        - "https://developers.cloudflare.com/agents/tools/codemode/"
+        - "https://developers.cloudflare.com/dynamic-workers/"
+        - "https://developers.cloudflare.com/dynamic-workers/pricing/"
+        - "https://blog.cloudflare.com/dynamic-workers/"
+        - "https://blog.cloudflare.com/code-mode-mcp/"
+      llms_txt: "https://developers.cloudflare.com/dynamic-workers/llms.txt"
+    recheck_when: "Code Mode drops its experimental label and Dynamic Workers reach general availability."
+  - id: psychoscript
+    name: "psychoscript (0.20.0): a confined, resumable JavaScript interpreter for model-authored code."
+    state: experimental
+    when: >-
+      The product runs JavaScript a model or user wrote, against host functions the server picks.
+    why: >-
+      psychoscript compiles JavaScript to bytecode and runs it on an interpreter with no file system, network,
+      process or timers, so a program reaches the outside world only through the host functions the caller
+      passes in. A suspended run serialises to bytes and resumes in the same or another process, so a long
+      model-authored program survives a restart. The limits default to none, so the host must set `timeoutMs`
+      and `maxOutputBytes` before running code it does not trust; it needs Node 24 or Bun 1.4 or later. Not
+      enough evidence yet to make it a default: no app has compared it with TanStack AI's isolate drivers on a
+      real tool-calling loop.
+    signal:
+      source: "Research 8 Dec 2026: 5-org frontier forensics; 20 Dec 2026: npm psychoscript 0.20.0 (13 Dec 2026) and README"
+    pointers:
+      docs:
+        - "https://github.com/anomalyco/psychoscript"
+        - "https://www.npmjs.com/package/psychoscript"
+    recheck_when: "One head-to-head against TanStack AI's isolate drivers measures isolation, resume and failure behaviour."
+  - id: tanstack-ai-isolate
+    name: "TanStack AI's isolate drivers (`@tanstack/ai-isolate-*`) and Code Mode (`@tanstack/ai-code-mode`)."
+    state: experimental
+    when: >-
+      A TanStack AI app runs model-written TypeScript and wants to choose the engine behind one driver interface:
+      isolated-vm on Node, QuickJS, Cloudflare Workers, or an E2B or Daytona sandbox.
+    why: >-
+      One isolate interface fronts several engines, so the same Code Mode tool runs in-process for tests and in a
+      remote sandbox in production. Not enough evidence yet, and a trap today: every driver and `ai-code-mode`
+      release since 8 Dec 2026 depends on `@tanstack/ai-isolate@^1.2.0`, which was never published (npm holds
+      only placeholder 0.0.x versions), so those releases do not install; the last installable Node driver is
+      `@tanstack/ai-isolate-node` 1.1.0.
+    signal:
+      source: "Research 20 Dec 2026: npm registry for @tanstack/ai-isolate, its drivers and @tanstack/ai-code-mode; TanStack/ai repo packages"
+    pointers:
+      docs:
+        - "https://www.npmjs.com/package/@tanstack/ai-isolate"
+        - "https://github.com/TanStack/ai/tree/main/packages"
+      llms_txt: "https://tanstack.com/ai/latest/llms.txt"
+    recheck_when: "`@tanstack/ai-isolate` 1.2.0 or later is published and one driver is compared with psychoscript."

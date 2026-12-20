@@ -30,7 +30,8 @@ options:
     how:
       guide: >-
         From the package that holds the Drizzle schema and config, `pnpm exec drizzle-kit skills` installs the
-        drizzle agent skill from the installed Drizzle Kit; rerun it after each Drizzle Kit update.
+        drizzle agent skill from the installed Drizzle Kit (1.0 rc or later; the 0.x `latest` tag has no skills);
+        rerun it after each Drizzle Kit update.
       contract: >-
         Pin Drizzle to an exact 1.0 rc; declare any relations with Drizzle's v2 relations API (for example
         `defineRelations`); review each migration's SQL before it is applied (for example `drizzle-kit generate`,
@@ -48,7 +49,28 @@ options:
         - >-
           PGlite has a single exclusive connection, so it cannot exercise pool or concurrent-session behaviour,
           and it loads only extensions packaged for PGlite, not native binaries built for server Postgres.
-      verified_on: "2026-12-12"
+        - >-
+          A live table is changed in steps (expand and contract), never by a rename or drop in one deploy: add the
+          new column; deploy code that writes both and still reads the old one; backfill and verify; switch reads
+          to the new one while both are still written, so reverting the switch is safe; keep writing both through a
+          set rollback window; only then stop writing the old one (reading it again after that needs a reconcile
+          and a check first); and drop it in a later pull request. `drizzle-kit generate` stops for a hint when a change could be a rename or would drop data;
+          answer it from the plan, never to get past it.
+        - >-
+          `ALTER TABLE` takes an `ACCESS EXCLUSIVE` lock unless the docs say otherwise, and a volatile default, a
+          stored generated or identity column rewrites the table; set `lock_timeout` in the migration's own
+          session, and add foreign keys and checks `NOT VALID`, then `VALIDATE CONSTRAINT`. Build an index on a
+          live table with `CREATE INDEX CONCURRENTLY`, which Postgres refuses inside a transaction; Drizzle Kit's
+          migrator wraps each migration in one, so run it as its own reviewed step outside the migrator, and drop
+          and rebuild an index it left invalid. A later migration declares it with `IF NOT EXISTS` so the schema
+          and the journal agree, but that checks only the name: before it runs in production, confirm the index is
+          valid (`pg_index.indisvalid`) and matches the intended definition (`pg_indexes.indexdef`), and never let
+          it build the index as a fallback, since a plain `CREATE INDEX` blocks writes.
+        - >-
+          A backup is proven only by a restore: on a schedule, restore the latest backup or a point in time to a
+          new service or branch (Railway and PlanetScale both restore beside the source), run the app's checks
+          against it, and record how long it took. Point-in-time recovery must be on before it is needed.
+      verified_on: "2026-12-20"
     signal:
       source: "Layer 2 decision (27 Nov 2026)"
     pointers:
@@ -58,6 +80,12 @@ options:
         - "https://orm.drizzle.team/docs/relations-v1-v2"
         - "https://orm.drizzle.team/docs/get-started/effect-postgresql-new"
         - "https://www.postgresql.org/docs/"
+        - "https://www.postgresql.org/docs/current/sql-altertable.html"
+        - "https://www.postgresql.org/docs/current/sql-createindex.html"
+        - "https://www.postgresql.org/docs/current/continuous-archiving.html"
+        - "https://orm.drizzle.team/docs/kit-custom-migrations"
+        - "https://docs.railway.com/volumes/point-in-time-recovery"
+        - "https://planetscale.com/docs/postgres/backups/point-in-time-recovery"
         - "https://pglite.dev/"
         - "https://pglite.dev/docs/"
         - "https://pglite.dev/extensions/"

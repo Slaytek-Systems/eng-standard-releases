@@ -44,6 +44,7 @@ options:
         - "https://planetscale.com/docs/postgres/branching"
         - "https://planetscale.com/docs/postgres/backups"
         - "https://planetscale.com/pricing"
+      skill: "https://github.com/planetscale/skills"
     recheck_when: >-
       One app's head-to-head against Railway Postgres on the same workload compares query latency, per-PR branch
       setup, a backup restore and monthly cost.

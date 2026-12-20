@@ -29,6 +29,9 @@ options:
       past a monthly free tier (1,000,000 events, 5,000 recordings, 1,000,000 flag requests), so cost follows what
       the app sends, not its seats.
     how:
+      guide: >-
+        The `posthog-js` package ships its skill at `node_modules/posthog-js/skills/posthog-js/SKILL.md`, which
+        covers the `api_host` setting a proxy needs.
       contract: >-
         Send events through a reverse proxy on a host the app owns, PostHog's managed proxy first, so the vendor host
         stays out of the client.

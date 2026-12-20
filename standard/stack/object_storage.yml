@@ -25,6 +25,7 @@ options:
       source: "Research 8 Dec 2026: 5-org frontier forensics (R2 in every inspected production stack)"
     pointers:
       docs: "https://developers.cloudflare.com/r2/"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
     recheck_when: "One app's stored bytes, egress and restore path are measured against a second provider."
   - id: railway-buckets
     name: "Railway Storage Buckets: private S3-compatible buckets in the app's Railway project."
@@ -58,6 +59,7 @@ options:
         - "https://docs.railway.com/guides/storage-buckets"
         - "https://docs.railway.com/reference/cli-api"
       llms_txt: "https://docs.railway.com/llms.txt"
+      skill: "https://github.com/railwayapp/railway-skills/tree/main/plugins/railway/skills/use-railway"
     recheck_when: "Railway adds versioning, object locks or server-side encryption, or changes bucket pricing."
   - id: convex-file-storage
     name: "Convex File Storage, or Cloudflare R2 through the `@convex-dev/r2` component, for a Convex app."
@@ -77,4 +79,5 @@ options:
         - "https://docs.convex.dev/file-storage"
         - "https://www.convex.dev/components/cloudflare-r2"
         - "https://www.convex.dev/pricing"
+      skill: "https://github.com/convex/agent-skills/tree/main/skills/convex"
     recheck_when: "Convex changes file storage or bandwidth pricing, or adds expiring URLs."

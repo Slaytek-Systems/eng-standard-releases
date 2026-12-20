@@ -17,6 +17,7 @@ options:
     pointers:
       docs:
         - "https://effect.website/docs/v4/onboarding"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: "Not stated in the catalogue."
   - id: n8n-business-logic
     name: "Business logic in n8n."

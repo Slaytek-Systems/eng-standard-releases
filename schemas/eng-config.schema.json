@@ -36,6 +36,15 @@
         "backend": {
           "$ref": "#/definitions/backend"
         },
+        "ai_llm": {
+          "$ref": "#/definitions/ai_llm"
+        },
+        "agent_sandboxes": {
+          "$ref": "#/definitions/agent_sandboxes"
+        },
+        "agent_surface": {
+          "$ref": "#/definitions/agent_surface"
+        },
         "business_logic": {
           "$ref": "#/definitions/business_logic"
         },
@@ -71,6 +80,9 @@
         },
         "olap": {
           "$ref": "#/definitions/olap"
+        },
+        "search": {
+          "$ref": "#/definitions/search"
         },
         "edge": {
           "$ref": "#/definitions/edge"
@@ -143,6 +155,9 @@
         },
         "product_analytics": {
           "$ref": "#/definitions/product_analytics"
+        },
+        "feature_flags": {
+          "$ref": "#/definitions/feature_flags"
         },
         "release_cutting": {
           "$ref": "#/definitions/release_cutting"
@@ -398,8 +413,163 @@
             "effect-better-auth",
             "convex-effect-adapter",
             "confect",
-            "psychoscript",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "ai_llm": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "effect-ai",
+            "convex-agent",
+            "vercel-ai-sdk",
+            "cloudflare-agents-sdk",
             "tanstack-ai",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "agent_sandboxes": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "microvm-sandboxes",
+            "cloudflare-codemode-dynamic-workers",
+            "psychoscript",
+            "tanstack-ai-isolate",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "agent_surface": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "cli-json-codemode-mcp",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -1060,6 +1230,58 @@
             "clickhouse",
             "duckdb-motherduck",
             "timescaledb",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "search": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "postgres-search-pgvector",
+            "convex-search-rag",
+            "typesense-meilisearch",
             "outside-catalogue",
             "not-applicable"
           ]
@@ -2437,6 +2659,58 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 2
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "feature_flags": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "db-backed-flags",
+            "posthog-flags",
+            "flags-sdk",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"

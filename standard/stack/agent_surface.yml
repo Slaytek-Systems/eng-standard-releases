@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: agent_surface
+question: "How should this product expose itself to AI agents that act for its users?"
+optional: true
+options:
+  - id: cli-json-codemode-mcp
+    name: "A CLI with `--json` output, a small MCP server behind OAuth, and agent skills shipped inside the npm package."
+    state: default
+    when: "External agents must use the product: read its data or act in it on a user's behalf."
+    why: >-
+      An agent drives a CLI that prints JSON and exits with a meaningful code as easily as a person, with no new
+      protocol. For agents that cannot run a CLI, an MCP server is the shared interface; keeping it to a few broad
+      tools, such as a search and an execute tool that runs code against a typed API (Cloudflare serves its whole
+      API through two tools in about 1,000 tokens), keeps it from filling the agent's context. The server asks
+      who the user is through OAuth, as the MCP authorization spec requires, and an authorization server such as
+      WorkOS AuthKit supplies that. Skills that teach an agent the product ship in the npm package itself with
+      TanStack Intent, so they update with the code they describe.
+    how:
+      guide: >-
+        `npx @tanstack/intent@latest list` shows the skills installed packages ship, and the meta-skills bundled
+        in `node_modules/@tanstack/intent/meta/` cover writing and checking new ones.
+      contract: >-
+        Every CLI command takes `--json` and exits non-zero on failure; the MCP server exposes a few broad tools,
+        checks an OAuth access token on every request, and scopes each tool to what the token grants; skills live
+        in `skills/<task>/SKILL.md` inside the package and are validated in CI.
+      traps:
+        - >-
+          The current MCP revision is 2026-07-28: its authorization server must implement OAuth 2.1, and the MCP
+          server publishes Protected Resource Metadata (RFC 9728); client ID metadata documents are a SHOULD and
+          dynamic client registration only a MAY, so an auth setup written from the 2025 revisions differs.
+        - >-
+          A skill shipped in a package is text an agent obeys, so it is reviewed like code and checked for hidden
+          characters (see verification/security/agent-trust-boundary).
+      verified_on: "2026-12-20"
+    signal:
+      source: "Research 20 Dec 2026: TanStack Intent 0.5.7 docs and package, MCP spec 2026-07-28 authorization, WorkOS AuthKit MCP docs, Cloudflare Code Mode MCP post"
+    pointers:
+      docs:
+        - "https://tanstack.com/intent/latest"
+        - "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization"
+        - "https://workos.com/docs/authkit/mcp"
+        - "https://developers.cloudflare.com/agents/model-context-protocol/protocol/authorization/"
+        - "https://blog.cloudflare.com/code-mode-mcp/"
+      llms_txt:
+        - "https://tanstack.com/intent/latest/llms.txt"
+        - "https://modelcontextprotocol.io/llms.txt"
+    recheck_when: "A new MCP revision changes authorization, or agents gain a standard way to call a CLI remotely."

@@ -41,4 +41,5 @@ options:
         - "https://docs.slack.dev/"
         - "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/"
       llms_txt: "https://docs.slack.dev/llms.txt"
+      skill: "https://github.com/slackapi/slack-skills-plugin"
     recheck_when: "The team leaves Slack, or a notice's link stops opening the thread, run or pull request it names."

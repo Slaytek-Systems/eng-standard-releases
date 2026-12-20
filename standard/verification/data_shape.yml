@@ -21,4 +21,5 @@ options:
       source: "Layer 4 decision (27 Nov 2026)"
     pointers:
       docs: "https://effect.website/docs/v4/schema/introduction"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: "Not stated in the catalogue."

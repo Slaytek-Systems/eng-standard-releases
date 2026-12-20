@@ -32,6 +32,7 @@ options:
         - "https://www.convex.dev/components/auth"
         - "https://github.com/advisories/GHSA-hmvv-g278-4x95"
         - "https://github.com/advisories/GHSA-8294-qrgq-r2pw"
+      skill: "https://github.com/convex/agent-skills/tree/main/skills/convex-auth"
     recheck_when: "Convex Auth ships MFA, organizations or SAML, or documents a SvelteKit client."
   - id: better-auth
     name: "Better Auth: users, sessions and organizations in the app's own database."
@@ -108,6 +109,7 @@ options:
         - "https://clerk.com/docs"
         - "https://clerk.com/mcp"
         - "https://docs.convex.dev/auth/clerk"
+      skill: "https://github.com/clerk/skills"
     recheck_when: "Clerk changes its free monthly retained-user limit or its production SSO or SCIM pricing."
   - id: workos-authkit
     name: "WorkOS AuthKit: hosted identity with enterprise SSO, SCIM and MCP-server OAuth."

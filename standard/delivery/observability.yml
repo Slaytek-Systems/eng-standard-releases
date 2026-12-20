@@ -21,6 +21,9 @@ options:
       Sentry groups reported exceptions by fingerprint and shows issues and regressions by release. Axiom lets you query logs and traces from instrumented
       workloads across hosts.
     how:
+      guide: >-
+        `npx skills add axiomhq/skills` installs Axiom's skills from its own repository, and
+        `npx @sentry/agent-plugin install` installs Sentry's; review what each adds before an agent loads it.
       contract: >-
         With Sentry's JavaScript SDK 11 or later, set `dataCollection` in every `Sentry.init` so each category it
         collects by default matches what the repo chooses to send.
@@ -79,4 +82,5 @@ options:
       docs:
         - "https://developers.cloudflare.com/workers/observability/"
         - "https://developers.cloudflare.com/workers/observability/issues/"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
     recheck_when: "Issues leaves beta, or a repo's Cloudflare observability bill exceeds an Axiom and Sentry setup for the same data."

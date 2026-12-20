@@ -16,14 +16,16 @@ options:
       Effect gives the backend typed failures, timeouts and `Schedule` retries in place of hand-written
       error and backoff code, and a live and a test `Layer` for every database, queue and vendor client,
       so handlers test without module mocks. Choose the identity provider separately under `stack/auth`. Pin
-      Effect exactly, because its unstable modules
-      can change between minor releases.
+      Effect exactly: 4.x is a long-term support line, but that covers bug and security fixes, and its modules
+      tagged unstable or experimental (such as `effect/ai`) can still change in a minor or patch release.
     signal:
       source: "Layer 3 decision (27 Nov 2026)"
     pointers:
       docs:
         - "https://effect.website/"
+        - "https://effect.website/blog/releases/effect/40"
         - "https://www.better-auth.com/docs"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: "Re-check every Effect minor, and Effect Workflow on multi-runner Postgres."
   - id: convex-effect-adapter
     name: >-
@@ -52,6 +54,7 @@ options:
         - "https://docs.convex.dev/"
         - "https://effect.website/docs/v4/onboarding"
         - "https://docs.convex.dev/functions/error-handling/"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: "The first bundle-size proof on a real Convex deployment fails a Convex limit."
   - id: confect
     name: "Confect (@confect/core 11.1.0): a community-maintained Effect framework over the whole Convex API."
@@ -77,41 +80,3 @@ options:
     recheck_when: >-
       Confect ships component authoring (#646), removes the per-call cost #853 and #936 measure, and gains
       a second maintainer.
-  - id: psychoscript
-    name: "psychoscript (0.15.0): a confined, resumable JavaScript VM for model-authored code."
-    state: experimental
-    when: >-
-      The product runs JavaScript a model or user wrote, against host functions the server picks.
-    why: >-
-      psychoscript compiles JavaScript to bytecode and runs it on a VM with no file system, network,
-      process or timers, so a program reaches the outside world only through the host functions the caller
-      passes in. A suspended run serialises to bytes and resumes in the same or another process, so a long
-      model-authored program survives a restart. The limits default to none, so the host must set
-      `timeoutMs` and `maxOutputBytes` before running code it does not trust. Not enough evidence yet to
-      make it a default: no app has compared it with `@tanstack/ai-isolate` on a real tool-calling
-      loop.
-    signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics (0.15.0 on 7 Dec 2026, MIT)"
-    pointers:
-      docs:
-        - "https://github.com/anomalyco/psychoscript"
-        - "https://www.npmjs.com/package/psychoscript"
-    recheck_when: "One head-to-head against `@tanstack/ai-isolate` measures isolation, resume and failure behaviour."
-  - id: tanstack-ai
-    name: "TanStack AI (1.11.0), including its `@tanstack/ai-isolate` runtime packages."
-    state: experimental
-    when: >-
-      A backend runs model-routed or model-authored code and wants sessions, adapters, tools and isolates
-      in one library.
-    why: >-
-      TanStack AI ships provider adapters, typed tool calls and isolate packages that run generated code
-      in a sandbox, so a backend can keep streaming, adapters and code execution in one library instead of
-      wiring a provider SDK to a separate sandbox. Not enough evidence yet to make it a default: it is
-      still moving through 1.x, and no app has run its isolate packages against psychoscript.
-    signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics (1.11.0 on 1 Dec 2026)"
-    pointers:
-      docs:
-        - "https://github.com/TanStack/ai"
-        - "https://tanstack.com/ai"
-    recheck_when: "Its isolate packages are compared with psychoscript on one real tool-calling workload."

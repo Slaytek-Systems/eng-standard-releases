@@ -46,6 +46,7 @@ options:
     pointers:
       docs: "https://mise.jdx.dev/"
       llms_txt: "https://mise.jdx.dev/llms.txt"
+      skill: "https://github.com/jdx/mise/blob/main/skills/mise/SKILL.md"
     recheck_when: "mise changes its lockfile or trust model, or Thorn becomes a candidate."
   - id: thorn
     name: "Thorn: a package manager and build system that installs command-line tools from JavaScript recipes."

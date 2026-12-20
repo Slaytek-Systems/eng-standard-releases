@@ -22,6 +22,7 @@ options:
         - "https://github.com/github/gh-stack"
         - "https://docs.github.com/en/pull-requests/get-started/about-stacked-prs"
         - "https://docs.github.com/en/pull-requests"
+      skill: "https://github.com/github/gh-stack/blob/main/skills/gh-stack/SKILL.md"
     recheck_when: "Re-check when the Core doctrine is revised or a real delivery run contradicts it."
   - id: dual-state-machines
     name: "Dual state machines"
