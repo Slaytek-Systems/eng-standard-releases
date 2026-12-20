@@ -137,14 +137,15 @@ failure_modes:
   - id: hidden-agent-instructions
     failure: "Text an agent reads from outside the team, such as an issue, a pull request, a skill or a tool result, carries instructions that make it misuse the access it holds."
     sensor: "A check that flags invisible and bidirectional-control characters in changed text an agent reads."
-    guide: "Give an agent that reads outside text only the access its task needs, through tool permissions set outside the model, and list the inputs each CI agent reads."
+    guide: "Give an agent that reads outside text only the access its task needs, through tool permissions set outside the model, and list the inputs each CI agent reads. Install a skill only from the vendor's package, its own CLI or a catalogue `skill` pointer, never a lookalike or a search result, and read it for hidden characters, credential reads, commands that fetch and run code or act beyond the vendor's own tool, and MCP or hook installs before an agent loads it."
     covered_by:
       - verification/security/agent-trust-boundary
       - verification/security/agent-skill-integrity
     sources:
       - "https://invariantlabs.ai/blog/mcp-github-vulnerability"
       - "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/"
-    verified_on: "2026-12-12"
+      - "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview"
+    verified_on: "2026-12-20"
   - id: compromised-dependency
     failure: "A package or CI tool release ships malicious code that runs on install or update with the developer's or the runner's credentials."
     sensor: "A release-age delay and an install-script allowlist for packages, pinned versions for CI actions, and a lockfile scan on each pull request for dependencies with known advisories."

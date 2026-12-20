@@ -24,8 +24,9 @@ options:
       gets format and lint only, so check both in a brownfield repo.
     how:
       guide: >-
-        `vp check --help` lists the installed release's flags; Oxc's `migrate-oxlint` and `migrate-oxfmt` agent
-        skills move a repo from ESLint or Prettier.
+        `vp check --help` lists the installed release's flags; `vp migrate --agent <name>` (or `vp create
+        --agent`) writes Vite+'s agent template, shipped as `node_modules/vite-plus/AGENTS.template.md`, into the
+        repo; Oxc's `migrate-oxlint` and `migrate-oxfmt` agent skills move a repo from ESLint or Prettier.
       contract: >-
         In Vite+, turn on `lint.options.typeAware` and `lint.options.typeCheck` in the root `vite.config.ts` and
         run `vp check --continue-on-error`, so format, lint and type errors report in one run; standalone, run
@@ -56,7 +57,9 @@ options:
       llms_txt:
         - "https://viteplus.dev/llms.txt"
         - "https://oxc.rs/llms.txt"
-      skill: "https://github.com/oxc-project/oxc/tree/main/.agents/skills"
+      skill:
+        - "https://github.com/oxc-project/oxc/tree/main/.agents/skills/migrate-oxlint"
+        - "https://github.com/oxc-project/oxc/tree/main/.agents/skills/migrate-oxfmt"
     recheck_when: "The repo is Bun-runtime: Bun's built-in check is in play instead."
   - id: python-bash-check
     name: >-

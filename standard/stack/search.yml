@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: search
+question: "How should this repo search its own records by text, meaning, or both?"
+optional: true
+options:
+  - id: postgres-search-pgvector
+    name: "Postgres full-text search (`tsvector` with a GIN index) and pgvector, inside the database that holds the records."
+    state: default
+    when: "A Postgres app searches its own records."
+    why: >-
+      Searching inside the system of record means no second store to sync, so a result is never staler than the
+      row it came from, and the search sits in the same transaction and access rules. Postgres full-text search
+      ranks words with a GIN index, and pgvector (1.0, 8 Dec 2026) adds vector similarity with HNSW indexes,
+      whose iterative scans are now on by default, so a filtered vector query keeps scanning past the first
+      candidates; it still stops at the scan's tuple and memory caps, so a selective filter can return fewer rows
+      than its limit, and where the count matters the app checks it and falls back to an exact scan. ParadeDB's
+      `pg_search` adds BM25 ranking, but it does not run on RDS, Aurora, Supabase, Neon or Cloud SQL (those need
+      logical replication into a ParadeDB database on Postgres 17 or later), and its free edition is AGPL and
+      single-node.
+    signal:
+      source: "Research 20 Dec 2026: Postgres 19 text-search docs, pgvector 1.0.0 changelog, ParadeDB deploy docs and customers page"
+    pointers:
+      docs:
+        - "https://www.postgresql.org/docs/current/textsearch.html"
+        - "https://www.postgresql.org/docs/current/textsearch-indexes.html"
+        - "https://github.com/pgvector/pgvector"
+        - "https://github.com/pgvector/pgvector/blob/master/CHANGELOG.md"
+        - "https://www.paradedb.com/docs/operate/deploy/overview"
+    recheck_when: "Ranking quality or index size outgrows Postgres, or a managed host the app uses ships BM25."
+  - id: convex-search-rag
+    name: "Convex text and vector search, with the RAG component (`@convex-dev/rag`) for chunked, hybrid retrieval."
+    state: default
+    when: "A Convex app searches its own records."
+    why: >-
+      Convex's search indexes live in the schema beside the data, so text search is a query that stays current
+      with every write, and vector search is consistent and current but runs only in actions. The RAG component
+      chunks and embeds documents into namespaces and searches by text, vector or both (`searchType: "hybrid"`,
+      fused by reciprocal rank), so retrieval for a model needs no second store.
+    signal:
+      source: "Research 20 Dec 2026: Convex text and vector search docs, npm @convex-dev/rag 0.7.10 and its source"
+    pointers:
+      docs:
+        - "https://docs.convex.dev/search"
+        - "https://docs.convex.dev/search/text-search"
+        - "https://docs.convex.dev/search/vector-search"
+        - "https://www.convex.dev/components/rag"
+      llms_txt: "https://docs.convex.dev/llms.txt"
+      skill: "https://docs.convex.dev/ai/agent-skills"
+    recheck_when: "Search load or ranking needs outgrow Convex's indexes."
+  - id: typesense-meilisearch
+    name: "A dedicated search engine: Meilisearch or Typesense."
+    state: proven
+    when: >-
+      Users search as they type, with typo tolerance, facets and tuned relevance that the system of record's own
+      search does not give.
+    why: >-
+      A search engine built for it returns typo-tolerant, faceted results in milliseconds, at the cost of a
+      second store the app must keep in sync. Meilisearch names production customers such as Hugging Face; its
+      repository is MIT with Enterprise Edition parts under the Business Source License, not plain MIT.
+      Typesense is GPL-3.0, with v30.2 its latest stable release and v31 still a release candidate, and its
+      showcase names production users such as Codecademy.
+    signal:
+      source: "Research 20 Dec 2026: Meilisearch v1.60.2 repo licence and customers page, Typesense v30.2 release, docs and showcase"
+    pointers:
+      docs:
+        - "https://www.meilisearch.com/docs"
+        - "https://www.meilisearch.com/customers"
+        - "https://typesense.org/docs/"
+      llms_txt:
+        - "https://www.meilisearch.com/llms.txt"
+        - "https://typesense.org/llms.txt"
+    recheck_when: "The app's own database search covers the typo tolerance and facets the product needs."

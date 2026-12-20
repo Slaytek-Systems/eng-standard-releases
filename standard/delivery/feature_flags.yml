@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: delivery
+area: feature_flags
+question: "How should this repo turn features on and off without a deploy?"
+optional: true
+options:
+  - id: db-backed-flags
+    name: "Flags as rows in the app's own database (a Convex table or a Postgres table), read at request time."
+    state: default
+    when: "The app needs kill switches or per-user or per-team rollouts, with no experiment statistics."
+    why: >-
+      A flag is a row the app already knows how to read, so turning a feature off is a write, not a deploy, and
+      no vendor sits in the request path. On Convex the read is a query, so every client sees the change at once.
+      Keep each flag short-lived: a release flag is deleted once the feature ships, and only kill switches stay.
+    signal:
+      source: "Research 20 Dec 2026: Convex feature-gating article, feature-toggle categories"
+    pointers:
+      docs:
+        - "https://stack.convex.dev/feature-gating"
+        - "https://martinfowler.com/articles/feature-toggles.html"
+    recheck_when: "The product needs experiments with statistics or a non-engineer must target flags."
+  - id: posthog-flags
+    name: "PostHog feature flags, where the app already sends events to PostHog."
+    state: proven
+    when: "The app already runs PostHog and wants flags tied to the same users, experiments and replays."
+    why: >-
+      Flags in the analytics tool target the same person profiles and feed experiments without a second vendor.
+      Billing is per flag request after the first million a month, and server-side local evaluation polls the
+      definitions every 30 seconds per instance, so cost follows traffic and instance count (see
+      delivery/product_analytics/posthog-first-party-proxy for the request counting).
+    signal:
+      source: "Research 20 Dec 2026: PostHog feature-flag, local-evaluation and pricing docs"
+    pointers:
+      docs:
+        - "https://posthog.com/docs/feature-flags"
+        - "https://posthog.com/docs/feature-flags/local-evaluation"
+        - "https://posthog.com/pricing"
+      llms_txt: "https://posthog.com/llms.txt"
+    recheck_when: "The app drops PostHog, or flag requests become a large share of its bill."
+  - id: flags-sdk
+    name: "Vercel's Flags SDK (`flags`) over a provider adapter, or OpenFeature's vendor-neutral SDKs."
+    state: experimental
+    when: "An app wants flag code that does not change when the flag vendor does, as a deliberate trial."
+    why: >-
+      The Flags SDK declares each flag in code and resolves it through an adapter (PostHog, LaunchDarkly,
+      Statsig, OpenFeature and others), and OpenFeature (a CNCF incubating project) gives one evaluation API across
+      providers. Not enough evidence yet: the stable Flags SDK (4.7.0) supports only Next.js and SvelteKit, with
+      other frameworks on a prerelease channel and their packages still placeholders, and no repo here has
+      switched vendors behind either.
+    signal:
+      source: "Research 20 Dec 2026: npm flags 4.7.0 dist-tags and @flags-sdk packages, CNCF OpenFeature page, OpenFeature JS SDK releases"
+    pointers:
+      docs:
+        - "https://flags-sdk.dev"
+        - "https://www.cncf.io/projects/openfeature/"
+        - "https://github.com/open-feature/js-sdk"
+      llms_txt: "https://flags-sdk.dev/llms.txt"
+    recheck_when: "The Flags SDK supports the repo's framework in a stable release."

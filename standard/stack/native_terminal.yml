@@ -25,6 +25,7 @@ options:
         - "https://reactnative.dev/docs/getting-started"
         - "https://opentui.com/"
       tooling: "https://effect.website/"
+      skill: "https://github.com/expo/skills"
     recheck_when: "Rune tags a crate release or lands on crates.io."
   - id: rune
     name: "Rune: a native GPU-rendered Rust UI framework with a headless mode an agent can inspect."

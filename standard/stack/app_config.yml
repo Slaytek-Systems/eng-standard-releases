@@ -18,4 +18,5 @@ options:
       source: "Matt, 7 Dec 2026 (0.31.0 blind dogfood)"
     pointers:
       docs: "https://effect.website/docs/v4/configuration/"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: "Not stated in the catalogue."

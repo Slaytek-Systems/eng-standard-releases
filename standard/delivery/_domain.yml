@@ -12,6 +12,7 @@ areas:
   - observability
   - notifications
   - product_analytics
+  - feature_flags
   - release_cutting
   - review_triage
   - delivery_roles

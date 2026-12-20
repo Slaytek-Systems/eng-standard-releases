@@ -19,11 +19,15 @@ options:
       Expected failures stay in the `Effect` error type until handled. A boundary that requires `E = never`
       rejects any remaining typed failures. Structured concurrency, timeouts and `Schedule` retries replace
       hand-rolled timer and backoff code. Live and test `Layer`s supply external services, so tests swap
-      services without brittle module mocks such as `vi.mock`.
+      services without brittle module mocks such as `vi.mock`. Effect 4.0 (30 Sep 2026) is the first major
+      with long-term support, bug and security fixes until at least September 2029; the one `effect` package
+      has no runtime dependencies and now holds what were platform, rpc, cluster, cli, sql, workflow and ai,
+      and Effect's own benchmarks report a minimal bundle 5 times smaller and 86% less heap per fiber than 3.x.
     how:
       guide: >-
-        Read `LLMS.md` at the Effect-TS/effect tag of the installed `effect` release (such as `effect@4.2.1`); the
-        Effect website has no `llms.txt`.
+        Read `node_modules/effect/AGENTS.md`, which the `effect` package ships and which matches `LLMS.md` at the
+        installed release's tag (such as `effect@4.2.1`), with the examples in `node_modules/effect/ai-docs/`;
+        Effect's own skills repository points at the same file. The Effect website has no `llms.txt`.
       contract: >-
         Write inline code in `Effect.gen` and reusable functions with `Effect.fn`; define expected failures as
         `Schema.TaggedError`; define a service as a class extending `Context.Service` with its `Layer`, and
@@ -42,17 +46,18 @@ options:
           framework's body parser, rejects certain deeply nested malformed JSON, and Node's security team
           reproduced code execution from it in a minimal HTTP app; catching the `SyntaxError` does not help. Run
           Node 24 LTS, or 26.15.1 or later in the 26.x line; Node 22 and 24 are not affected.
-      verified_on: "2026-12-18"
+      verified_on: "2026-12-20"
     signal:
-      source: "Layers 1-3 decisions (27 Nov 2026)"
+      source: "Layers 1-3 decisions (27 Nov 2026); 20 Dec 2026: Effect 4.0 release post and notes, effect 4.2.1 package contents"
     pointers:
       docs:
         - "https://www.typescriptlang.org/docs/"
         - "https://github.com/Effect-TS/effect/blob/main/migration/v3-to-v4.md"
         - "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability"
+        - "https://effect.website/blog/releases/effect/40"
       llms_txt: "https://github.com/Effect-TS/effect/blob/main/LLMS.md"
-      skill: "https://github.com/Effect-TS/effect/tree/main/.agents/skills/effect-development"
       tooling: "https://effect.website/"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: "The work is not a JS/TS app."
   - id: python-stdlib
     name: >-

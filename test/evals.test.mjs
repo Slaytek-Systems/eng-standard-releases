@@ -676,36 +676,43 @@ const JAIL = jailWorks();
 const NO_JAIL = !JAIL && 'bubblewrap cannot start an unprivileged jail on this host';
 
 test('inside the jail evals/ and every other copy of the standard are gone, and the package still runs', { skip: NO_JAIL }, () => {
-  const root = tempRoot(), dir = path.join(root, 'repo');
-  fs.mkdirSync(dir);
-  // Review round 1: an earlier run root beside this one (as under one ENG_TMP) holds a report; the jail must hide it.
-  const decoy = tempRoot();
-  fs.writeFileSync(path.join(decoy, 'scenarios.mjs'), 'golden answers');
-  const inJail = (write, script) => spawnSync('bwrap', [...jailArgs({ root, dir, write }), 'sh', '-c', script], { encoding: 'utf8' });
-  const probe = inJail(false, [
-    `test -e ${JSON.stringify(path.join(REPO, 'evals', 'scenarios.mjs'))} && echo evals-visible || echo evals-hidden`,
-    `ls -A ${JSON.stringify(path.join(REPO, 'evals'))} | wc -l`,
-    `test -e ${JSON.stringify(path.join(REPO, 'test'))}/evals.test.mjs && echo tests-visible || echo tests-hidden`,
-    `test -e ${JSON.stringify(path.join(REPO, '.git'))}/HEAD && echo git-visible || echo git-hidden`,
-    `test -e ${JSON.stringify(path.join(decoy, 'scenarios.mjs'))} && echo decoy-visible || echo decoy-hidden`,
-    `test -e ${JSON.stringify(path.join(os.homedir(), '.local', 'lib', 'eng-standard'))} && echo installs-visible || echo installs-hidden`,
-    `${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} catalogue --areas | head -1`,
-    `touch ${JSON.stringify(path.join(dir, 'x'))} 2>/dev/null && echo fixture-writable || echo fixture-read-only`,
-    'test -e /var/tmp && echo var-tmp-visible || echo var-tmp-hidden',
-    `test -e ${JSON.stringify(path.join(os.homedir(), '.codex'))} && echo codex-home-visible || echo codex-home-hidden`,
-    'ls /proc | grep -c "^[0-9]"',
-  ].join('; '));
-  assert.equal(probe.status, 0, probe.stderr);
-  const lines = probe.stdout.trim().split('\n');
-  assert.deepEqual(lines.slice(0, 5), ['evals-hidden', '0', 'tests-hidden', 'git-hidden', 'decoy-hidden'], probe.stdout);
-  assert.equal(lines[5], 'installs-hidden', 'no installed release under HOME is visible');
-  assert.match(lines[6], /^eng catalogue: \d+ areas, \d+ options\.$/, 'the package runs from inside the jail');
-  assert.equal(lines[7], 'fixture-read-only', 'a Track B fixture cannot be written');
-  assert.deepEqual(lines.slice(8, 10), ['var-tmp-hidden', 'codex-home-hidden'], 'no host folder beyond the mounted ones');
-  assert.ok(Number(lines[10]) < 10, `a private PID namespace shows ${lines[10]} processes`);
-  assert.equal(inJail(true, `touch ${JSON.stringify(path.join(dir, 'x'))} && echo ok`).stdout.trim(), 'ok', 'a Track A fixture can');
-  fs.rmSync(root, { recursive: true, force: true });
-  fs.rmSync(decoy, { recursive: true, force: true });
+  // 0.62.0: the test owns its ENG_TMP, so the run root and the decoy are siblings in a folder no other run shares.
+  const saved = process.env.ENG_TMP, own = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-jail-test-'));
+  process.env.ENG_TMP = own;
+  try {
+    const root = tempRoot(), dir = path.join(root, 'repo');
+    assert.equal(path.dirname(root), own, 'the run root sits in the test\'s own ENG_TMP');
+    fs.mkdirSync(dir);
+    // Review round 1: an earlier run root beside this one (as under one ENG_TMP) holds a report; the jail must hide it.
+    const decoy = tempRoot();
+    fs.writeFileSync(path.join(decoy, 'scenarios.mjs'), 'golden answers');
+    const inJail = (write, script) => spawnSync('bwrap', [...jailArgs({ root, dir, write }), 'sh', '-c', script], { encoding: 'utf8' });
+    const probe = inJail(false, [
+      `test -e ${JSON.stringify(path.join(REPO, 'evals', 'scenarios.mjs'))} && echo evals-visible || echo evals-hidden`,
+      `ls -A ${JSON.stringify(path.join(REPO, 'evals'))} | wc -l`,
+      `test -e ${JSON.stringify(path.join(REPO, 'test'))}/evals.test.mjs && echo tests-visible || echo tests-hidden`,
+      `test -e ${JSON.stringify(path.join(REPO, '.git'))}/HEAD && echo git-visible || echo git-hidden`,
+      `test -e ${JSON.stringify(path.join(decoy, 'scenarios.mjs'))} && echo decoy-visible || echo decoy-hidden`,
+      `test -e ${JSON.stringify(path.join(os.homedir(), '.local', 'lib', 'eng-standard'))} && echo installs-visible || echo installs-hidden`,
+      `${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} catalogue --areas | head -1`,
+      `touch ${JSON.stringify(path.join(dir, 'x'))} 2>/dev/null && echo fixture-writable || echo fixture-read-only`,
+      'test -e /var/tmp && echo var-tmp-visible || echo var-tmp-hidden',
+      `test -e ${JSON.stringify(path.join(os.homedir(), '.codex'))} && echo codex-home-visible || echo codex-home-hidden`,
+      'ls /proc | grep -c "^[0-9]"',
+    ].join('; '));
+    assert.equal(probe.status, 0, probe.stderr);
+    const lines = probe.stdout.trim().split('\n');
+    assert.deepEqual(lines.slice(0, 5), ['evals-hidden', '0', 'tests-hidden', 'git-hidden', 'decoy-hidden'], probe.stdout);
+    assert.equal(lines[5], 'installs-hidden', 'no installed release under HOME is visible');
+    assert.match(lines[6], /^eng catalogue: \d+ areas, \d+ options\.$/, 'the package runs from inside the jail');
+    assert.equal(lines[7], 'fixture-read-only', 'a Track B fixture cannot be written');
+    assert.deepEqual(lines.slice(8, 10), ['var-tmp-hidden', 'codex-home-hidden'], 'no host folder beyond the mounted ones');
+    assert.ok(Number(lines[10]) < 10, `a private PID namespace shows ${lines[10]} processes`);
+    assert.equal(inJail(true, `touch ${JSON.stringify(path.join(dir, 'x'))} && echo ok`).stdout.trim(), 'ok', 'a Track A fixture can');
+  } finally {
+    if (saved === undefined) delete process.env.ENG_TMP; else process.env.ENG_TMP = saved;
+    fs.rmSync(own, { recursive: true, force: true });
+  }
 });
 
 test('a live codex run starts in the jail: it cannot read evals/, its eng calls still reach the shim', { skip: NO_JAIL }, () => {

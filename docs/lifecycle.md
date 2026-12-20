@@ -293,9 +293,10 @@ area, choice, `source` (`recorded` or `detected`) and a note, and the report lis
 An `undecided` question carries what the scan already detected for its area, as `detected` in JSON (`options` the files
 state, `files` that show the area applies) and inline on its line, such as `detected: github-hosted` or
 `files: functions/`. A framework the catalogue has no option for yet (Next.js, Nuxt, Remix, Express, Fastify, Hono,
-Django, FastAPI, Rails; one table in `lib/scan.mjs`, read from `package.json` dependencies, Python dependencies and
+Django, FastAPI, Rails, LangChain; one table in `lib/scan.mjs`, read from `package.json` dependencies, Python dependencies and
 `Gemfile` gems) shows as `detected: next (outside catalogue)` and `outside_catalogue` in JSON. It never raises a
-question of its own or blocks the scan; it only rebuts a recorded `not-applicable`.
+question of its own or blocks the scan: it rebuts a recorded `not-applicable`, and in an `optional` area, such as LangChain
+in `stack/ai_llm`, it is the evidence that wakes the area's `undecided` question.
 
 **Non-web Python repos.** A repo with `pyproject.toml` or `requirements.txt`, no JS toolchain (as above), and no
 Python web framework, ASGI or WSGI server or app toolkit (Django, FastAPI, Flask, Starlette, Gunicorn, Uvicorn,
@@ -324,7 +325,9 @@ under either retired key is drift that names `verification/codebase`, now a chec
 options, it says to list them in `decisions.codebase.choices` beside any pick already there (one list, replacing a
 `choice:`), keep both reasons, then delete the old key; when it names none (`not-applicable`, say), it says to delete
 the old key and answer `decisions.codebase` if it is still undecided; a `human_review` record of `coderabbit-cli` is
-drift that says to record it under `decisions.review_triage`. Neither crashes the scan or changes its exit code.
+drift that says to record it under `decisions.review_triage`. 0.62.0 moved `tanstack-ai` from `stack/backend` to
+`stack/ai_llm` and `psychoscript` to `stack/agent_sandboxes`, and a `backend` record of either is drift that names its
+new area the same way. Neither crashes the scan or changes its exit code.
 
 **Nearest config.** With no `eng.config.yml` in the working directory, `eng scan` looks in each parent folder up to the
 git root, the first folder holding a `.git` entry (checked by name; git is never run). When one has it, the report starts

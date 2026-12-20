@@ -11,6 +11,9 @@ areas:
   - data
   - system_of_record
   - backend
+  - ai_llm
+  - agent_sandboxes
+  - agent_surface
   - business_logic
   - native_terminal
   - auth
@@ -23,6 +26,7 @@ areas:
   - hosting
   - database
   - olap
+  - search
   - edge
   - object_storage
   - queues

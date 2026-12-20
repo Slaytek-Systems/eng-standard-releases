@@ -75,6 +75,7 @@ options:
       muse:
         - "https://github.com/Effect-TS/effect"
         - "https://github.com/voidzero-dev/vite-plus"
+      skill: "https://github.com/namespacelabs/agent-skills"
     recheck_when: "Prices drift; re-check before relying on one."
   - id: depot
     name: "Depot GitHub Actions runners, with Depot CI and container builds beside them."
@@ -160,6 +161,7 @@ options:
       source: "Spec section 10, CI compute (6 Dec 2026)"
     pointers:
       docs: "https://buildkite.com/docs"
+      skill: "https://github.com/buildkite/skills"
     recheck_when: "Not stated in the catalogue."
   - id: vite-plus-remote-cache
     name: "Vite+'s remote cache: `vite-task` against a cache service, read-only on pull requests and read-write on main."

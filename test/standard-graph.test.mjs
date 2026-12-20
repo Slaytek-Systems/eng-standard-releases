@@ -43,7 +43,8 @@ test('every area asks one question and holds an options list', () => {
   const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/security', 'verification/verification', 'delivery/ci_gate'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
-    'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics'];
+    'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
+    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -257,8 +258,24 @@ const FRONTIER = {
   'stack/language/blood': 'experimental',
   'stack/web_ui/effect-ui': 'experimental',
   'stack/data/tanstack-db': 'experimental',
-  'stack/backend/psychoscript': 'experimental',
-  'stack/backend/tanstack-ai': 'experimental',
+  // 0.62.0 moved these two out of stack/backend.
+  'stack/agent_sandboxes/psychoscript': 'experimental',
+  'stack/ai_llm/tanstack-ai': 'experimental',
+  // 0.62.0: the five optional frontier areas, each state set by the evidence checked on 20 Dec 2026.
+  'stack/ai_llm/effect-ai': 'default',
+  'stack/ai_llm/convex-agent': 'default',
+  'stack/ai_llm/vercel-ai-sdk': 'proven',
+  'stack/ai_llm/cloudflare-agents-sdk': 'proven',
+  'stack/agent_sandboxes/microvm-sandboxes': 'default',
+  'stack/agent_sandboxes/cloudflare-codemode-dynamic-workers': 'experimental',
+  'stack/agent_sandboxes/tanstack-ai-isolate': 'experimental',
+  'stack/agent_surface/cli-json-codemode-mcp': 'default',
+  'stack/search/postgres-search-pgvector': 'default',
+  'stack/search/convex-search-rag': 'default',
+  'stack/search/typesense-meilisearch': 'proven',
+  'delivery/feature_flags/db-backed-flags': 'default',
+  'delivery/feature_flags/posthog-flags': 'proven',
+  'delivery/feature_flags/flags-sdk': 'experimental',
   'stack/native_terminal/rune': 'experimental',
   'stack/edge/voidzero-void': 'experimental',
   'stack/object_storage/cloudflare-r2': 'default',
@@ -497,7 +514,10 @@ test('the researched default and proven options carry a structured how, checked 
     // 0.60.0: the Bun 1.5 refresh (proven) and the two new defaults with real traps.
     'stack/package_manager/bun', 'verification/check/bun-check', 'stack/object_storage/railway-buckets', 'stack/tool_manager/mise',
     // 0.61.0: PostHog's cost traps, now that it is a default.
-    'delivery/product_analytics/posthog-first-party-proxy'];
+    'delivery/product_analytics/posthog-first-party-proxy',
+    // 0.62.0: the model-call picks and the agent surface, each with traps checked against its package.
+    'stack/ai_llm/effect-ai', 'stack/ai_llm/convex-agent', 'stack/ai_llm/vercel-ai-sdk', 'stack/ai_llm/cloudflare-agents-sdk',
+    'stack/agent_surface/cli-json-codemode-mcp'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
@@ -541,4 +561,88 @@ test('the loader holds superseded_by, how and migrate_when to their states', asy
   assert.throws(load([opt('a', 'default', { superseded_by: ['a'] })]), /only a superseded option has one/);
   assert.throws(load([opt('a', 'default', { migrate_when: 'later' })]), /only a rejected option has one/);
   assert.throws(load([opt('a', 'experimental', { how: { contract: 'c', traps: ['t'], verified_on: '2026-12-19' } })]), /only a default or proven option has one/);
+});
+
+// 0.62.0: a skill is instruction text an agent obeys, so each option's `skill` pointers may name only the sources this
+// map binds to that option: the vendor's own GitHub organisation or docs host, each checked on 20 Dec 2026 against the
+// vendor's site or package (a lookalike organisation or domain, or one person's site such as good-css.com, is not a
+// vendor source). Binding sources per option stops one vendor's skill being pointed at from another vendor's option.
+// A new source, or a source on another option, is a deliberate edit here, after the same check.
+const SKILL_SOURCES = {
+  'delivery/ci_gate/sha-pinned-zizmor': ['github.com/github/'],
+  'delivery/ci_runners/buildkite': ['github.com/buildkite/'],
+  'delivery/ci_runners/namespace': ['github.com/namespacelabs/'],
+  'delivery/delivery_roles/four-role-stateless-lander': ['github.com/github/'],
+  'delivery/notifications/slack-one-way': ['github.com/slackapi/'],
+  'delivery/observability/axiom-sentry': ['github.com/axiomhq/', 'github.com/getsentry/'],
+  'delivery/observability/cloudflare-observability': ['github.com/cloudflare/'],
+  'stack/ai_llm/cloudflare-agents-sdk': ['github.com/cloudflare/'],
+  'stack/ai_llm/convex-agent': ['www.convex.dev/'],
+  'stack/ai_llm/effect-ai': ['github.com/Effect-TS/'],
+  'stack/app_config/effect-config-schema': ['github.com/Effect-TS/'],
+  'stack/auth/better-auth': ['better-auth.com/'],
+  'stack/auth/clerk': ['github.com/clerk/'],
+  'stack/auth/convex-auth': ['github.com/convex/'],
+  'stack/auth/workos-authkit': ['workos.com/'],
+  'stack/backend/convex-effect-adapter': ['github.com/Effect-TS/'],
+  'stack/backend/effect-better-auth': ['github.com/Effect-TS/'],
+  'stack/billing/autumn': ['docs.useautumn.com/'],
+  'stack/billing/clerk-billing': ['github.com/clerk/'],
+  'stack/billing/metronome-orb': ['docs.metronome.com/', 'docs.withorb.com/'],
+  'stack/billing/polar-mor': ['github.com/polarsource/'],
+  'stack/billing/stripe-billing-entitlements': ['docs.stripe.com/'],
+  'stack/business_logic/versioned-domain-code': ['github.com/Effect-TS/'],
+  'stack/crons/cloudflare-workers-crons': ['github.com/cloudflare/'],
+  'stack/crons/convex-scheduler': ['github.com/convex/'],
+  'stack/data/convex': ['docs.convex.dev/'],
+  'stack/data/postgres-drizzle': ['orm.drizzle.team/'],
+  'stack/database/planetscale-postgres': ['github.com/planetscale/'],
+  'stack/edge/cloudflare-workers-alchemy': ['github.com/cloudflare/'],
+  'stack/email/resend': ['github.com/resend/'],
+  'stack/hosting/cloudflare-static': ['github.com/cloudflare/'],
+  'stack/hosting/railway': ['github.com/railwayapp/'],
+  'stack/hosting/vercel': ['github.com/vercel-labs/'],
+  'stack/language/typescript-effect': ['github.com/Effect-TS/'],
+  'stack/native_terminal/electron-expo-effect-cli-opentui': ['github.com/expo/'],
+  'stack/object_storage/cloudflare-r2': ['github.com/cloudflare/'],
+  'stack/object_storage/convex-file-storage': ['github.com/convex/'],
+  'stack/object_storage/railway-buckets': ['github.com/railwayapp/'],
+  'stack/olap/clickhouse': ['github.com/ClickHouse/'],
+  'stack/package_manager/uv': ['github.com/astral-sh/'],
+  'stack/queues/cloudflare-queues': ['github.com/cloudflare/'],
+  'stack/queues/convex-workflow-workpool': ['github.com/convex/'],
+  'stack/queues/redis-queues': ['github.com/redis/'],
+  'stack/research_tools/cloudflare-browser-run': ['github.com/cloudflare/'],
+  'stack/research_tools/exa': ['github.com/exa-labs/'],
+  'stack/research_tools/firecrawl': ['github.com/firecrawl/'],
+  'stack/research_tools/parallel': ['github.com/parallel-web/'],
+  'stack/search/convex-search-rag': ['docs.convex.dev/'],
+  'stack/secrets/infisical': ['infisical.com/'],
+  'stack/secrets/platform-native-secrets': ['github.com/railwayapp/'],
+  'stack/secrets/varlock': ['varlock.dev/'],
+  'stack/tool_manager/mise': ['github.com/jdx/'],
+  'stack/web_ui/react-vite-tanstack': ['github.com/TanStack/'],
+  'stack/web_ui/sveltekit': ['github.com/sveltejs/'],
+  'verification/agent_workflow/pstack-verification-loop': ['github.com/cursor/'],
+  'verification/check/vp-check': ['github.com/oxc-project/'],
+  'verification/data_shape/effect-schema-contracts': ['github.com/Effect-TS/'],
+  'verification/errors/effect-tagged-errors': ['github.com/Effect-TS/'],
+  'verification/security/opengrep': ['github.com/opengrep/'],
+  'verification/static_analysis/vp-check-fallow': ['github.com/fallow-rs/'],
+  'verification/verification/e2e-runner': ['e2e.com/'],
+  'verification/verification/effect-vitest-e2e': ['github.com/Effect-TS/'],
+  'verification/verification/tear': ['github.com/anomalyco/'],
+};
+
+test('every skill pointer names a vendor source reviewed for its own option', () => {
+  const found = {};
+  eachOption(({ domain, area, option }) => {
+    const urls = [].concat(option.pointers?.skill ?? []);
+    if (!urls.length) return;
+    found[`${domain}/${area}/${option.id}`] = [...new Set(urls.map(url => {
+      const { host, pathname } = new URL(url);
+      return host === 'github.com' ? `github.com/${pathname.split('/')[1]}/` : `${host}/`;
+    }))].sort();
+  });
+  assert.deepEqual(found, SKILL_SOURCES, 'change SKILL_SOURCES only after checking each source is the option\'s own vendor');
 });

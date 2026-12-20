@@ -25,6 +25,7 @@ options:
       source: "Research 8 Dec 2026: 5-org frontier forensics (per-queue batch and retry policies in two frontier stacks)"
     pointers:
       docs: "https://developers.cloudflare.com/queues/"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
     recheck_when: "One app measures duplicate delivery and backlog drain time against its current queue."
   - id: transactional-outbox-workflows
     name: "A transactional outbox: jobs in Postgres claimed with `FOR UPDATE SKIP LOCKED`, or Cloudflare Workflows and a Durable Object scheduler, with no queue hop."
@@ -66,6 +67,7 @@ options:
       docs:
         - "https://www.convex.dev/components/workflow"
         - "https://www.convex.dev/components/workpool"
+      skill: "https://github.com/convex/agent-skills/tree/main/skills/convex"
     recheck_when: "A Convex app measures a workflow that is lost or runs twice, or Convex folds either component into the core."
   - id: redis-queues
     name: "Redis lists or streams, or a Redis-backed library such as BullMQ, for short-lived work outside the database."
@@ -89,4 +91,5 @@ options:
       docs:
         - "https://redis.io/docs/latest/develop/data-types/streams/"
         - "https://docs.bullmq.io/"
+      skill: "https://github.com/redis/agent-skills"
     recheck_when: "A Redis-backed queue loses a job that mattered, or the app's Postgres queue cannot keep up with its bursts."

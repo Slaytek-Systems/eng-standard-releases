@@ -38,6 +38,7 @@ options:
         - "https://fast-check.dev/"
         - "https://pglite.dev/"
         - "https://docs.tlapl.us/"
+      skill: "https://github.com/Effect-TS/skills"
     recheck_when: >-
       Measured escapes point at a flow with no model, or a repo's proof needs a running browser, device or
       live HTTP surface, which pairs with e2e-runner.
@@ -230,19 +231,26 @@ options:
       Stateful, concurrent or distributed Effect v4, Cloudflare Workers/DO or browser apps needing
       deterministic simulation and shrunk replay of real code.
     why: >-
-      Tear (`@anomaly/tear` 0.3.1, MIT, open-sourced 10 Dec 2026) runs model-based tests against real code
-      (`tear test`) under OS-level determinism plus an active async and fiber scheduler (`--schedule
-      random|pct`), shrinks a failure and hands back an exact `tpbt1_` replay token. Its property-based
-      engine is shared across TypeScript, Rust and Swift. Hosts cover Effect v4 (`EffectHostScheduler`),
-      Cloudflare Workers and Durable Objects (`@anomaly/tear-cloudflare`, which runs them under Bun, not in
-      workerd) and the browser (`@anomaly/tear-browser`), and it ships an agent skill. Not enough evidence
-      yet to make it a default: it is pre-1.0 and changes APIs without compatibility shims, so pin exact
-      versions; TypeScript model tests need Bun on PATH even in a Node project; its database proxy host is
-      MySQL, with no Postgres one yet; and the sources reviewed document no external production use.
+      Tear (`@anomaly/tear` 0.4.0, MIT, 16 Dec 2026) runs model-based tests against real code (`tear test`)
+      under layered determinism (rings 0 to 3 in its DETERMINISM.md: OS sandbox, native shim, engine flags,
+      in-host patching) plus an active async and fiber scheduler (`--schedule random|pct`), shrinks a failure
+      and hands back an exact `tpbt1_` replay token; `tear view --explore` shows which paths a run tried. Its
+      property engine is shared across Bun, Vitest, Jest, `node:test`, `cargo test`, Swift Testing and XCTest
+      (`tpbt2_` tokens). Hosts cover Effect v4 (`EffectHostScheduler`), Cloudflare Workers and Durable Objects
+      (`@anomaly/tear-cloudflare`, run under Bun, not in workerd), the browser (`@anomaly/tear-browser`), and
+      an iOS (`MainActorTearHostApp`, Simulator only) or Android Compose app that dials in to
+      `tear test --listen`. The skill ships in the package: `npx -y @anomaly/tear skill` prints it. A warm
+      replay fix for Effect 4.2.1 and two-way HTTP streaming on Workers are on its `dev` branch, not in a
+      release. Not enough evidence yet to make it a default: it is pre-1.0 and changes APIs without
+      compatibility shims, so pin exact versions; TypeScript model tests need Bun on PATH even in a Node
+      project; its database proxy host is MySQL, with no Postgres one yet; and the sources reviewed document no
+      external production use.
     signal:
-      source: "Research 11 Dec 2026: frontier sweep; repo, GitHub release and npm v0.3.1 on 10 Dec 2026"
+      source: "Research 20 Dec 2026: GitHub release and npm v0.4.0 (16 Dec 2026), README and DETERMINISM.md at the tag, dev branch commits"
     pointers:
-      docs: "https://github.com/anomalyco/tear"
+      docs:
+        - "https://github.com/anomalyco/tear"
+        - "https://github.com/anomalyco/tear/releases/tag/v0.4.0"
       skill: "https://github.com/anomalyco/tear/blob/dev/skills/tear/SKILL.md"
     recheck_when: >-
       A Slaytek Effect v4 or Cloudflare DO repo runs tear test on a real concurrency/state bug with reliable

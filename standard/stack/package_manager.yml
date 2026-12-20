@@ -108,6 +108,7 @@ options:
     pointers:
       docs: "https://docs.astral.sh/uv/"
       llms_txt: "https://docs.astral.sh/uv/llms.txt"
+      skill: "https://github.com/astral-sh/agent-plugins/tree/main/plugins/astral/skills/uv"
     recheck_when: "The repo stops being Python, or uv changes its lockfile or project format."
   - id: npm
     name: "npm"

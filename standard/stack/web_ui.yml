@@ -6,14 +6,18 @@ question: "Which web UI stack should this repo use?"
 options:
   - id: react-vite-tanstack
     name: >-
-      React 19 + Compiler on Vite+ and TanStack; Tailwind v4 tokens; Base UI behind a repo-owned
+      React 19 + Compiler on Vite+ and TanStack (Router, Query, Start 1.0); Tailwind v4 tokens; Base UI behind a repo-owned
       components/ui; Effect UI is a pilot; SvelteKit is skipped for now.
     state: default
     when: "A JS/TS product web app with interactive workflows."
     why: >-
       React 19 with the Compiler removes most hand-written memoization, and Base UI gives unstyled,
       accessible primitives the repo owns behind components/ui. Vite+ runs dev, build, test and lint from
-      one toolchain, and TanStack gives typed routing and server-state caching. SvelteKit loses for now
+      one toolchain, and TanStack gives typed routing and server-state caching. When the app needs server
+      rendering or server code beside its routes, TanStack Start (stable since 1.0 on 13 Oct 2026) adds them
+      through explicit functions, `createServerFn` for code that runs only on the server and
+      `createIsomorphicFn` for code with a client and a server form, so where each line runs is visible in the
+      code; its React Server Components support is experimental and opt-in. SvelteKit loses for now
       because Oxlint lints only the `<script>` block of a `.svelte` file, never its template, and Oxlint's
       JS plugins, which carry the repo's own lint rules, do not run on Svelte files yet.
     how:
@@ -30,6 +34,14 @@ options:
           in some shapes of config, so do not rely on the type check. Add the compiler as `babel({ presets: [reactCompilerPreset()] })` from
           `@rolldown/plugin-babel`, with `@babel/core` and `babel-plugin-react-compiler` installed.
         - >-
+          `react({ compiler: true })` (plugin-react 6.1+) runs Oxc's Rust port of the compiler instead, and both
+          call it experimental; plugin-react 6.3.1 accepts `oxc-transform-react` only below 0.157.0 while npm's
+          latest is 0.163.0, so a bare install lands outside the supported range. Keep the Babel preset unless a
+          trial pins `oxc-transform-react` inside the peer range.
+        - >-
+          TanStack Start 1.x needs Vite 8 when built with Vite, and its 1.0 rename turned `.inputValidator()` into
+          `.validator()` on server functions, so release-candidate code from memory does not compile.
+        - >-
           Tailwind v4 no longer detects a JavaScript `tailwind.config.js`; load a legacy one with `@config` in the
           CSS, and drop `corePlugins`, `safelist` and `separator`, which v4 does not support.
         - >-
@@ -40,9 +52,9 @@ options:
         - >-
           TanStack Router treats preloaded route data as fresh for 30 seconds (`defaultPreloadStaleTime`); when
           TanStack Query owns the cache, set it to `0` so Query decides freshness.
-      verified_on: "2026-12-12"
+      verified_on: "2026-12-20"
     signal:
-      source: "Layer 1 decision (27 Nov 2026)"
+      source: "Layer 1 decision (27 Nov 2026); 20 Dec 2026: TanStack Start 1.0 docs, plugin-react 6.3.1 README, Oxc React Compiler docs"
     pointers:
       docs:
         - "https://react.dev/"
@@ -54,16 +66,19 @@ options:
         - "https://base-ui.com/react/handbook/composition"
         - "https://tanstack.com/router/latest/docs/installation/with-vite"
         - "https://tanstack.com/router/latest/docs/guide/preloading"
+        - "https://tanstack.com/blog/tanstack-start-1-0"
+        - "https://tanstack.com/start/latest/docs/framework/react/guide/server-functions"
+        - "https://tanstack.com/start/latest/docs/framework/react/guide/environment-functions"
+        - "https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md"
+        - "https://oxc.rs/docs/guide/usage/transformer/react-compiler"
         - "https://good-css.com/"
       llms_txt:
         - "https://react.dev/llms.txt"
         - "https://base-ui.com/llms.txt"
         - "https://tanstack.com/router/latest/llms.txt"
         - "https://tanstack.com/query/latest/llms.txt"
-        - "https://good-css.com/llms.txt"
       skill:
         - "https://github.com/TanStack/router/tree/main/packages/router-core/skills"
-        - "https://good-css.com/skills/good-css/SKILL.md"
       tooling:
         - "https://viteplus.dev/"
         - "https://voidzero.dev/"
@@ -88,7 +103,6 @@ options:
         - "https://docs.astro.build/en/concepts/islands/"
         - "https://docs.astro.build/en/guides/content-collections/"
         - "https://good-css.com/"
-      llms_txt: "https://good-css.com/llms.txt"
       tooling: "https://astro.build/"
     recheck_when: >-
       A site needs app-level interactivity or per-request data on every page; then the web app pick
@@ -106,6 +120,7 @@ options:
       source: "Layer 1 decision (27 Nov 2026)"
     pointers:
       docs: "https://svelte.dev/docs/kit"
+      skill: "https://github.com/sveltejs/ai-tools/tree/main/tools/skills"
     recheck_when: "Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts."
   - id: effect-ui
     name: "Effect UI (effect/ui, on npm in effect 4.2.1)"

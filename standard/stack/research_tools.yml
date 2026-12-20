@@ -16,12 +16,17 @@ options:
     why: >-
       Firecrawl Local turns pages into clean Markdown on your own machine with no per-call cost, and
       Firecrawl Cloud adds search, monitors and an interactive browser. It is not the default for search, where Exa and Parallel are; it is the pick for turning pages into Markdown on your own machine.
+      A crawl follows links, and a site may now serve decoy mazes to agents (Cloudflare AI Labyrinth), while a
+      crawl's `limit` defaults to 10,000 pages (one credit each) and `maxDiscoveryDepth` to none: set both per
+      task, and keep the budget rule in verification/security/agent-trust-boundary.
     signal:
-      source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
+      source: "Research 7 Dec 2026: Agent Research & Web Access Stack; 20 Dec 2026: crawl docs (limit and depth defaults)"
     pointers:
       docs:
         - "https://firecrawl.dev/"
         - "https://docs.firecrawl.dev/"
+        - "https://docs.firecrawl.dev/features/crawl"
+      skill: "https://github.com/firecrawl/skills"
     recheck_when: "Not stated in the catalogue."
   - id: exa
     name: >-
@@ -38,6 +43,7 @@ options:
       docs:
         - "https://exa.ai/"
         - "https://exa.ai/docs"
+      skill: "https://github.com/exa-labs/agent-skills"
     recheck_when: "One of Exa or Parallel measurably beats the other on the same research tasks."
   - id: parallel
     name: >-
@@ -55,6 +61,7 @@ options:
       docs:
         - "https://parallel.ai/"
         - "https://docs.parallel.ai/"
+      skill: "https://github.com/parallel-web/parallel-agent-skills"
     recheck_when: "One of Exa or Parallel measurably beats the other on the same research tasks."
   - id: grok-bot
     name: >-
@@ -100,4 +107,5 @@ options:
       source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
     pointers:
       docs: "https://developers.cloudflare.com/browser-run/"
+      skill: "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
     recheck_when: "Not stated in the catalogue."

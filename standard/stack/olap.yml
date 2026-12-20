@@ -26,6 +26,7 @@ options:
         - "https://clickhouse.com/docs/integrations/javascript"
         - "https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy"
         - "https://clickhouse.com/docs/best-practices/avoid-mutations"
+      skill: "https://github.com/ClickHouse/agent-skills"
     recheck_when: >-
       An app's event or log volume outgrows indexed Postgres aggregates, or a report needs sub-second answers
       over billions of rows.
