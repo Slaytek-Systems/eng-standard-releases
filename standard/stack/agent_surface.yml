@@ -4,46 +4,163 @@ domain: stack
 area: agent_surface
 question: "How should this product expose itself to AI agents that act for its users?"
 optional: true
+multi: true
+epoch: 2
+shifts:
+  - release: "0.64.0"
+    note: >-
+      `cli-json-codemode-mcp` splits into `cli-json-skills` and `mcp-server-stateless-oauth`, and the area becomes a
+      checklist: a repo that recorded it lists the parts it runs in `choices` instead.
+    wakes: [cli-json-codemode-mcp]
 options:
-  - id: cli-json-codemode-mcp
-    name: "A CLI with `--json` output, a small MCP server behind OAuth, and agent skills shipped inside the npm package."
+  - id: cli-json-skills
+    name: "A CLI with `--json` output and meaningful exit codes, and agent skills shipped inside the npm package with TanStack Intent."
     state: default
-    when: "External agents must use the product: read its data or act in it on a user's behalf."
+    when: "Agents that can run commands must use the product: read its data or act in it on a user's behalf."
     why: >-
       An agent drives a CLI that prints JSON and exits with a meaningful code as easily as a person, with no new
-      protocol. For agents that cannot run a CLI, an MCP server is the shared interface; keeping it to a few broad
-      tools, such as a search and an execute tool that runs code against a typed API (Cloudflare serves its whole
-      API through two tools in about 1,000 tokens), keeps it from filling the agent's context. The server asks
-      who the user is through OAuth, as the MCP authorization spec requires, and an authorization server such as
-      WorkOS AuthKit supplies that. Skills that teach an agent the product ship in the npm package itself with
-      TanStack Intent, so they update with the code they describe.
+      protocol and no server to secure. Skills that teach an agent the product ship in the npm package itself with
+      TanStack Intent, so they update with the code they describe. Agents that cannot run a CLI need
+      `mcp-server-stateless-oauth` beside it.
     how:
       guide: >-
         `npx @tanstack/intent@latest list` shows the skills installed packages ship, and the meta-skills bundled
         in `node_modules/@tanstack/intent/meta/` cover writing and checking new ones.
       contract: >-
-        Every CLI command takes `--json` and exits non-zero on failure; the MCP server exposes a few broad tools,
-        checks an OAuth access token on every request, and scopes each tool to what the token grants; skills live
-        in `skills/<task>/SKILL.md` inside the package and are validated in CI.
+        Every CLI command takes `--json`, prints one JSON document on stdout, and exits non-zero on failure with a
+        distinct code per failure class; skills live in `skills/<task>/SKILL.md` inside the package and are
+        validated in CI.
       traps:
-        - >-
-          The current MCP revision is 2026-07-28: its authorization server must implement OAuth 2.1, and the MCP
-          server publishes Protected Resource Metadata (RFC 9728); client ID metadata documents are a SHOULD and
-          dynamic client registration only a MAY, so an auth setup written from the 2025 revisions differs.
         - >-
           A skill shipped in a package is text an agent obeys, so it is reviewed like code and checked for hidden
           characters (see verification/security/agent-trust-boundary).
-      verified_on: "2026-12-20"
+        - >-
+          Progress, prompts and warnings go to stderr: one stray line on stdout breaks every agent that parses the
+          `--json` output.
+      verified_on: "2026-12-21"
     signal:
-      source: "Research 20 Dec 2026: TanStack Intent 0.5.7 docs and package, MCP spec 2026-07-28 authorization, WorkOS AuthKit MCP docs, Cloudflare Code Mode MCP post"
+      source: "Research 20 Dec 2026: TanStack Intent 0.5.7 docs and package; live check 21 Dec 2026"
+    pointers:
+      docs: "https://tanstack.com/intent/latest"
+      llms_txt: "https://tanstack.com/intent/latest/llms.txt"
+    recheck_when: "TanStack Intent leaves 0.x or changes where skills live, or agents gain a standard way to call a CLI remotely."
+  - id: mcp-server-stateless-oauth
+    name: "A remote MCP server on stateless Streamable HTTP (2026-07-28), behind OAuth 2.1, gated in CI by the conformance suite and authorization denial tests."
+    state: default
+    when: "Agents that cannot run a CLI, such as hosted chat clients, must use the product on a user's behalf."
+    why: >-
+      MCP is the shared interface for agents that cannot run a CLI. The 2026-07-28 revision removes protocol
+      sessions, the `Mcp-Session-Id` header and the initialize handshake, so each POST stands alone and any
+      instance can serve it. The server asks who the user is through OAuth 2.1 with PKCE: it publishes Protected
+      Resource Metadata (RFC 9728), its authorization server publishes RFC 8414 metadata and accepts Client ID
+      Metadata Documents, and each token is bound to this server by its audience (RFC 8707). Better Auth's `mcp`
+      and `cimd` plugins, WorkOS AuthKit, or Cloudflare's `workers-oauth-provider` supply the authorization server.
+      Keeping the tools few and broad keeps them from filling the agent's context.
+    how:
+      guide: >-
+        `npx @modelcontextprotocol/conformance server --url <server>/mcp --suite active --spec-version 2026-07-28`
+        runs the conformance suite against a running server.
+      contract: >-
+        The TypeScript server mounts `createMcpHandler` from `@modelcontextprotocol/server` 2.x with
+        `legacy: "reject"` on one POST route behind the token check (Better Auth's `requireMcpAuth`, or a Cloudflare
+        `OAuthResourceServer`); it validates `Origin`, reads the `Mcp-Method` and `Mcp-Name` headers, and checks before
+        any tool runs that the token's audience is this server, never passing that token on to an upstream API; each
+        tool is scoped to what the token grants and declares an `outputSchema` it fills through `structuredContent`; CI
+        runs the conformance suite and authorization tests that a missing, expired, wrong-audience or under-scoped
+        token, another user's task id and a foreign `Origin` are each denied.
+      traps:
+        - >-
+          The 2026-07-28 revision deprecates Dynamic Client Registration in favour of Client ID Metadata Documents,
+          and clients validate the `iss` of each authorization response (RFC 9207), so an auth setup written from
+          the 2025 revisions differs; Better Auth leaves registration off unless enabled, and `cimd` takes
+          `metadataProfile: "mcp-2026-07-28"`.
+        - >-
+          An authorization server that accepts Client ID Metadata Documents fetches a URL an unknown client names, so
+          it blocks private address ranges or fetches through an egress proxy, or the client id becomes a request
+          forgery into the private network.
+        - >-
+          Input is asked for by returning `InputRequiredResult` (`resultType: "input_required"`), not by a
+          server-initiated request: form mode must never ask for passwords, API keys, tokens or payment details,
+          which go through URL mode. Roots, Sampling and Logging are deprecated, so a new server adopts none of them.
+        - >-
+          Long work runs as tasks under the `io.modelcontextprotocol/tasks` extension, polled with `tasks/get`: the
+          server checks authentication and authorization on every task request, and task ids are unguessable.
+        - >-
+          An MCP App renders a `ui://` resource in a sandboxed iframe the host controls, and its `tools/call`
+          requests reach the server forwarded by the host, so they pass the same token check as any other call.
+        - >-
+          Effect's server is `McpServer` from `effect/ai` (effect 4), and `McpServer.layerHttp` serves 2026-07-28
+          requests statelessly; there is no `effect/unstable/ai` path.
+      verified_on: "2026-12-21"
+    signal:
+      source: >-
+        Research 21 Dec 2026: MCP spec 2026-07-28 (changelog, transports, authorization, elicitation, tasks and apps
+        extensions), @modelcontextprotocol/server 2.6.0 and conformance 0.2.0 READMEs, @better-auth/mcp and
+        @better-auth/cimd 1.7.31 docs, @cloudflare/workers-oauth-provider 1.5.0 README, WorkOS AuthKit MCP docs,
+        effect 4.2.1 package
     pointers:
       docs:
-        - "https://tanstack.com/intent/latest"
+        - "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
         - "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization"
+        - "https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation"
+        - "https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices"
+        - "https://modelcontextprotocol.io/extensions/tasks"
+        - "https://modelcontextprotocol.io/extensions/apps"
+        - "https://better-auth.com/docs/plugins/mcp"
+        - "https://better-auth.com/docs/plugins/cimd"
         - "https://workos.com/docs/authkit/mcp"
         - "https://developers.cloudflare.com/agents/model-context-protocol/protocol/authorization/"
-        - "https://blog.cloudflare.com/code-mode-mcp/"
       llms_txt:
-        - "https://tanstack.com/intent/latest/llms.txt"
         - "https://modelcontextprotocol.io/llms.txt"
-    recheck_when: "A new MCP revision changes authorization, or agents gain a standard way to call a CLI remotely."
+        - "https://better-auth.com/llms.txt"
+        - "https://workos.com/docs/llms.txt"
+      tooling:
+        - "https://github.com/modelcontextprotocol/conformance"
+        - "https://github.com/modelcontextprotocol/typescript-sdk"
+        - "https://github.com/cloudflare/workers-oauth-provider"
+    recheck_when: "A new MCP revision changes transports or authorization, or the conformance suite adds a required scenario."
+  - id: mcp-local-stdio
+    name: "A local MCP server over stdio, reading its credentials from the environment."
+    state: proven
+    when: "The server runs on the user's own machine, started by their agent, and acts with the user's own credentials."
+    why: >-
+      A stdio server is a child process of the agent, so it runs with the user's rights and needs no network
+      listener to secure. The authorization spec says stdio implementations should not follow it and should read
+      credentials from the environment instead, so the server takes a scoped token from an environment variable and
+      never runs an OAuth flow.
+    signal:
+      source: "Research 21 Dec 2026: MCP spec 2026-07-28 transports and authorization"
+    pointers:
+      docs:
+        - "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports"
+        - "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization"
+      llms_txt: "https://modelcontextprotocol.io/llms.txt"
+    recheck_when: "The server must serve users other than the one who runs it, which makes it a remote server."
+  - id: mcp-legacy-sse-dcr
+    name: "A remote MCP server on the HTTP+SSE transport or session-bound Streamable HTTP, with Dynamic Client Registration."
+    state: superseded
+    superseded_by: [mcp-server-stateless-oauth]
+    when: "A server already ships on a pre-2026-07-28 revision, so moving its transport and client registration is its own change."
+    why: >-
+      The 2026-07-28 revision marks HTTP+SSE and Dynamic Client Registration deprecated and removes protocol
+      sessions, so new clients stop relying on them. Superseded by `mcp-server-stateless-oauth`: a server here stays
+      until its clients move to 2026-07-28, then switches to stateless Streamable HTTP and Client ID Metadata
+      Documents.
+    signal:
+      source: "Research 21 Dec 2026: MCP spec 2026-07-28 changelog"
+    pointers:
+      docs: "https://modelcontextprotocol.io/specification/2026-07-28/changelog"
+    recheck_when: "The deprecated features reach Removed under the MCP feature lifecycle."
+  - id: cli-json-codemode-mcp
+    name: "A CLI with `--json` output, a small MCP server behind OAuth, and agent skills shipped inside the npm package."
+    state: superseded
+    superseded_by: [cli-json-skills, mcp-server-stateless-oauth]
+    when: "A repo recorded this before 0.64.0 split it into its two parts."
+    why: >-
+      0.64.0 split this option in two, so a repo records only the parts it runs. Superseded by `cli-json-skills` and
+      `mcp-server-stateless-oauth`: record `choices: [cli-json-skills]`, `[mcp-server-stateless-oauth]` or both.
+    signal:
+      source: "Research 20 Dec 2026; split in 0.64.0"
+    pointers:
+      docs: "https://tanstack.com/intent/latest"
+    recheck_when: "Not stated in the catalogue."

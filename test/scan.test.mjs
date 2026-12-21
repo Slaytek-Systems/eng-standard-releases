@@ -1522,7 +1522,7 @@ test('one in-process scan of the larger fixture, catalogue loading included, sta
 
 test('a checklist area records choices: every valid id is silent, listed in its block and pointed at', () => {
   assert.deepEqual(CATALOGUE.areas.filter(area => area.multi).map(area => `${area.domain}/${area.id}`),
-    ['stack/secrets', 'verification/codebase', 'verification/verification', 'verification/security', 'delivery/ci_gate'], 'the checklist areas are marked multi: true');
+    ['stack/agent_surface', 'stack/secrets', 'verification/codebase', 'verification/verification', 'verification/security', 'delivery/ci_gate'], 'the checklist areas are marked multi: true');
   const config = [
     'decisions:',
     '  security:',
@@ -3297,4 +3297,26 @@ test('0.63.0 invariant: option-naming detectors stay as in v0.62.1, and no new s
   const reloaded = JSON.parse(JSON.stringify(collectFacts(scratch({ 'package.json': json({ name: 'w', dependencies: { convex: '^1.50.0' } }),
     'eng.config.yml': 'decisions:\n  data:\n    choice: convex\n    reason: live\n' }))));
   assert.ok(Array.isArray(questions(CATALOGUE, reloaded)));
+});
+
+// 0.64.0: stack/agent_surface became a checklist. A record of the old one-pick option is a superseded pick with the
+// split spelled out and a revisit from the shift, never drift; the MCP auth and SDK packages wake the area as hints only.
+test('0.64.0 agent surface: the old pick migrates without drift, and the MCP packages are hints', () => {
+  const pkg = deps => ({ 'package.json': json({ name: 'synthetic-app', dependencies: deps }) });
+  const config = record => ({ 'eng.config.yml': `decisions:\n  agent_surface:\n${record}` });
+  const old = scan(scratch({ ...pkg({ '@modelcontextprotocol/server': '2.6.0' }), ...config('    choice: cli-json-codemode-mcp\n    reason: "synthetic: cli and mcp"\n') }), CATALOGUE);
+  assert.deepEqual(old.superseded, [{ domain: 'stack', area: 'agent_surface', choice: 'cli-json-codemode-mcp', source: 'recorded',
+    note: 'recorded cli-json-codemode-mcp is superseded by cli-json-skills, mcp-server-stateless-oauth' }]);
+  assert.deepEqual(old.questions.filter(q => q.area === 'agent_surface').map(q => q.kind), ['revisit']);
+  const both = scan(scratch({ ...pkg({ '@modelcontextprotocol/server': '2.6.0' }),
+    ...config('    choices: [cli-json-skills, mcp-server-stateless-oauth]\n    reason: "synthetic: cli and mcp"\n') }), CATALOGUE);
+  assert.deepEqual(both.questions.filter(q => q.area === 'agent_surface'), [], 'the split record is quiet');
+  for (const name of ['@modelcontextprotocol/sdk', '@better-auth/mcp', '@better-auth/cimd', '@cloudflare/workers-oauth-provider']) {
+    const woke = scan(scratch(pkg({ [name]: '1.0.0' })), CATALOGUE).questions.filter(q => q.area === 'agent_surface');
+    assert.deepEqual(woke.map(q => [q.kind, q.detected]), [['undecided', { options: [], files: [name] }]], name);
+    const quiet = scan(scratch({ ...pkg({ [name]: '1.0.0' }), ...config('    choice: not-applicable\n    reason: "synthetic: a client only"\n') }), CATALOGUE);
+    assert.deepEqual(quiet.questions.filter(q => q.area === 'agent_surface'), [], `${name} never rebuts not-applicable`);
+  }
+  const printed = JSON.stringify(scan(scratch(pkg({ '@better-auth/mcp': 'https://packages.example.com/mcp-9.9.9-canary.tgz' })), CATALOGUE));
+  assert.ok(!printed.includes('canary'), 'a spec is never printed');
 });

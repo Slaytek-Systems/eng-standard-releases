@@ -124,6 +124,16 @@ test('0.59.0 raises stack/crons and stack/hosting to epoch 2, each waking only o
 const SHIFTED_0600 = ['stack/billing', 'stack/object_storage', 'stack/queues', 'stack/tool_manager', 'delivery/product_analytics',
   'delivery/upstream_brain'];
 
+// 0.64.0 split stack/agent_surface's one pick into a checklist, so its shift wakes only the old pick.
+const SHIFTED_0640 = ['stack/agent_surface'];
+
+test('0.64.0 raises stack/agent_surface to epoch 2, waking only cli-json-codemode-mcp', () => {
+  const area = CATALOGUE.areas.find(a => a.domain === 'stack' && a.id === 'agent_surface');
+  assert.equal(area.epoch, 2);
+  assert.equal(area.multi, true);
+  assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.64.0', ['cli-json-codemode-mcp']]]);
+});
+
 test('0.60.0 raises six areas to epoch 2, each waking only outside-catalogue records', () => {
   for (const where of SHIFTED_0600) {
     const [domain, id] = where.split('/');
@@ -143,7 +153,7 @@ test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, eac
     if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
     if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
     if (area.domain === 'stack' && area.id === 'data') continue;
-    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600].includes(`${area.domain}/${area.id}`)) continue;
+    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600, ...SHIFTED_0640].includes(`${area.domain}/${area.id}`)) continue;
     assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
     assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
   }

@@ -40,7 +40,8 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 });
 
 test('every area asks one question and holds an options list', () => {
-  const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/security', 'verification/verification', 'delivery/ci_gate'];
+  const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/security', 'verification/verification', 'delivery/ci_gate',
+    'stack/agent_surface'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
     'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
@@ -269,7 +270,12 @@ const FRONTIER = {
   'stack/agent_sandboxes/microvm-sandboxes': 'default',
   'stack/agent_sandboxes/cloudflare-codemode-dynamic-workers': 'experimental',
   'stack/agent_sandboxes/tanstack-ai-isolate': 'experimental',
-  'stack/agent_surface/cli-json-codemode-mcp': 'default',
+  // 0.64.0 split the one agent-surface pick into a checklist of four, by the MCP 2026-07-28 evidence checked 21 Dec 2026.
+  'stack/agent_surface/cli-json-skills': 'default',
+  'stack/agent_surface/mcp-server-stateless-oauth': 'default',
+  'stack/agent_surface/mcp-local-stdio': 'proven',
+  'stack/agent_surface/mcp-legacy-sse-dcr': 'superseded',
+  'stack/agent_surface/cli-json-codemode-mcp': 'superseded',
   'stack/search/postgres-search-pgvector': 'default',
   'stack/search/convex-search-rag': 'default',
   'stack/search/typesense-meilisearch': 'proven',
@@ -517,7 +523,8 @@ test('the researched default and proven options carry a structured how, checked 
     'delivery/product_analytics/posthog-first-party-proxy',
     // 0.62.0: the model-call picks and the agent surface, each with traps checked against its package.
     'stack/ai_llm/effect-ai', 'stack/ai_llm/convex-agent', 'stack/ai_llm/vercel-ai-sdk', 'stack/ai_llm/cloudflare-agents-sdk',
-    'stack/agent_surface/cli-json-codemode-mcp'];
+    // 0.64.0: the split agent surface, each part checked against its packages and the 2026-07-28 spec.
+    'stack/agent_surface/cli-json-skills', 'stack/agent_surface/mcp-server-stateless-oauth'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
