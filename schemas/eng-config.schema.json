@@ -9,12 +9,22 @@
       "properties": {
         "version": {
           "type": "string",
-          "description": "Informational: the eng release last reviewed against. It selects no release."
+          "description": "Informational, and best left out: eng is a machine tool kept on latest, so this selects no release. eng scan calls a pin 10 or more minor releases behind stale."
         }
       }
     },
     "project": {
       "type": "object"
+    },
+    "shape": {
+      "enum": [
+        "app",
+        "static-site",
+        "cli-ops",
+        "library-plugin",
+        "docs"
+      ],
+      "description": "What kind of repo this is (default app). static-site, docs, library-plugin and cli-ops leave the app areas they have no use for silent until the files show one or decisions records one."
     },
     "decisions": {
       "type": "object",

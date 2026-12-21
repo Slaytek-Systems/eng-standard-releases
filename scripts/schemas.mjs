@@ -15,7 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AREA_ID, DOMAINS, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
+import { AREA_ID, DOMAINS, RELEASE_VERSION, SETTLED_PACKAGES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
+import { SHAPES } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA_DIR = path.join(ROOT, 'schemas');
@@ -111,6 +112,17 @@ function areaSchema() {
       release: { type: 'string', pattern: '^\\d+\\.\\d+\\.0$', description: 'The X.Y.0 minor release that made the shift.' },
       note: { $ref: '#/definitions/line' },
       wakes: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'The option ids, outside-catalogue or not-applicable records this shift wakes.' },
+      applies_to: { enum: SHIFT_SCOPES, description: 'The repo this shift concerns: eng scan wakes no record for it where the files show none.' },
+      settled_by: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['package', 'at_least'],
+        description: 'A package version that settles this shift: eng scan wakes no record whose lockfile, else every declared spec, already holds it.',
+        properties: {
+          package: { enum: SETTLED_PACKAGES, description: 'A package eng scan reads the declared and locked versions of.' },
+          at_least: { type: 'string', pattern: RELEASE_VERSION.source },
+        },
+      },
     },
   };
   return {
@@ -213,8 +225,9 @@ function engConfigSchema(catalogue) {
     description: 'A repo\'s record of its engineering-standard decisions, as eng scan reads it: decisions.<area> with a choice and this repo\'s reason.',
     type: 'object',
     properties: {
-      eng: { type: 'object', properties: { version: { type: 'string', description: 'Informational: the eng release last reviewed against. It selects no release.' } } },
+      eng: { type: 'object', properties: { version: { type: 'string', description: 'Informational, and best left out: eng is a machine tool kept on latest, so this selects no release. eng scan calls a pin 10 or more minor releases behind stale.' } } },
       project: { type: 'object' },
+      shape: { enum: SHAPES, description: 'What kind of repo this is (default app). static-site, docs, library-plugin and cli-ops leave the app areas they have no use for silent until the files show one or decisions records one.' },
       decisions: {
         type: 'object',
         description: 'One record per area id, as eng catalogue --areas lists them.',

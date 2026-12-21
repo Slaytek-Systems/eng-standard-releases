@@ -10,6 +10,7 @@ shifts:
       `python-stdlib` is adopted for Python CLI, automation and operations repos, so a repo that recorded Python
       as outside-catalogue checks whether it now fits that option.
     wakes: [outside-catalogue]
+    applies_to: python
 options:
   - id: typescript-effect
     name: "TypeScript (strict) + Effect"

@@ -10,6 +10,7 @@ shifts:
       `ruff-ty-shellcheck` is adopted for Python and shell repos, so a repo that recorded Ruff, ty or ShellCheck as
       outside-catalogue checks whether it now fits that option.
     wakes: [outside-catalogue]
+    applies_to: python
 options:
   - id: vp-check-fallow
     name: >-

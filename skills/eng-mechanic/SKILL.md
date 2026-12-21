@@ -9,8 +9,8 @@ description: >-
 
 # eng Master Mechanic
 
-`eng` is the scanner: it reports only what config and manifest files state, and judges nothing. You are the mechanic:
-read the scan and the catalogue, measure the code yourself, and make the calls a senior engineer would, decisively.
+`eng` is the scanner: it reports only what config, manifest and script files state, and judges nothing. You are the
+mechanic: read the scan and the catalogue, measure the code yourself, and make the calls a senior engineer would.
 
 **Never wire, configure or audit a catalogue tool from training memory: it is stale for frontier tools.** First run
 `eng catalogue <domain>/<area>/<option>`, check the version installed (in the repo or the harness; in a new repo,
@@ -30,7 +30,8 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    trunk may already hold the fix: say so first and check each gap against trunk before calling it current. Keep local
    install drift (`node_modules` older than the lockfile, a stale global CLI) apart from repo gaps: it is a reinstall, never a call.
 1. From the repo root, run `eng scan` and read its plain lines. Keep `eng scan --json` for scripts and pipes. If `eng`
-   is missing, install it per `docs/lifecycle.md` in the eng-standard package. Never `npx eng` or `bunx eng`.
+   is missing, install it per `docs/lifecycle.md` in the eng-standard package. Never `npx eng` or `bunx eng`. eng is a
+   machine tool kept on latest: never pin `eng.version` in a repo or call its retired `gate` subcommand; drop a stale pin.
    Where `verification/agent_workflow/pstack-verification-loop` fits and the `pstack:` line finds under 6/6, check the
    harness for a plugin install (`/pstack:poteto-help` in Claude Code) before an install from the `docs` pointer.
 2. Read the catalogue widest first: `eng catalogue --areas` (one line per area) or `eng catalogue --find <topic>`, then
@@ -44,20 +45,17 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    such as `oxlint-suppressions.json`, that only shrinks), prose-only or uncovered, and surface every uncovered one. Stay read-only until the user asks you to execute.
 4. Judge every area. Pick the option whose `when` matches the measured shape (in a checklist area, every option that
    does), and weigh its evidence state. Where the repo differs, the default pick lands as a call or a named step.
-5. Deliver per the playbook. Once the lead accepts the calls, record the accepted outcomes in `eng.config.yml`.
+5. Deliver per the playbook. Once the lead accepts the calls, record the accepted outcomes in `eng.config.yml`, never during a read-only audit.
 6. Run `eng scan` again. Every answered area is silent, listed under `experimental:`, `superseded:` or `outside-catalogue:`, or has its drift explained; a `recheck due:` entry stays open until re-stamped with a measured reason or made a call.
-
-Writing `eng.config.yml` and re-scanning run only after the lead accepts the calls, never during a read-only audit.
 
 ## What the scan cannot see
 
-The scan reads manifests (`package.json`, `pyproject.toml`, `tsconfig.json`), `eng.config.yml`, `AGENTS.md` and
-`.github/workflows/*`, and checks other files by name. It parses no source. Everything below is yours to measure:
+The scan reads manifests, lockfiles, `eng.config.yml`, `AGENTS.md`, workflows and script files as text; it parses no source. Everything below is yours to measure:
 
 - Which store owns each business fact, and who writes it (`stack/system_of_record`).
 - Where decisions that change state or send messages run, and how many runtimes talk (`stack/business_logic`).
 - Typed failures vs. bare catches (`verification/errors`); boundaries held in code, not names (`verification/boundaries`).
-- Whether CI runs the tests and e2e that exist, and whether ratchets only go down (`verification/codebase`).
+- Whether CI runs the tests and e2e that exist, and whether ratchets only go down (`verification/codebase`). A tool marked `(config only, not run by a package script)` is run by no package.json script or lint-staged entry; it may still run from a workflow step, Makefile, justfile, hook or script the scan does not read, so check that before calling it no gate.
 - Process weight: docs volume, agent folders, `AGENTS.md` lines with no observed failure behind them or that a check could enforce (`verification/prose`).
 - Do multiple users need to see changes to shared state in under a second? If no, does the app need live updates only for team dashboards,
   multi-source reporting or history on a seconds-to-minutes cadence? Heavy relational? Offline writes? 2+ product apps?
@@ -122,6 +120,7 @@ decisions:
 `choice` is an option id from that area; a checklist area (`stack/secrets`, `verification/codebase`,
 `verification/security`, `verification/verification`, `delivery/ci_gate`) lists every option it runs as `choices: [id, ...]`. `reason` is this
 repo's evidence, one line, never the catalogue's `why` copied back. A choice with no reason keeps the question open.
+A repo that is not an app records a top-level `shape:` (`static-site`, `cli-ops`, `library-plugin` or `docs`) so areas it has no use for stay quiet.
 
 ## Boundaries
 

@@ -11,6 +11,7 @@ shifts:
       admin key of a local anonymous-mode deployment and run code on that machine (GHSA-p8mc-r577-q897,
       GHSA-qw8j-4xj7-6f28). A repo that recorded `convex` pins 1.48.0 or later and restarts `npx convex dev`.
     wakes: [convex]
+    settled_by: { package: convex, at_least: "1.48.0" }
 options:
   - id: postgres-drizzle
     name: >-

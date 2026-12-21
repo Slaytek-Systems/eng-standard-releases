@@ -3,7 +3,8 @@
 // values that must never be read, git refs, and one PStack skill under HOME. Every name and host is invented.
 export const ROOT = '/work/app';
 export const HOME = '/home/someone';
-export const ENV_CANARIES = ['canary-env-secret-value', 'canary-env-local-value'];
+export const ENV_CANARIES = ['canary-env-secret-value', 'canary-env-local-value', 'canary-scripts-env-value', 'canary-scripts-creds-value',
+  'canary-hidden-py-value', 'canary-secret-script-value'];
 const yaml = s => s;
 export const FIXTURE = {
   [`${ROOT}/package.json`]: JSON.stringify({ name: 'app', private: true, packageManager: 'pnpm@10.0.0', workspaces: ['apps/*'],
@@ -30,6 +31,15 @@ export const FIXTURE = {
   [`${ROOT}/.env.local`]: 'API_TOKEN=canary-env-local-value\n',
   [`${ROOT}/.env.example`]: 'API_TOKEN=\n',
   [`${ROOT}/.env.schema`]: '# @required\nAPI_TOKEN=\n',
+  // 0.63.0 reads scripts/ as text, but never a dotfile there.
+  [`${ROOT}/scripts/.env`]: 'API_TOKEN=canary-scripts-env-value\n',
+  // Nor a name that is no script format (a credentials export), nor a hidden .py file.
+  [`${ROOT}/scripts/credentials`]: 'export API_TOKEN=canary-scripts-creds-value\n',
+  // Nor a script whose name speaks of secrets.
+  [`${ROOT}/scripts/credentials.sh`]: 'export API_TOKEN=canary-secret-script-value\n',
+  [`${ROOT}/scripts/.local.py`]: '# /// script\n# dependencies = ["canary-hidden-py-value"]\n# ///\n',
+  [`${ROOT}/scripts/lint.sh`]: '#!/bin/sh\neslint .\n',
+  [`${ROOT}/scripts/fetch.py`]: '# /// script\n# dependencies = ["httpx"]\n# ///\nimport httpx\n',
   [`${ROOT}/.sops.yaml`]: 'creation_rules:\n  - age: age1notarealrecipient\n',
   [`${ROOT}/convex/schema.ts`]: 'export default {}\n',
   [`${ROOT}/spec/Model.tla`]: '---- MODULE Model ----\n====\n',

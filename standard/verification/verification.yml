@@ -13,6 +13,7 @@ shifts:
       `pytest-hypothesis` is adopted for Python repos, so a repo that recorded pytest as outside-catalogue checks
       whether it now fits that option.
     wakes: [outside-catalogue]
+    applies_to: python
 options:
   - id: effect-vitest-e2e
     name: >-

@@ -209,7 +209,10 @@ a drift question that names the new one.
 
 `eng scan` reads the working directory and prints three blocks.
 
-**Facts** are deterministic signals, read from config and manifest files only:
+**Facts** are deterministic signals, read from config, manifest and lockfiles; as plain text, with no GitHub Actions PR
+workflow, the shell, JS/TS, Python and Ruby scripts in `scripts/` and `bin/`, only to find one that posts a commit
+status (never a dotfile, a name that speaks of secrets such as `credentials.sh` or `loadAPIKeys.ts`, or any other
+file); and the PEP 723 header of a non-hidden `.py` file at the root or in `scripts/`, `bin/` or `tools/`:
 
 | Block | Holds |
 |---|---|
@@ -239,7 +242,58 @@ text, its domain and area id, the kind, and the option ids with their states:
 The silence rule: a recorded choice with a non-empty reason raises nothing but drift and revisit.
 Each `undecided` question carries `matched`: true when the files already show one of the area's options. When any
 does, the report prints those first under `undecided, files already show an option (N): confirm in the code, then
-record`, and the rest under `undecided, nothing detected (N):`; with none, it prints one `undecided:` block as before.
+record`, and the rest under `undecided, nothing detected (N):`, or `undecided, no option matched (file hints) (N):`
+when one of them prints file hints; with none, it prints one `undecided:` block as before.
+
+**0.63.0 reads.** These come from a fleet audit of the scan against real repos:
+
+- eng is a machine tool kept on latest. `repo.eng_version_behind` counts the minor releases a pin trails this one by.
+  The `repo:` line calls a pin informational and droppable, and stale at 10 or more behind. A script or workflow that
+  still runs the retired `gate` subcommand is named on an `eng:` line. None of these raises a question.
+- An `eng.config.yml` with top-level keys and none of them an eng-standard key (`eng`, `decisions`, `stack`, `project`,
+  `shape`, or a pre-0.30 key) is another tool's file. `repo.foreign_config` names its keys, the `repo:` line says
+  foreign, and no decision is read from it.
+- An optional top-level `shape:` is `app` (the default), `static-site`, `cli-ops`, `library-plugin` or `docs`. A
+  non-app shape quiets backend, data, database, system_of_record, business_logic, auth and email. `docs` also quiets
+  boundaries, data_shape and errors. `library-plugin` also quiets web_ui, hosting, environments, observability and
+  pre_prod_gates. `cli-ops` also quiets web_ui and hosting. A quiet area wakes again on a file hint or a record, as an
+  optional area does. The shape is never inferred from files: with no `shape:` recorded the repo reads as `app` and
+  is asked every question. A shape outside the list is drift on `record/shape`.
+- A catalogue shift can carry `applies_to: python`. It then wakes only a repo with a Python manifest, `uv.lock`, or
+  `.py` files and no JS toolchain. A shift can also carry `settled_by: {package, at_least}`, where the package is one
+  eng scan reads versions of (convex) and the threshold is a strict X.Y.Z. It wakes nothing once every project that
+  declares the package (in dependencies, devDependencies or optionalDependencies) is settled: each version its
+  lockfile resolves is at least that version, or with no lockfile entry, each declared spec's floor is. The root and
+  each declared workspace member read the root lockfile (a leftover lockfile in a member's folder installs nothing);
+  only a project outside the workspace reads its own. Members are the folders the
+  root lockfile's package manager names (`pnpm-workspace.yaml` for `pnpm-lock.yaml`, else `workspaces`; with no
+  such lockfile, a folder both name), by `apps/*` or `apps/**`, less any `!` exclusion. Where a pattern it cannot
+  read leaves membership open, both the root lockfile and the folder's own specs must settle. An `npm:` alias (`npm:@example/fork@2`) is another package and never settles; Yarn
+  Berry's `convex@npm:^1.48.0` is convex, read by its `resolution`. An npm v1 lockfile is walked through its nested
+  copies. `stack.versions.<package>.projects` lists each project folder read; its specs and resolved versions are never printed, since a spec may be a URL, a path or a tarball and carry a token.
+- Python shows from a manifest, `uv.lock`, a PEP 723 `# /// script` header, or `.py` files up to three folders deep
+  (`src/<package>/`, `tests/unit/`). Folders holding `test_*.py`, `*_test.py` or `conftest.py` count as a test suite.
+  A hidden file never counts and is never opened. A script header's dependencies are listed, but only the manifests
+  (`pyproject.toml`, `requirements.txt`) name an option, as in 0.62.1.
+- `bun test` and `node --test` (with `--test` before the script, not passed to it) run as commands in a script or
+  live workflow step are test configs, and an `e2e.config.*` in a nested `verification/` folder is an e2e config. The
+  e2e runner itself is read as in 0.62.1: the root's `verification/`, the workspace members and the runtime folders.
+- ESLint, Biome and fallow config that no `package.json` script or lint-staged entry runs as a command is
+  `verification.static_unwired` and prints as `(config only, not run by a package script)`. The label is display only:
+  the tool stays evidence and still names its option. A workflow step, Makefile, justfile, mise task, git hook or other
+  script that runs the tool is not read, so check those before calling it no gate. `echo fallow` is not a run.
+- Every rule that names an option, and every fact it reads, is as in 0.62.1 (a test pins the rules), so a 0.63.0
+  signal never drifts a record. These only wake an undecided area as file hints, and never rebut a recorded `not-applicable`: SvelteKit (`@sveltejs/kit` or a
+  `svelte.config.*`) on `stack/web_ui`; Drizzle (`drizzle-orm` or a `drizzle.config.*`) on `stack/data`, since it drives
+  Postgres, SQLite and MySQL; and `@convex-dev/r2`, an R2 binding or an S3 client on `stack/object_storage`. An R2
+  binding is an `r2_buckets` entry (a `[[r2_buckets]]` table, or an inline array on the root or an environment, never a
+  `[vars]` value) with a nonempty `binding` name. A `gh release create --help` run, or one inside a here-document, is no
+  release.
+- `delivery.release_workflows` lists tag-triggered workflows named for a release or publish, and workflows that create
+  a GitHub Release (Release Please with `skip-github-release: true` only opens version PRs, and creates none); each keeps an undecided `delivery/release_cutting` asked, but rebuts no `not-applicable`. With no GitHub Actions PR workflow,
+  `delivery.other_gates` lists `.ci/checks.json`, `.buildkite/`, a pre-push hook file (found by name, never opened; a lefthook or pre-commit config is not read), simple-git-hooks, and a script that
+  posts a commit status (reading statuses is not a gate), and the PR gate prints as
+  `no GitHub Actions PR workflow (other gates: …)`.
 A record with the 0.x shape and no decisions sets `delivery.record.baseline_pass`, and the report adds a `baseline pass:`
 line: record what the repo runs, fix the Tier 1 safety floor, and leave Tier 2 rewrites as opt-in calls.
 Cloudflare config and Pages Functions, or native app paths and dependencies, are evidence that an area applies. They
