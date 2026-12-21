@@ -1,5 +1,6 @@
 // eng scan's boundary, checked on an in-memory repo through an audited reader: every call is a read, every file it
-// opens is a manifest, config, workflow, AGENTS.md or git ref, no .env file is ever opened, and outside the repo it
+// opens is a manifest, config, lockfile, workflow, check-runner file, script, AGENTS.md or git ref, no .env file is ever
+// opened (not even one in scripts/), and outside the repo it
 // only stats PStack's skill names under HOME. Then the metamorphic laws: changes that carry no decision (source files,
 // READMEs, how JSON and YAML are written, directory order, HOME, the clock, dangling or escaping links) leave the facts
 // and questions alone, --all-pointers only widens the pointers and --rethink only adds its block.
@@ -20,8 +21,22 @@ const decisionOf = r => ({ facts: r.facts, questions: r.questions });
 
 const READABLE_NAMES = new Set(['package.json', 'pnpm-workspace.yaml', 'eng.config.yml', 'pyproject.toml', 'requirements.txt',
   'setup.cfg', 'tox.ini', 'ty.toml', '.nvmrc', '.node-version', 'Gemfile', 'Cargo.toml', 'AGENTS.md', '.sops.yaml', '.sops.yml', 'convex.json']);
-const readable = rel => READABLE_NAMES.has(path.posix.basename(rel)) || /^tsconfig[^/]*\.json$/.test(path.posix.basename(rel))
-  || /^vite\.config\.[^/]+$/.test(path.posix.basename(rel)) || /^\.github\/workflows\/[^/]+$/.test(rel) || /^\.git(?:\/|$)/.test(rel);
+// 0.63.0 adds, each read as text for one fact: the root lockfiles (a declared package's resolved version), Wrangler
+// configs (an R2 binding), the scripts in scripts/ and bin/ (a commit status posted), and Python files in the root,
+// scripts/, bin/ and tools/ (a PEP 723 block). A hook config (lefthook, pre-commit) is never opened.
+const LOCKFILE_NAMES = new Set(['package-lock.json', 'bun.lock', 'pnpm-lock.yaml', 'yarn.lock']);
+// In scripts/ and bin/ only a script format (shell, JS/TS, Python, Ruby) whose name is not hidden; a .py file only when
+// its name is not hidden, at the root or in scripts/, bin/ or tools/ (a PEP 723 header). Lockfiles at the root or in a
+// project folder of their own. A script, Wrangler or Vite config whose name speaks of secrets is never opened.
+const SECRET = /(?:^|[-_.])(?:secrets?|credentials?|creds|tokens?|passw(?:or)?ds?|keys?|env|dotenv)(?:[-_.]|$)/i;
+const secretish = rel => SECRET.test(path.posix.basename(rel).replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2'));
+const readable = rel => !((/^(?:scripts|bin|tools)\//.test(rel) || /^(?:wrangler|vite\.config)\./.test(path.posix.basename(rel)))
+  && secretish(rel)) && readable0(rel);
+const readable0 = rel => READABLE_NAMES.has(path.posix.basename(rel)) || /^tsconfig[^/]*\.json$/.test(path.posix.basename(rel))
+  || /^vite\.config\.[^/]+$/.test(path.posix.basename(rel)) || /^\.github\/workflows\/[^/]+$/.test(rel) || /^\.git(?:\/|$)/.test(rel)
+  || LOCKFILE_NAMES.has(path.posix.basename(rel))
+  || /^(?:[^/]+\/)*wrangler(?:\.[^./]+)*\.(?:toml|jsonc?)$/.test(rel)
+  || /^(?:scripts|bin)\/[^./][^/]*\.(?:sh|bash|zsh|[cm]?js|[cm]?ts|py|rb)$/.test(rel) || /^(?:(?:scripts|bin|tools)\/)?[^./][^/]*\.py$/.test(rel);
 const HOME_STATS = new Set(PSTACK_SKILLS.flatMap(skill => ['.codex/skills', '.claude/skills', '.agents/skills', '.cursor/skills']
   .map(root => path.posix.join(HOME, root, skill, 'SKILL.md'))));
 

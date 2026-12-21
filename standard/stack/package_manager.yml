@@ -9,6 +9,7 @@ shifts:
     note: >-
       `uv` is adopted for Python repos, so a repo that recorded uv as outside-catalogue records `uv` instead.
     wakes: [outside-catalogue]
+    applies_to: python
 options:
   - id: pnpm-viteplus
     name: >-

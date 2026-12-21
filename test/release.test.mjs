@@ -266,7 +266,10 @@ const semver = v => v.replace(/^v/, '').split('.').map(Number);
 const below = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
 const areaNodes = graphs => Object.fromEntries(Object.entries(graphs).flatMap(([domain, graph]) =>
   Object.entries(graph.areas).map(([area, node]) => [`${domain}/${area}`, node])));
-// Every way the current graph breaks the released one's shift history; a patch release may add no shift at all.
+// Every way the current graph breaks the released one's shift history; a patch release may add no shift at all. A
+// shift's release, note and wakes are its history and never change. Its scope (applies_to, settled_by) only narrows
+// which repos it wakes, and only a minor release may add or change it (0.63.0); a patch release changes nothing.
+const shiftCore = ({ release, note, wakes }) => JSON.stringify({ release, note, wakes });
 function shiftHistoryProblems(released, now, patch) {
   const before = areaNodes(released), after = areaNodes(now), problems = [];
   for (const [key, node] of Object.entries(before)) {
@@ -274,7 +277,9 @@ function shiftHistoryProblems(released, now, patch) {
     if (!shifts.length) continue;
     if (!after[key]) { problems.push(`${key}: an area with released shifts is gone`); continue; }
     const kept = (after[key].shifts ?? []).slice(0, shifts.length);
-    if (JSON.stringify(kept) !== JSON.stringify(shifts)) problems.push(`${key}: a released shift was changed or removed`);
+    if (kept.length !== shifts.length || kept.some((shift, i) => shiftCore(shift) !== shiftCore(shifts[i])))
+      problems.push(`${key}: a released shift was changed or removed`);
+    else if (patch && JSON.stringify(kept) !== JSON.stringify(shifts)) problems.push(`${key}: a released shift's scope changed in a patch release`);
   }
   if (patch)
     for (const [key, node] of Object.entries(after))
@@ -294,6 +299,17 @@ test('the shift-history guard catches a rewritten, dropped or rolled-back shift,
   assert.deepEqual(shiftHistoryProblems(graph({ a: one }), graph({ a: {} }), false), ['stack/a: a released shift was changed or removed'],
     'a minor cannot roll an area back to epoch 1');
   assert.deepEqual(shiftHistoryProblems(graph({ a: {} }), graph({ a: one }), true), ['stack/a: epoch changed in a patch release']);
+  const scoped = { epoch: 2, shifts: [{ ...one.shifts[0], applies_to: 'python' }] };
+  assert.deepEqual(shiftHistoryProblems(graph({ a: one }), graph({ a: scoped }), false), [], 'a minor release may scope a released shift');
+  assert.deepEqual(shiftHistoryProblems(graph({ a: one }), graph({ a: scoped }), true), ["stack/a: a released shift's scope changed in a patch release"]);
+  // Moving a released settled_by threshold changes which repos wake: a minor may, a patch may not.
+  const settled = at => ({ epoch: 2, shifts: [{ ...one.shifts[0], settled_by: { package: 'convex', at_least: at } }] });
+  assert.deepEqual(shiftHistoryProblems(graph({ a: settled('1.48.0') }), graph({ a: settled('1.49.0') }), true),
+    ["stack/a: a released shift's scope changed in a patch release"]);
+  assert.deepEqual(shiftHistoryProblems(graph({ a: settled('1.48.0') }), graph({ a: settled('1.49.0') }), false), []);
+  assert.deepEqual(shiftHistoryProblems(graph({ a: settled('1.48.0') }), graph({ a: settled('1.48.0') }), true), []);
+  assert.deepEqual(shiftHistoryProblems(graph({ a: scoped }), graph({ a: { epoch: 2, shifts: [{ ...scoped.shifts[0], note: 'Other.' }] } }), false),
+    ['stack/a: a released shift was changed or removed'], 'scoping never frees the note');
   assert.deepEqual(shiftHistoryProblems(graph({ a: {} }), graph({ a: {}, n: one }), true), ['stack/n: epoch changed in a patch release']);
 });
 

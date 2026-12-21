@@ -118,7 +118,8 @@ const validDay = text => {
 };
 
 // The reference: the questions one area raises, read from the help text's rules, as sorted "kind[:option]" strings.
-function reference(area, detected, quiet, yaml) {
+// shapeQuiet: the repo's shape has no use for this area (0.63.0), so it is silent like an optional one.
+function reference(area, detected, quiet, yaml, shapeQuiet = false) {
   const ids = new Set(area.options.map(o => o.id));
   const seen = new Set(area.options.filter((o, i) => detected.includes(i === 0 ? 'A' : i === 1 ? 'B' : 'none')).map(o => o.id));
   const evidence = detected.includes('evidence') || detected.includes('outside');
@@ -172,7 +173,7 @@ function reference(area, detected, quiet, yaml) {
   for (const option of area.options)
     if (option.state === 'rejected' && seen.has(option.id)) out.push(`migrate:${option.id}`);
   if (drift) return out.sort();
-  const silent = !hint && !present && (area.optional || (quiet && ['auth', 'web_ui', 'backend', 'errors'].includes(area.id)));
+  const silent = !hint && !present && (area.optional || shapeQuiet || (quiet && ['auth', 'web_ui', 'backend', 'errors'].includes(area.id)));
   if (!silent) out.push(`undecided${seen.size ? ':matched' : ''}`);
   return out.sort();
 }
@@ -374,4 +375,98 @@ test('contract drift matches the reference on every layout, Convex functions pla
             }
   }
   assert.ok(cases >= 10000, `only ${cases} cases`);
+});
+
+// 0.63.0, from the help text: a shape other than app leaves the app areas it has no use for silent until the files show
+// one of them or the record names it. The quiet sets, written out here rather than read from lib/scan.mjs.
+const APP = ['backend', 'data', 'database', 'system_of_record', 'business_logic', 'auth', 'email'];
+const SHAPE_REF = {
+  app: [], 'static-site': APP, docs: [...APP, 'boundaries', 'data_shape', 'errors'],
+  'library-plugin': [...APP, 'web_ui', 'hosting', 'environments', 'observability', 'pre_prod_gates'], 'cli-ops': [...APP, 'web_ui', 'hosting'],
+};
+
+test('shape: every shape, area shape, detection and record matches the reference, and quiet is only silence', () => {
+  let cases = 0;
+  for (const [shape, quietAreas] of Object.entries(SHAPE_REF))
+    for (const profile of PROFILES)
+      for (const multi of [false, true])
+        for (const optional of [false, true]) {
+          const area = areaFor(profile, { multi, optional, stateA: 'default' });
+          for (const detected of subsets(signals(profile)))
+            for (const { yaml } of RECORDS(profile.A[0], profile.B[0])) {
+              const base = factsFor(profile, detected, false, recordFor(profile.id, yaml));
+              const facts = deepFreeze({ ...base, repo: { ...base.repo, shape: { value: shape, source: 'recorded' } } });
+              const raised = questions({ areas: [area] }, facts);
+              const shapeQuiet = quietAreas.includes(profile.id);
+              assert.deepEqual(actual(raised, area), reference(area, detected, false, yaml, shapeQuiet),
+                JSON.stringify({ shape, profile: profile.id, multi, optional, detected, yaml }));
+              // Quiet is silence, never a verdict: a shape changes nothing once the files or the record speak.
+              if (detected.length || yaml !== null) {
+                const app = questions({ areas: [area] }, deepFreeze({ ...base, repo: { ...base.repo, shape: { value: 'app', source: 'default' } } }));
+                assert.deepEqual(actual(raised, area), actual(app, area), 'a shape only quiets an area with no evidence and no record');
+              }
+              cases++;
+            }
+        }
+  assert.ok(cases >= 5000, `only ${cases} cases`);
+});
+
+// 0.63.0, from the help text: a shift with applies_to: python wakes only a Python repo (Python declared by a manifest, a
+// script block or uv.lock, or .py files with no JS toolchain), and one with settled_by sleeps once the lockfile's
+// resolved versions, else every declared spec's floor, hold that version. Either way the stamp is untouched.
+const PYTHONS = {
+  none: { present: false, declared: false, uv_lock: false },
+  declared: { present: true, declared: true, uv_lock: false },
+  uvlock: { present: true, declared: false, uv_lock: true },
+  'files, no JS': { present: true, declared: false, uv_lock: false },
+  'files beside JS': { present: true, declared: false, uv_lock: false, js: true },
+};
+const VERSIONS = {
+  none: {}, 'declared ^1.48.0': { declared: ['^1.48.0'], resolved: [] }, 'declared ^1.22.0': { declared: ['^1.22.0'], resolved: [] },
+  'declared latest': { declared: ['latest'], resolved: [] }, 'locked 1.50.1': { declared: ['^1.22.0'], resolved: ['1.50.1'] },
+  'locked 1.40.0 under ^1.48.0': { declared: ['^1.48.0'], resolved: ['1.40.0'] }, 'locked 1.49.0 and 1.47.0': { declared: ['^1.0.0'], resolved: ['1.47.0', '1.49.0'] },
+  'declared prerelease': { declared: ['1.48.0-rc.1'], resolved: [] },
+  // Per project: each project is settled on its own evidence, and every one must be.
+  'two projects, both settled': { declared: ['^1.22.0', '^1.49.0'], resolved: ['1.50.0'],
+    projects: [{ where: '.', declared: ['^1.22.0'], resolved: ['1.50.0'] }, { where: 'apps/x', declared: ['^1.49.0'], resolved: [] }] },
+  'two projects, one behind': { declared: ['^1.22.0'], resolved: ['1.50.0'],
+    projects: [{ where: '.', declared: ['^1.22.0'], resolved: ['1.50.0'] }, { where: 'apps/x', declared: ['^1.22.0'], resolved: [] }] },
+  'one project, nothing readable': { declared: ['latest'], resolved: [], projects: [{ where: '.', declared: ['latest'], resolved: [] }] },
+};
+const pythonRepoRef = py => py.declared || py.uv_lock || (py.present && !py.js);
+const settledRef = v => {
+  const floor = spec => /^[\^~]?(\d+)\.(\d+)\.(\d+)$/.exec(spec);
+  const ok = text => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(text); return Boolean(m) && (Number(m[1]) > 1 || (Number(m[1]) === 1 && Number(m[2]) >= 48)); };
+  if (!v.declared) return false;
+  if (v.projects) return v.projects.every(project => settledRef(project));
+  if (v.resolved.length) return v.resolved.every(ok);
+  return v.declared.every(spec => floor(spec) && ok(spec.replace(/^[\^~]/, '')));
+};
+
+test('shift scope: applies_to and settled_by wake exactly the repos the reference says, and never touch drift or stamps', () => {
+  const SCOPES = [{}, { applies_to: 'python' }, { settled_by: { package: 'convex', at_least: '1.48.0' } },
+    { applies_to: 'python', settled_by: { package: 'convex', at_least: '1.48.0' } }];
+  let cases = 0;
+  const profile = PROFILES.find(p => p.id === 'auth');
+  for (const scope of SCOPES)
+    for (const wakes of [undefined, [OUTSIDE], [profile.A[0]]])
+      for (const [pyName, py] of Object.entries(PYTHONS))
+        for (const [vName, versions] of Object.entries(VERSIONS)) {
+          const shift = { release: '0.50.0', note: 'n', ...(wakes ? { wakes } : {}), ...scope };
+          const area = areaFor(profile, { multi: false, optional: false, stateA: 'default', epoch: 2, shifts: [shift] });
+          for (const base of [{ choice: profile.A[0], reason: 'r' }, { choice: OUTSIDE, using: 't', reason: 'r' }, { choice: NA, reason: 'r' }])
+            for (const epoch of [undefined, 1, 2]) {
+              const yaml = { ...base, ...(epoch === undefined ? {} : { reviewed_epoch: epoch }) };
+              const f = factsFor(profile, [], false, recordFor(profile.id, yaml));
+              const { js, ...python } = py;
+              const facts = deepFreeze({ ...f, stack: { ...f.stack, dependencies: js ? ['zz-js'] : [],
+                python: { ...f.stack.python, ...python }, versions: vName === 'none' ? {} : { convex: versions } } });
+              const kinds = questions({ areas: [area] }, facts).map(q => q.kind);
+              const awake = (epoch ?? 1) < 2 && (wakes ? wakes.includes(base.choice) : base.choice !== NA)
+                && (!scope.applies_to || pythonRepoRef(py)) && (!scope.settled_by || vName === 'none' || !settledRef(versions));
+              assert.deepEqual(kinds, awake ? ['revisit'] : [], JSON.stringify({ scope, wakes, pyName, vName, yaml }));
+              cases++;
+            }
+        }
+  assert.ok(cases >= 2500, `only ${cases} cases`);
 });

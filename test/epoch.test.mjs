@@ -56,11 +56,49 @@ test('0.56.0 raises seven areas to epoch 2, each waking only outside-catalogue r
     assert.equal(area.epoch, 2, `${where}: epoch`);
     assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.56.0', ['outside-catalogue']]], `${where}: shift`);
   }
-  const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ language: record })))).filter(q => q.area === 'language');
-  const outside = { choice: 'outside-catalogue', using: 'Go 1.24', reason: 'a Go CLI', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  // 0.63.0 scopes the four Python shifts (language, package_manager, static_analysis, verification) to a Python repo.
+  const python = { 'pyproject.toml': '[project]\nname = "synthetic"\n' };
+  const ask = (record, files = python) => questions(CATALOGUE, collectFacts(scratch({ ...files, ...config({ language: record }) }))).filter(q => q.area === 'language');
+  const outside = { choice: 'outside-catalogue', using: 'Python 3.14', reason: 'a Python CLI', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
   assert.deepEqual(ask(outside).map(q => q.kind), ['revisit']);
   assert.deepEqual(ask({ ...outside, reviewed_epoch: 2, reviewed_on: '2026-12-16' }), []);
-  assert.deepEqual(ask({ choice: 'typescript-effect', reason: 'a JS/TS app', reviewed_epoch: 1, reviewed_on: '2026-12-01' }), [], 'an adopted pick stays asleep');
+  assert.deepEqual(ask({ choice: 'typescript-effect', reason: 'a JS/TS app', reviewed_epoch: 1, reviewed_on: '2026-12-01' }).filter(q => q.kind === 'revisit'), [], 'an adopted pick stays asleep');
+});
+
+test('0.63.0: the Python shifts wake only a Python repo, and the Convex 1.48.0 shift sleeps once the repo holds 1.48.0', () => {
+  const scopedPython = CATALOGUE.areas.filter(area => area.shifts.some(shift => shift.applies_to === 'python')).map(area => `${area.domain}/${area.id}`).sort();
+  assert.deepEqual(scopedPython, ['stack/language', 'stack/package_manager', 'verification/static_analysis', 'verification/verification']);
+  const outside = { choice: 'outside-catalogue', using: 'a tool', reason: 'measured', reviewed_epoch: 1 };
+  const records = Object.fromEntries(scopedPython.map(where => [where.split('/')[1], outside]));
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...files, ...config(records) })))
+    .filter(q => q.kind === 'revisit').map(q => q.area).sort();
+  const woken = scopedPython.map(where => where.split('/')[1]).sort();
+  assert.deepEqual(kinds({ 'go.mod': 'module example.com/cli\n' }), [], 'a Go repo: no Python, no Python shift');
+  assert.deepEqual(kinds({ 'package.json': '{"name":"web","scripts":{"t":"node x.js"}}', 'scripts/helper.py': 'print(1)\n' }), [],
+    'a JS repo with a stray helper script is not a Python repo');
+  assert.deepEqual(kinds({ 'requirements.txt': 'requests\n' }), woken, 'a Python manifest');
+  assert.deepEqual(kinds({ 'tool.py': 'print(1)\n' }), woken, '.py files and no JS toolchain');
+  assert.deepEqual(kinds({ 'uv.lock': 'version = 1\n' }), woken, 'uv.lock');
+
+  const data = CATALOGUE.areas.find(area => area.id === 'data');
+  assert.deepEqual(data.shifts[0].settled_by, { package: 'convex', at_least: '1.48.0' });
+  const convex = { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } };
+  const ask = files => questions(CATALOGUE, collectFacts(scratch({ ...files, ...config(convex) }))).filter(q => q.area === 'data').map(q => q.kind);
+  const pkg = spec => JSON.stringify({ name: 'app', dependencies: { convex: spec } });
+  for (const [spec, kind] of [['^1.48.0', []], ['1.51.2', []], ['>=1.48.0 <2', []], ['~1.47.9', ['revisit']], ['^1.22.0', ['revisit']],
+    ['latest', ['revisit']], ['^1.47.0 || ^1.48.0', ['revisit']], ['1.48.0-beta.1', ['revisit']], ['npm:convex@^1.49.0', []]])
+    assert.deepEqual(ask({ 'package.json': pkg(spec) }), kind, spec);
+  assert.deepEqual(ask({}), ['revisit'], 'no manifest: unknown, so it wakes');
+  // The lockfile wins over a loose spec, both ways.
+  const lock = version => JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'app' }, 'node_modules/convex': { version } } });
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'package-lock.json': lock('1.52.0') }), []);
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'package-lock.json': lock('1.40.1') }), ['revisit']);
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'bun.lock': '{\n  "packages": {\n    "convex": ["convex@1.48.3", "", {}, "sha512-x"],\n  }\n}\n' }), []);
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'pnpm-lock.yaml': "lockfileVersion: '9.0'\npackages:\n  convex@1.47.2:\n    resolution: {integrity: sha512-x}\n" }), ['revisit']);
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'yarn.lock': 'convex@^1.22.0:\n  version "1.49.0"\n' }), []);
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'yarn.lock': '"convex@npm:^1.22.0":\n  version: 1.30.0\n' }), ['revisit'], 'Berry');
+  // Two resolutions: every one must hold the version.
+  assert.deepEqual(ask({ 'package.json': pkg('^1.22.0'), 'pnpm-lock.yaml': 'packages:\n  convex@1.50.0:\n    x: 1\n  convex@1.30.0:\n    x: 1\n' }), ['revisit']);
 });
 
 // 0.59.0 adopts systemd user timers and commit-SHA release bundles for a Linux single-host repo, so these areas wake
@@ -380,7 +418,11 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
     }
     return { rest: rest.join('\n'), blocks: blocks.sort() };
   };
-  const [ours, theirs] = [undecided(mechanic(`${now}\n`)), undecided(mechanic(renamed(before.stdout)))];
+  // 0.63.0 names a `node --test` script as a test setup, and says a repo with no PR workflow and no other gate has none
+  // found; both lines read as the tag printed them once those words are taken back out.
+  const gates = text => text.replace(/^(verification: .*test configs: )node-test;/m, '$1none;').replace(/; PR gate none found;/, '; PR gate no;');
+  const [ours, theirs] = [undecided(mechanic(gates(`${now}\n`))), undecided(mechanic(renamed(before.stdout)))];
+  assert.match(now, /test configs: node-test;.*\n[\s\S]*PR gate none found;/, 'the fixture shows both 0.63.0 lines');
   assert.equal(ours.rest, theirs.rest);
   assert.deepEqual(ours.blocks, theirs.blocks);
   assert.ok(theirs.blocks.length > 0);

@@ -251,3 +251,113 @@ test('the e2e runner counts only a registry e2e package beside its own config, o
     assert.equal(runner.includes('e2e'), want, JSON.stringify({ spec, where, config, runner }));
   }
 });
+
+// 0.63.0: the version readers a shift's settled_by trusts. atLeast agrees with SemVer precedence on release versions
+// (a prerelease below its release), specFloor reads every lower-bound spelling as the version it names and gives up on
+// anything it cannot bound, and the lockfile readers return exactly the versions each format resolves.
+const version = { draw: r => `${r.int(0, 3)}.${r.int(0, 60)}.${r.int(0, 12)}${r.next() < 0.2 ? `-rc.${r.int(0, 3)}` : ''}`, *shrink() {} };
+const pair = { draw: r => [version.draw(r), version.draw(r)], *shrink() {} };
+const parts = v => { const [core, pre] = v.split('-'); return [...core.split('.').map(Number), pre ?? null]; };
+const refAtLeast = (a, b) => {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  if (x[3] === null) return true;
+  if (y[3] === null) return false;
+  return x[3] === y[3] ? true : null;
+};
+
+test('atLeast follows SemVer precedence, and is total on any text', () => {
+  forAll(pair, ([a, b]) => {
+    assert.equal(p.atLeast(a, b), refAtLeast(a, b), `${a} >= ${b}`);
+    assert.equal(p.atLeast(a, a), true);
+    if (p.atLeast(a, b) === false) assert.equal(p.atLeast(b, a), true, 'antisymmetric');
+  }, { seed: 63, runs: 3000 });
+  forAll(gen.string(NOISE, 20), text => {
+    const got = p.atLeast(text, '1.48.0');
+    assert.ok(got === null || typeof got === 'boolean');
+  }, { seed: 64, runs: 1000 });
+  for (const leading of ['01.2.3', '1.02.3', '1.2.03']) assert.equal(p.atLeast(leading, '1.0.0'), null, leading);
+  // Fixed answers, written from the SemVer 2.0.0 precedence rules rather than the code: numbers compare as numbers, a
+  // prerelease sits below its release, build metadata is ignored, and two different prereleases of one release are
+  // unknown (null) by this reader's contract, so neither settles a threshold.
+  for (const [a, b, want] of [['1.10.0', '1.9.0', true], ['2.0.0', '10.0.0', false], ['1.48.0', '1.48.0', true], ['v1.48.0', '1.48.0', true],
+    ['1.48.0+build.7', '1.48.0', true], ['1.48.0', '1.48.0-rc.1', true], ['1.48.0-rc.1', '1.48.0', false], ['1.48.0-rc.1', '1.48.0-rc.1', true],
+    ['1.0.0-alpha', '1.0.0-beta', null], ['1.0.0-beta', '1.0.0-alpha', null], ['1.0.0-rc.2', '1.0.0-rc.10', null], ['1.49.0-rc.1', '1.48.0', true],
+    ['1.47.9', '1.48.0-rc.1', false], ['1.48', '1.48.0', null], ['', '1.0.0', null]])
+    assert.equal(p.atLeast(a, b), want, `${a} >= ${b}`);
+  forAll(pair, ([a, b]) => {
+    const [x, y] = [`${a.split('-')[0]}-alpha.1`, `${a.split('-')[0]}-beta.2`];
+    assert.equal(p.atLeast(x, y), null, 'two prereleases of one release');
+    assert.equal(p.atLeast(b.split('-')[0], `${b.split('-')[0]}-rc.0`), true);
+  }, { seed: 69, runs: 500 });
+});
+
+test('specFloor reads each lower-bound spelling as its version and never guesses past one', () => {
+  forAll(pair, ([a, b]) => {
+    for (const op of ['', '^', '~', '>=', '=', 'v', '>= ']) assert.equal(p.specFloor('pkg', `${op}${a}`), a, `${op}${a}`);
+    assert.equal(p.specFloor('pkg', `npm:pkg@^${a}`), a);
+    assert.equal(p.specFloor('pkg', `npm:other@^${a}`), null, 'an alias to another package');
+    assert.equal(p.specFloor('pkg', `>=${a} <${b}`), a);
+    assert.equal(p.specFloor('pkg', `<${b} >=${a}`), a, 'order does not matter');
+    // Two lower bounds: the higher one holds.
+    const higher = refAtLeast(a, b) === false ? b : refAtLeast(a, b) === true ? a : null;
+    if (higher) assert.equal(p.specFloor('pkg', `>=${a} >=${b}`), higher);
+    assert.equal(p.specFloor('pkg', `^${a} || ^${b}`), null);
+    assert.equal(p.specFloor('pkg', `>${a}`), null, 'an exclusive bound is not read as one');
+    assert.equal(p.specFloor('pkg', `${a} - ${b}`), a, 'a hyphen range');
+  }, { seed: 65, runs: 1500 });
+  for (const spec of ['latest', '*', '', 'workspace:^', 'file:../x', 'github:o/r', 'https://x.example/p.tgz', '<2.0.0'])
+    assert.equal(p.specFloor('pkg', spec), null, spec);
+  assert.equal(p.specFloor('pkg', '1.x'), '1.0.0');
+  assert.equal(p.specFloor('pkg', '^1.48'), '1.48.0');
+  forAll(gen.string(['^', '~', '>', '<', '=', ' ', '|', '1', '.', '4', '8', 'x', '-', 'a', 'npm:', '@'], 16), text => {
+    const floor = p.specFloor('pkg', text);
+    // A floor is always a version atLeast can compare, at or above 0.0.0 (or a prerelease of one).
+    assert.ok(floor === null || /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(floor), String(floor));
+  }, { seed: 66, runs: 2000 });
+});
+
+test('the lockfile readers return exactly the versions each format resolves, beside other packages', () => {
+  const versions = { draw: r => [...new Set(Array.from({ length: r.int(1, 3) }, () => version.draw(r)))], *shrink() {} };
+  forAll(versions, list => {
+    const want = [...list].sort();
+    const pkg = JSON.stringify({ name: 'app', dependencies: { convex: '*', 'convex-helpers': '*' } });
+    const formats = {
+      'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries([['', {}], ['node_modules/convex-helpers', { version: '9.9.9' }],
+        ...list.map((v, i) => [i ? `node_modules/x${i}/node_modules/convex` : 'node_modules/convex', { version: v }])]) }),
+      'bun.lock': `{\n  "packages": {\n    "convex-helpers": ["convex-helpers@9.9.9", "", {}],\n${list.map((v, i) => `    "${i ? `x${i}/` : ''}convex": ["convex@${v}", "", {}, "sha512-x"],`).join('\n')}\n  }\n}\n`,
+      'pnpm-lock.yaml': `lockfileVersion: '9.0'\npackages:\n  convex-helpers@9.9.9:\n    resolution: {}\n${list.map(v => `  convex@${v}:\n    resolution: {}\n`).join('')}snapshots:\n${list.map(v => `  convex@${v}(react@19.0.0):\n    dependencies: {}\n`).join('')}`,
+      'yarn.lock': `"convex-helpers@^9.0.0":\n  version "9.9.9"\n\n${list.map((v, i) => `"convex@^${i}.0.0", convex@~${i}:\n  version "${v}"\n  resolved "https://registry.example/convex-${v}.tgz"\n`).join('\n')}`,
+    };
+    for (const [file, text] of Object.entries(formats)) {
+      const facts = collectFacts('/r', memfs({ '/r/package.json': pkg, [`/r/${file}`]: text }));
+      assert.deepEqual(facts.stack.versions.convex.resolved, want, file);
+    }
+  }, { seed: 67, runs: 300 });
+});
+
+test('pep723 reads a closed script block and nothing else, on any text', () => {
+  // No carriage return: the reference splits on \n alone, while pep723 also reads \r\n line ends (checked below).
+  const noise = gen.string(NOISE.filter(piece => piece !== '\r'), 12);
+  assert.equal(p.pep723('# /// script\r\n# dependencies = []\r\n# ///\r\n'), 'dependencies = []');
+  forAll(gen.lines(gen.oneOf(noise, gen.constant('# /// script'), gen.constant('# ///'), gen.constant('# dependencies = ["a"]'), gen.constant('#'))), text => {
+    const block = p.pep723(text);
+    if (block === null) return;
+    const lines = text.split('\n');
+    const start = lines.indexOf('# /// script');
+    assert.ok(start >= 0);
+    const end = lines.indexOf('# ///', start + 1);
+    assert.ok(end > start, 'a block needs its closing line');
+    assert.equal(block, lines.slice(start + 1, end).map(line => line.slice(2)).join('\n'));
+  }, { seed: 68, runs: 2000 });
+  // Recognition: a block built from known parts (noise before, comment lines inside, the closing line, noise after) is
+  // always found, and its body is exactly the lines put in, without their "# " prefix.
+  const before = gen.lines(gen.oneOf(noise, gen.constant('print(1)'), gen.constant('# a comment')));
+  const inside = gen.lines(gen.oneOf(gen.constant('# dependencies = ["a"]'), gen.constant('#'), gen.constant('# requires-python = ">=3.12"'), gen.constant('# x = 1')));
+  forAll({ draw: r => [before.draw(r), inside.draw(r), before.draw(r)], *shrink() {} }, ([head, body, tail]) => {
+    const headLines = head.split('\n').filter(line => !/^# \/\/\/ script\s*$/.test(line));
+    const bodyLines = body ? body.split('\n') : [];
+    const text = [...headLines, '# /// script', ...bodyLines, '# ///', ...tail.split('\n')].join('\n');
+    assert.equal(p.pep723(text), bodyLines.map(line => line.slice(2)).join('\n'), text);
+  }, { seed: 70, runs: 1500 });
+});

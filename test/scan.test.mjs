@@ -10,7 +10,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { collectFacts, questions, scan, machinePstack, nearestConfig, PSTACK_SKILLS } from '../lib/scan.mjs';
+import { collectFacts, questions, scan, machinePstack, nearestConfig, PSTACK_SKILLS, internals, versionSettled } from '../lib/scan.mjs';
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions, STATE_ORDER, SUMMARY_HIDDEN } from '../lib/catalogue.mjs';
 import { memfs } from './support/memfs.mjs';
 import { FIXTURES as EVAL_FIXTURES, CLEAN_TWINS } from '../evals/fixtures.mjs';
@@ -75,7 +76,7 @@ test('facts on a bun + convex fixture', () => {
   assert.deepEqual(facts.stack.scripts, ['test', 'typecheck']);
   assert.equal(facts.verification.tsconfig_strict, true);
   assert.deepEqual(facts.verification.static_tools, ['typescript']);
-  assert.deepEqual(facts.verification.test_configs, []);
+  assert.deepEqual(facts.verification.test_configs, ['bun-test'], 'a `bun test` script is a test setup with no config file');
   assert.deepEqual(facts.verification.e2e_configs, []);
   assert.deepEqual(facts.verification.tla_files, []);
   assert.equal(facts.verification.agents_md_lines, 8);
@@ -222,14 +223,25 @@ test('a .pi/skills folder counts as a skill directory', () => {
   assert.deepEqual(collectFacts(dir).verification.skill_dirs, ['.pi/skills/']);
 });
 
-// Always-latest (Matt, 10 Dec 2026): eng.version is informational, never a runtime pin. A missing one is no drift, and
-// the summary never calls it a pin; the JSON field keeps its name for existing consumers.
-test('eng.version is informational: shown as such when set, absent and no drift when missing', () => {
-  const set = scratch({ 'eng.config.yml': 'eng:\n  version: 0.30.0\n' });
-  assert.equal(collectFacts(set).repo.eng_version_pin, '0.30.0');
+// Always-latest (Matt, 10 Dec 2026): eng.version is informational, never a runtime pin. A missing one is no drift; the
+// JSON field keeps its name for existing consumers. 0.63.0 says outright that the pin selects nothing and can be
+// dropped, and calls one 10 or more minor releases behind stale, never a question.
+test('eng.version is informational and droppable, stale 10 or more minors behind, and absent with no drift when missing', () => {
+  const [major, minor] = VERSION.split('.').map(Number);
+  const near = `${major}.${minor - 3}.0`, far = `${major}.${minor - 10}.2`;
+  const nearDir = scratch({ 'eng.config.yml': `eng:\n  version: ${near}\n` });
+  assert.equal(collectFacts(nearDir).repo.eng_version_pin, near);
+  assert.equal(collectFacts(nearDir).repo.eng_version_behind, 3);
+  assert.match(eng(nearDir, 'scan').stdout, new RegExp(`^repo: eng\\.config\\.yml yes \\(eng\\.version ${near.replace(/\./g, '\\.')}, informational: eng runs on latest, so the pin selects nothing and can be dropped\\);`, 'm'));
+  const set = scratch({ 'eng.config.yml': `eng:\n  version: ${far}\n` });
+  assert.equal(collectFacts(set).repo.eng_version_behind, 10);
   const text = eng(set, 'scan').stdout;
-  assert.match(text, /^repo: eng\.config\.yml yes \(eng\.version 0\.30\.0, informational\);/m);
-  assert.doesNotMatch(text, /\bpin\b/);
+  assert.match(text, new RegExp(`^repo: eng\\.config\\.yml yes \\(eng\\.version ${far.replace(/\./g, '\\.')} is stale, 10 minor releases behind eng ${VERSION.replace(/\./g, '\\.')}: drop it; eng is a machine tool kept on latest, never pinned per repo\\);`, 'm'));
+  assert.match(text, /^questions: \d+ \(\d+ undecided, 0 migrate, 0 drift\)/m, 'staleness is never drift');
+  const stale = JSON.parse(eng(set, 'scan', '--json').stdout);
+  assert.deepEqual(stale.questions.filter(q => q.domain === 'record' || /eng\.version/.test(q.note ?? '')), [], 'staleness is never a question');
+  assert.equal(collectFacts(scratch({ 'eng.config.yml': 'eng:\n  version: next\n' })).repo.eng_version_behind, null, 'not a release version');
+  assert.match(eng(scratch({ 'eng.config.yml': 'eng:\n  version: -1.0.0\n' }), 'scan').stdout, /eng\.version -1\.0\.0, informational/);
   const none = scratch({ 'eng.config.yml': 'decisions: {}\n' });
   const plain = eng(none, 'scan');
   assert.equal(plain.status, 0, plain.stderr);
@@ -860,8 +872,37 @@ test('pytest.ini, a pytest dependency and [tool.pytest] each count as a test set
   assert.deepEqual(collectFacts(modern).verification.test_configs, ['pyproject.toml [tool.pytest]']);
 
   const empty = collectFacts(scratch());
-  assert.deepEqual(empty.stack.python, { declared: false, pyproject: false, dependencies: [], runtime_dependencies: [], uv_lock: false });
+  assert.deepEqual(empty.stack.python, { present: false, declared: false, pyproject: false, dependencies: [], runtime_dependencies: [],
+    uv_lock: false, sources: [], scripts: [] });
   assert.deepEqual(empty.verification.test_configs, []);
+});
+
+// 0.63.0: Python with no manifest. .py files by name, test suites by file name, and a PEP 723 block's dependencies.
+test('Python shows from .py files, test_*.py suites and PEP 723 script blocks, with no pyproject.toml or uv.lock', () => {
+  const plain = collectFacts(scratch({ 'tools/sync.py': 'print(1)\n', 'tests/test_sync.py': 'import unittest\n' }));
+  assert.equal(plain.stack.python.present, true);
+  assert.equal(plain.stack.python.declared, false);
+  assert.deepEqual(plain.stack.python.sources, ['tests/*.py', 'tools/*.py']);
+  assert.deepEqual(plain.verification.test_configs, ['tests/test_*.py']);
+  // .py files with no manifest show Python but name no option: detection reads the manifests, as in v0.62.1.
+  assert.ok(!questions(CATALOGUE, plain).some(q => q.area === 'language' && q.detected?.options.includes('python-stdlib')));
+  assert.match(eng(scratch({ 'tools/sync.py': 'print(1)\n' }), 'scan').stdout, /; python yes \(tools\/\*\.py, no manifest\);/);
+
+  const block = '#!/usr/bin/env -S uv run --script\n# /// script\n# requires-python = ">=3.13"\n# dependencies = [\n#   "httpx>=0.28",\n#   "rich",\n# ]\n# ///\nimport httpx\n';
+  const scripted = collectFacts(scratch({ 'scripts/fetch.py': block }));
+  assert.equal(scripted.stack.python.declared, true, 'a PEP 723 block declares Python');
+  assert.deepEqual(scripted.stack.python.scripts, ['scripts/fetch.py']);
+  assert.deepEqual(scripted.stack.python.dependencies, ['httpx', 'rich']);
+  assert.deepEqual(scripted.stack.python.runtime_dependencies, ['httpx', 'rich']);
+  const unclosed = collectFacts(scratch({ 'scripts/x.py': '# /// script\n# dependencies = ["httpx"]\nimport httpx\n' }));
+  assert.deepEqual(unclosed.stack.python.scripts, [], 'a block with no closing line is no block');
+  // Hidden, build and virtualenv folders are not the repo's own Python.
+  const skipped = collectFacts(scratch({ '.venv/lib.py': '', 'node_modules/x/y.py': '', 'venv/z.py': '', 'dist/a.py': '' }));
+  assert.equal(skipped.stack.python.present, false);
+  // A JS repo keeps its JS shape with a stray helper script beside it.
+  const js = collectFacts(scratch({ 'package.json': json({ name: 'web', dependencies: { astro: '5.0.0' } }), 'scripts/gen.py': 'print(1)\n' }));
+  assert.equal(js.stack.python.present, true);
+  assert.equal(find(questions(CATALOGUE, js), 'errors', 'undecided') !== undefined, true, 'JS-only areas stay asked');
 });
 
 test('private package release cutting stays undecided on pyproject.toml, publish or release workflows and release tooling', () => {
@@ -2309,7 +2350,8 @@ test('a Python-only repo: uv is its package manager fact, and Ruff, ty, pytest, 
   assert.deepEqual(detected(asked(scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n') })), 'static_analysis'), []);
   assert.deepEqual(detected(asked(scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n\n[tool.ty]\n') })), 'static_analysis'), [], 'review r1: partial');
   assert.deepEqual(collectFacts(scratch({ shellcheckrc: 'disable=SC2086\n' })).verification.static_tools, ['shellcheck'], 'the undotted rc file');
-  const polyglot = scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n\n[tool.ty]\n'), '.shellcheckrc': '', 'package.json': '{"devDependencies": {"eslint": "9.0.0"}}' });
+  const polyglot = scratch({ 'pyproject.toml': pyproject('\n[tool.ruff]\n\n[tool.ty]\n'), '.shellcheckrc': '',
+    'package.json': '{"devDependencies": {"eslint": "9.0.0"}, "scripts": {"lint": "eslint ."}}' });
   assert.deepEqual(detected(asked(polyglot), 'static_analysis'), ['taste-engines']);
 
   // Review r1: a JS project in a runtime folder or workspace member is a JS toolchain, so uv.lock is tooling there and
@@ -2552,17 +2594,30 @@ test('a record under a folded area, or of a moved option, is drift naming where 
   }
   const doc = JSON.parse(eng(dir, 'scan', '--json').stdout);
   const about = area => doc.questions.filter(q => q.area === area).map(q => [q.domain, q.kind, q.note]);
-  assert.deepEqual(about('state_machines'), [['verification', 'drift',
-    'decisions.state_machines is not an area in standard/<domain>/<area>.yml; 0.60.0 folded state_machines into verification/codebase, and this record holds none of its options: delete decisions.state_machines, and answer decisions.codebase if it is still undecided']]);
-  assert.deepEqual(about('garbage_collection'), [['verification', 'drift',
-    'decisions.garbage_collection is not an area in standard/<domain>/<area>.yml; 0.60.0 folded garbage_collection into verification/codebase, a checklist whose options now include its old ones: list golden-principle-sweep in decisions.codebase.choices beside any pick it already holds (one list, replacing a choice: there), keep both reasons, then delete decisions.garbage_collection']]);
-  assert.deepEqual(doc.questions.find(q => q.area === 'state_machines').options.map(o => o.id),
-    CATALOGUE.areas.find(a => a.id === 'codebase').options.map(o => o.id), 'the drift lists the area it folded into');
+  // 0.63.0: the retired keys raise one drift together; a not-applicable one has nothing to carry over, and an area
+  // already recorded is never sent back to be answered.
+  assert.deepEqual(about('state_machines+garbage_collection'), [['verification', 'drift',
+    'decisions.state_machines and decisions.garbage_collection are not areas in standard/<domain>/<area>.yml: 0.60.0 folded them into verification/codebase, a checklist whose options now include their old ones; decisions.codebase is already recorded: list golden-principle-sweep (from decisions.garbage_collection) in decisions.codebase.choices, beside any pick it already holds (one list, replacing a choice: there), keeping each reason, delete decisions.state_machines and decisions.garbage_collection']]);
+  const folded = doc.questions.find(q => q.area === 'state_machines+garbage_collection');
+  assert.deepEqual(folded.retired, ['state_machines', 'garbage_collection']);
+  assert.equal(folded.folded_into, 'verification/codebase');
+  assert.deepEqual(folded.options.map(o => o.id), CATALOGUE.areas.find(a => a.id === 'codebase').options.map(o => o.id), 'the drift lists the area it folded into');
+  assert.ok(!folded.note.includes('not-applicable'), 'a not-applicable key beside a moving pick is just deleted');
+  const ask = yaml => questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': yaml }))).filter(q => q.retired);
+  const alone = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n');
+  assert.equal(alone.length, 1);
+  assert.equal(alone[0].note, 'decisions.state_machines is not an area in standard/<domain>/<area>.yml: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones, and it holds none of them: delete decisions.state_machines, then answer decisions.codebase, which is still undecided');
+  const answered = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n  garbage_collection:\n    choice: not-applicable\n    reason: "synthetic"\n  codebase:\n    choice: not-applicable\n    reason: "synthetic"\n');
+  assert.equal(answered.length, 1, 'two retired keys, one drift');
+  assert.doesNotMatch(answered[0].note, /answer decisions\.codebase/);
+  assert.match(answered[0].note, /decisions\.codebase is already recorded: delete decisions\.state_machines and decisions\.garbage_collection$/);
+  const unreasoned = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n  codebase:\n    choice: repo-walls-ratchets\n');
+  assert.match(unreasoned[0].note, /then answer decisions\.codebase, which is still undecided$/, 'a record with no reason is still undecided');
   assert.deepEqual(about('human_review'), [['verification', 'drift',
     'recorded coderabbit-cli is not in standard/verification/human_review.yml; 0.60.0 moved coderabbit-cli to delivery/review_triage: record it under decisions.review_triage instead']]);
   assert.deepEqual(about('codebase'), [], 'the area it folded into reads as before');
   const human = eng(dir, 'scan').stdout;
-  assert.match(human, /^ {2}verification\/state_machines: .*0\.60\.0 folded state_machines into verification\/codebase/m);
+  assert.match(human, /^ {2}verification\/state_machines\+garbage_collection: .*0\.60\.0 folded them into verification\/codebase/m);
   assert.match(human, /^ {2}verification\/human_review: .*0\.60\.0 moved coderabbit-cli to delivery\/review_triage/m);
   // The same record moved where the notes say raises nothing about these areas.
   const moved = scan(scratch({ 'eng.config.yml': 'decisions:\n  codebase:\n    choice: repo-walls-ratchets\n    reason: "synthetic"\n    reviewed_epoch: 2\n  human_review:\n    choice: human-review-lightest\n    reason: "synthetic"\n  review_triage:\n    choice: review-triage\n    reason: "synthetic"\n' }), CATALOGUE);
@@ -2654,4 +2709,592 @@ test('the 0.62.0 frontier areas wake on their packages, and a backend record of 
     assert.equal(drift.kind, 'drift');
     assert.equal(drift.note, `recorded ${id} is not in standard/stack/backend.yml; 0.62.0 moved ${id} to ${where}: record it under decisions.${where.split('/')[1]} instead`);
   }
+});
+
+// 0.63.0: the detector blind spots a fleet audit found, each on a synthetic repo.
+const detectedIn = (files, area) => {
+  const raised = questions(CATALOGUE, collectFacts(scratch(files)));
+  return raised.find(q => q.area === area && q.kind === 'undecided')?.detected ?? null;
+};
+const recordedDrift = (files, area, record) =>
+  find(questions(CATALOGUE, collectFacts(scratch({ ...files, 'eng.config.yml': `decisions:\n  ${area}:\n    choice: ${record}\n    reason: "synthetic"\n` }))), area, 'drift');
+
+test('web UI: SvelteKit and a svelte.config.* only show the area applies; React on Vite names no option', () => {
+  const kit = detectedIn({ 'package.json': json({ name: 'w', devDependencies: { '@sveltejs/kit': '3.0.0', svelte: '5.0.0' } }) }, 'web_ui');
+  assert.deepEqual([kit.options, kit.files], [[], ['@sveltejs/kit']]);
+  // A svelte.config.* alone may be plain Svelte on Vite: the area applies, no option is named.
+  const plain = detectedIn({ 'svelte.config.js': 'export default {}\n' }, 'web_ui');
+  assert.deepEqual([plain.options, plain.files], [[], ['svelte.config.js']]);
+  // A runtime folder (web/) with its own package.json feeds no pooled detection, as on main.
+  assert.deepEqual(detectedIn({ 'package.json': json({ name: 'root' }), 'web/package.json': json({ name: 'web', dependencies: { '@sveltejs/kit': '3.0.0' } }) }, 'web_ui')?.options ?? [], []);
+  // React and Vite name no option: a root Storybook or a preview beside another UI is common.
+  const react = { react: '19.0.0' }, vite = { vite: '8.0.0' };
+  assert.deepEqual(detectedIn({ 'package.json': json({ name: 'r', dependencies: react, devDependencies: vite }) }, 'web_ui')?.options ?? [], []);
+});
+
+test('data: Drizzle only shows the data area; it names no option and contradicts no record', () => {
+  const pg = { 'package.json': json({ name: 'd', dependencies: { 'drizzle-orm': '1.0.0-rc.1', postgres: '3.4.0' } }), 'drizzle.config.ts': "export default { dialect: 'postgresql' };\n" };
+  const shown = detectedIn(pg, 'data');
+  assert.deepEqual([shown.options, shown.files], [[], ['drizzle-orm', 'drizzle.config.ts']]);
+  assert.equal(recordedDrift(pg, 'data', 'convex'), undefined, 'a Convex record beside Drizzle is no drift');
+  assert.equal(recordedDrift(pg, 'data', 'postgres-drizzle'), undefined);
+});
+
+test('object storage: R2 through @convex-dev/r2 or a Wrangler binding, or an S3 client, only wakes the area', () => {
+  const r2 = { 'package.json': json({ name: 's', dependencies: { '@convex-dev/r2': '0.8.0', convex: '1.52.0' } }) };
+  assert.deepEqual(detectedIn(r2, 'object_storage'), { options: [], files: ['@convex-dev/r2'] });
+  assert.equal(recordedDrift(r2, 'object_storage', 'convex-file-storage'), undefined);
+  const bound = { 'wrangler.jsonc': '{\n  "r2_buckets": [{ "binding": "FILES", "bucket_name": "files" }]\n}\n' };
+  assert.deepEqual(detectedIn(bound, 'object_storage'), { options: [], files: ['wrangler.jsonc (r2_buckets)'] });
+  assert.equal(detectedIn({ 'wrangler.toml': 'name = "w"\n# no buckets\n' }, 'object_storage'), null, 'an optional area stays silent with no binding');
+  // aws4fetch signs any AWS call (SES, SQS), so it alone is no storage evidence.
+  assert.equal(detectedIn({ 'package.json': json({ name: 's', dependencies: { aws4fetch: '1.0.0' } }) }, 'object_storage'), null);
+  for (const client of ['@aws-sdk/client-s3', 'minio']) {
+    const files = { 'package.json': json({ name: 's', dependencies: { [client]: '1.0.0' } }) };
+    assert.deepEqual(detectedIn(files, 'object_storage'), { options: [], files: [client] }, client);
+    assert.equal(recordedDrift(files, 'object_storage', 'railway-buckets'), undefined, `${client} may talk to any S3 store`);
+  }
+});
+
+test('tests and e2e: bun test and node --test scripts, and e2e configs in nested verification/ and runtime folders', () => {
+  const tests = files => collectFacts(scratch(files)).verification.test_configs;
+  assert.deepEqual(tests({ 'package.json': json({ name: 't', scripts: { test: 'bun test --coverage' } }) }), ['bun-test']);
+  assert.deepEqual(tests({ 'package.json': json({ name: 't', scripts: { test: 'node --experimental-strip-types --test test/' } }) }), ['node-test']);
+  assert.deepEqual(tests({ '.github/workflows/ci.yml': 'on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node --test\n' }), ['node-test']);
+  assert.deepEqual(tests({ 'package.json': json({ name: 't', scripts: { test: 'npm test', b: 'bunx test-thing', n: 'node test.js' } }) }), [], 'neither runner');
+  const e2e = files => collectFacts(scratch(files)).verification.e2e_configs;
+  assert.deepEqual(e2e({ 'verification/e2e.config.ts': '', 'verification/journeys/e2e.config.ts': '' }),
+    ['verification/e2e.config.ts', 'verification/journeys/e2e.config.ts']);
+  assert.deepEqual(e2e({ 'web/package.json': json({ name: 'web' }), 'web/e2e.config.ts': '', 'apps/site/package.json': json({ name: 's' }),
+    'apps/site/verification/e2e.config.ts': '' }), ['apps/site/verification/e2e.config.ts', 'web/e2e.config.ts']);
+});
+
+test('release and PR gate: a GitHub Release workflow is named, and a repo with no PR workflow names its other gates', () => {
+  const wf = (file, text) => ({ [`.github/workflows/${file}`]: text });
+  const facts = files => collectFacts(scratch(files)).delivery;
+  const tagged = 'on:\n  push:\n    tags: ["v*"]\njobs:\n  r:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make\n';
+  assert.deepEqual(facts(wf('release.yml', tagged)).release_workflows, ['release.yml']);
+  assert.deepEqual(facts(wf('validate.yml', tagged)).release_workflows, [], 'a tag-triggered check run cuts no release');
+  assert.deepEqual(facts(wf('ship.yml', 'on: workflow_dispatch\njobs:\n  r:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create "$TAG" dist/*\n')).release_workflows, ['ship.yml']);
+  assert.deepEqual(facts(wf('cd.yml', 'on: push\njobs:\n  r:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: softprops/action-gh-release@v3\n')).release_workflows, ['cd.yml']);
+  assert.match(eng(scratch(wf('release.yml', tagged)), 'scan').stdout, /; release release\.yml \(GitHub Release workflow\);/);
+
+  const gate = files => eng(scratch(files), 'scan').stdout.match(/; PR gate (.*?); \.buildkite/)[1];
+  assert.equal(gate({}), 'none found');
+  assert.equal(gate(wf('ci.yml', 'on: pull_request\njobs: {}\n')), 'yes');
+  assert.equal(gate({ '.ci/checks.json': '{}\n', '.githooks/pre-push': '#!/bin/sh\nexit 0\n' }), 'no GitHub Actions PR workflow (other gates: .ci/checks.json, .githooks/pre-push)');
+  // A hook config (lefthook.yml, .pre-commit-config.yaml) is never opened, so a pre-push stage in it is not seen.
+  assert.equal(gate({ 'lefthook.yml': 'pre-push:\n  commands:\n    t:\n      run: make check\n' }), 'none found');
+  assert.equal(gate({ 'scripts/post-status.sh': '#!/bin/sh\ngh api "repos/$REPO/statuses/$SHA" -f state=success\n' }), 'no GitHub Actions PR workflow (other gates: scripts/post-status.sh (commit status))');
+  assert.equal(gate({ '.buildkite/pipeline.yml': 'steps: []\n' }), 'no GitHub Actions PR workflow (other gates: .buildkite/)');
+  assert.equal(gate({ 'lefthook.yml': 'pre-commit:\n  commands: {}\n' }), 'none found', 'a pre-commit hook gates no push');
+});
+
+test('configured is not wired: a static tool no package script runs is labelled, and stays evidence', () => {
+  const fallowrc = { '.fallowrc.json': '{}\n', 'package.json': json({ name: 'f', scripts: { check: 'tsc --noEmit' } }) };
+  const facts = collectFacts(scratch(fallowrc));
+  assert.deepEqual([facts.verification.static_tools.includes('fallow'), facts.verification.static_unwired], [true, ['fallow']]);
+  assert.deepEqual(detectedIn(fallowrc, 'static_analysis')?.options ?? [], ['vp-check-fallow'], 'the label is display only');
+  assert.match(eng(scratch(fallowrc), 'scan').stdout, /static fallow \(config only, not run by a package script\);/);
+  const wiredBy = extra => collectFacts(scratch({ ...fallowrc, ...extra })).verification.static_unwired;
+  assert.deepEqual(wiredBy({ 'package.json': json({ name: 'f', scripts: { dead: 'fallow check' } }) }), []);
+  assert.deepEqual(wiredBy({ 'package.json': json({ name: 'f', scripts: { dead: 'bunx fallow' } }) }), []);
+  assert.deepEqual(wiredBy({ '.github/workflows/ci.yml': 'on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx fallow --ci\n' }), ['fallow'], 'a workflow step is not read');
+  assert.deepEqual(wiredBy({ 'scripts/readme.md': 'see .fallowrc.json and @fallow/config\n' }), ['fallow'], 'a mention that is not a command');
+  const eslint = { 'eslint.config.js': 'export default []\n' };
+  assert.deepEqual(collectFacts(scratch(eslint)).verification.static_unwired, ['eslint']);
+  assert.deepEqual(collectFacts(scratch({ ...eslint, 'package.json': json({ name: 'e', scripts: { lint: 'next lint' } }) })).verification.static_unwired, []);
+  assert.deepEqual(collectFacts(scratch({ ...eslint, 'package.json': json({ name: 'e', 'lint-staged': { '*.ts': 'eslint --fix' } }) })).verification.static_unwired, []);
+  // Only fallow, ESLint and Biome are judged; a type checker or formatter keeps its old reading.
+  assert.deepEqual(collectFacts(scratch({ 'tsconfig.json': '{}', '.oxlintrc.json': '{}' })).verification.static_unwired, []);
+});
+
+test("a foreign eng.config.yml (another tool's file) reads as no record and says so", () => {
+  const dir = scratch({ 'eng.config.yml': '# a module switch file\nrepo: example\nfeedback:\n  enabled: false\n' });
+  const facts = collectFacts(dir);
+  assert.deepEqual(facts.repo.foreign_config, ['repo', 'feedback']);
+  assert.deepEqual(facts.delivery.record, { decisions: {}, old_shape: [], baseline_pass: false });
+  const text = eng(dir, 'scan').stdout;
+  assert.match(text, /^repo: eng\.config\.yml foreign \(top-level keys repo, feedback: another tool's file, not an eng-standard record, so eng scan reads no decisions from it\);/m);
+  assert.doesNotMatch(text, /baseline pass|pre-0\.30/);
+  // Any eng-standard key, in any release, keeps it a record; an empty file is a record with nothing in it.
+  for (const yaml of ['decisions: {}\n', 'eng:\n  version: 0.60.0\n', 'gates:\n  ci: true\n', 'project:\n  name: x\n', 'shape: docs\n', '{}\n', ''])
+    assert.equal(collectFacts(scratch({ 'eng.config.yml': yaml })).repo.foreign_config, null, JSON.stringify(yaml));
+});
+
+test('shape: a recorded non-app shape quiets the app areas it has no use for, an invalid one is drift, and none is inferred', () => {
+  const areasAsked = files => new Set(questions(CATALOGUE, collectFacts(scratch(files))).filter(q => q.kind === 'undecided').map(q => q.area));
+  const shaped = shape => areasAsked({ 'eng.config.yml': `shape: ${shape}\n` });
+  const app = shaped('app');
+  for (const area of ['backend', 'data', 'database', 'auth', 'email', 'system_of_record', 'business_logic']) {
+    assert.ok(app.has(area), `app asks ${area}`);
+    for (const shape of ['static-site', 'docs', 'library-plugin', 'cli-ops']) assert.ok(!shaped(shape).has(area), `${shape} quiets ${area}`);
+  }
+  assert.ok(!shaped('library-plugin').has('hosting') && shaped('static-site').has('hosting'), 'a static site still picks a host');
+  assert.ok(!shaped('docs').has('errors') && shaped('cli-ops').has('errors'));
+  // Quiet is silence until evidence: a recorded or detected area is still asked, drifts and points.
+  const evidence = areasAsked({ 'eng.config.yml': 'shape: static-site\n', 'package.json': json({ name: 's', dependencies: { '@convex-dev/auth': '0.0.90' } }) });
+  assert.ok(evidence.has('auth'), 'a detected option wakes a quiet area');
+  const recorded = questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': 'shape: docs\ndecisions:\n  auth:\n    choice: clerk\n' })));
+  assert.ok(find(recorded, 'auth', 'undecided'), 'a record with no reason is still asked');
+  // An invalid shape is one drift, read as app.
+  const invalid = questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': 'shape: microservice\n' })));
+  assert.equal(find(invalid, 'shape', 'drift').note, 'shape: microservice is not one of app, static-site, cli-ops, library-plugin, docs; eng scan reads it as app until it is fixed');
+  assert.ok(find(invalid, 'backend', 'undecided'));
+  assert.equal(find(questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': 'shape: [docs]\n' }))), 'shape', 'drift').note.startsWith('shape: (a list) is not one of'), true);
+  // Never inferred: an Astro site reads as app, asked every question, until shape: static-site is recorded.
+  const astro = { 'package.json': json({ name: 'site', dependencies: { astro: '6.0.0' } }) };
+  assert.deepEqual(collectFacts(scratch(astro)).repo.shape, { value: 'app', source: 'default' });
+  assert.ok(areasAsked(astro).has('backend'));
+  assert.match(eng(scratch(astro), 'scan').stdout, /^repo: eng\.config\.yml no; workspace single$/m);
+  assert.deepEqual(collectFacts(scratch({ 'eng.config.yml': 'shape: app\n', 'package.json': json({ name: 'site', dependencies: { astro: '6.0.0' } }) })).repo.shape,
+    { value: 'app', source: 'recorded' });
+});
+
+test('the undecided block says "no option matched (file hints)" when an unmatched area shows file hints, and a legacy eng gate is named', () => {
+  const hinted = eng(scratch({ 'package.json': json({ name: 'h', dependencies: { stripe: '20.0.0', astro: '6.0.0' } }) }), 'scan').stdout;
+  assert.match(hinted, /^undecided, no option matched \(file hints\) \(\d+\):$/m);
+  assert.doesNotMatch(hinted, /nothing detected/);
+  const bare = eng(scratch({ 'package.json': json({ name: 'b', dependencies: { astro: '6.0.0' } }), 'eng.config.yml': 'shape: app\n' }), 'scan').stdout;
+  assert.match(bare, /^undecided, nothing detected \(\d+\):$/m);
+
+  const legacy = scratch({ 'package.json': json({ name: 'l', scripts: { gate: 'bunx eng gate --strict' } }),
+    '.github/workflows/ci.yml': 'on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx eng gate\n' });
+  assert.deepEqual(collectFacts(legacy).repo.legacy_eng, ['package.json scripts: eng gate', '.github/workflows/ci.yml: eng gate']);
+  assert.match(eng(legacy, 'scan').stdout, /^eng: package\.json scripts: eng gate, \.github\/workflows\/ci\.yml: eng gate: eng has no gate command and is a machine tool kept on latest; remove the call and run the repo's own check$/m);
+  assert.deepEqual(collectFacts(scratch({ 'package.json': json({ name: 'l', scripts: { s: 'eng scan', e: 'echo eng gate' } }) })).repo.legacy_eng, []);
+});
+
+// 0.63.0 review: each new read stays inside its files, reads commands rather than mentions, pairs evidence per project,
+// and keeps a revisit awake on partial evidence.
+test('0.63.0 boundaries: hidden or non-script files are never read, and a dotted Wrangler name costs linear time', () => {
+  const dir = scratch({ 'scripts/.local.py': '# /// script\n# dependencies = ["requests"]\n# ///\n', 'scripts/creds': 'fallow\n',
+    'bin/notes.txt': 'fallow\n', '.fallowrc.json': '{}\n' });
+  const facts = collectFacts(dir);
+  assert.deepEqual([facts.stack.python.scripts, facts.stack.python.sources, facts.stack.python.present], [[], [], false]);
+  assert.deepEqual(facts.verification.static_unwired, ['fallow'], 'a file that is no script format is never read');
+  const start = performance.now();
+  collectFacts(scratch({ [`wrangler${'.a'.repeat(60)}.bak`]: 'r2_buckets\n', [`wrangler${'.a'.repeat(60)}`]: '' }));
+  assert.ok(performance.now() - start < 2000, 'no backtracking on a dotted Wrangler name');
+});
+
+test('0.63.0 commands, not mentions: wiring, built-in test runners, commit statuses and pre-push hooks', () => {
+  const fallow = { '.fallowrc.json': '{}\n' };
+  const unwired = files => collectFacts(scratch({ ...fallow, ...files })).verification.static_unwired;
+  assert.deepEqual(unwired({ 'package.json': json({ name: 'a', scripts: { a: 'echo fallow' } }) }), ['fallow']);
+  assert.deepEqual(unwired({ 'scripts/check.sh': '# fallow later\necho fallow\n' }), ['fallow']);
+  assert.deepEqual(unwired({ 'scripts/check.mjs': "console.log('run fallow later')\n" }), ['fallow'], 'a message that mentions it is not the command');
+  assert.deepEqual(unwired({ '.ci/checks.json': '{"checks": [{"name": "fallow", "run": "echo skipped"}]}\n' }), ['fallow'], 'a name field is not a command');
+  assert.deepEqual(unwired({ 'package.json': json({ name: 'a', 'lint-staged': { '*.ts': ['fallow --fix'] } }) }), []);
+  const tests = scripts => collectFacts(scratch({ 'package.json': json({ name: 't', scripts }) })).verification.test_configs;
+  assert.deepEqual(tests({ a: 'echo bun test', b: 'node diagnostics.mjs --test' }), []);
+  assert.deepEqual(tests({ a: 'CI=1 bun test', b: 'node --test-concurrency=1 --test test/' }), ['bun-test', 'node-test']);
+  const gates = files => collectFacts(scratch(files)).delivery.other_gates;
+  assert.deepEqual(gates({ 'scripts/README.md': 'posts a commit status\n', 'scripts/read.sh': 'gh api repos/o/r/commits/$SHA/statuses\n' }), []);
+  assert.deepEqual(gates({ 'scripts/post.sh': 'gh api -X POST "repos/o/r/statuses/$SHA" -f state=success\n' }), ['scripts/post.sh (commit status)']);
+  assert.deepEqual(gates({ 'scripts/post.mjs': 'await octokit.rest.repos.createCommitStatus({ state })\n' }), ['scripts/post.mjs (commit status)']);
+  for (const [file, text] of [['lefthook.yml', 'pre-push:\n  commands:\n    t:\n      run: npm test\n'],
+    ['.pre-commit-config.yaml', 'repos:\n  - repo: local\n    hooks:\n      - id: t\n        stages: [pre-push]\n']]) assert.deepEqual(gates({ [file]: text }), [], file);
+});
+
+test('0.63.0 per project: R2 bindings, Drizzle on Postgres, Convex versions, release and e2e ownership', () => {
+  const infra = files => collectFacts(scratch(files)).stack.infra;
+  assert.deepEqual(infra({ 'wrangler.toml': 'name = "x"\n# [[r2_buckets]]\n# binding = "B"\n' }), ['wrangler.toml']);
+  assert.deepEqual(infra({ 'wrangler.jsonc': '{\n  // "r2_buckets": [{ "binding": "B" }]\n  "name": "x"\n}\n' }), ['wrangler.jsonc']);
+  assert.deepEqual(infra({ 'wrangler.toml': 'r2_buckets = []\n' }), ['wrangler.toml'], 'an empty list binds nothing');
+  assert.deepEqual(infra({ 'wrangler.toml': '[[env.staging.r2_buckets]]\nbinding = "B"\n' }), ['wrangler.toml', 'wrangler.toml (r2_buckets)']);
+  assert.deepEqual(infra({ 'wrangler.json': '{ "r2_buckets": [ { "binding": "B" } ] }\n' }), ['wrangler.json', 'wrangler.json (r2_buckets)']);
+  const app = deps => json({ name: 'a', dependencies: deps });
+
+  const versions = files => collectFacts(scratch(files)).stack.versions.convex;
+  const v1 = { lockfileVersion: 1, dependencies: { convex: { version: '1.50.0' }, helper: { version: '1.0.0', dependencies: { convex: { version: '1.30.0' } } } } };
+  assert.deepEqual(versions({ 'package.json': app({ convex: '^1.22.0' }), 'package-lock.json': json(v1) }).resolved, ['1.30.0', '1.50.0'], 'a nested v1 copy');
+  const split = { 'package.json': app({ convex: '1.50.0' }), 'apps/x/package.json': app({ convex: '^1.22.0' }) };
+  assert.deepEqual(versions(split).projects.map(p => [p.where, p.declared, p.resolved]), [['.', ['1.50.0'], []], ['apps/x', ['^1.22.0'], []]]);
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...files, ...data }))).filter(q => q.area === 'data').map(q => q.kind);
+  assert.deepEqual(kinds(split), ['revisit'], 'one project below the version keeps it awake');
+  assert.deepEqual(kinds({ ...split, 'apps/x/package-lock.json': json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version: '1.49.0' } } }) }), [],
+    'its own lockfile settles it');
+
+  const release = collectFacts(scratch({ 'package.json': json({ name: 'p', private: true }),
+    '.github/workflows/ship.yml': 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create "v1"\n' }));
+  assert.ok(questions(CATALOGUE, release).some(q => q.area === 'release_cutting'), 'a GitHub Release workflow keeps release_cutting asked');
+  const e2e = collectFacts(scratch({ 'apps/web/package.json': json({ name: 'web', devDependencies: { e2e: '^1.0.0' } }), 'apps/web/e2e.config.ts': 'export default {}\n' }));
+  assert.deepEqual(e2e.verification.e2e_runner, [], 'the e2e runner reads the root, the workspace members and the runtime folders, as in v0.62.1');
+});
+
+test('0.63.0 Python layouts and the file-hints header', () => {
+  const facts = collectFacts(scratch({ 'src/demo/core.py': 'x = 1\n', 'tests/unit/test_core.py': 'def test(): pass\n', 'tests/unit/.hidden_test.py': '' }));
+  assert.deepEqual([facts.stack.python.sources, facts.verification.test_configs, facts.stack.python.present],
+    [['src/**/*.py', 'tests/**/*.py'], ['tests/unit/test_*.py'], true]);
+  const outside = { choice: 'outside-catalogue', using: 'Python 3.14', reason: 'a Python CLI', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
+  const woken = questions(CATALOGUE, collectFacts(scratch({ 'src/demo/core.py': 'x = 1\n',
+    'eng.config.yml': JSON.stringify({ decisions: { language: outside } }) }))).filter(q => q.area === 'language').map(q => q.kind);
+  assert.deepEqual(woken, ['revisit']);
+  const deep = collectFacts(scratch({ 'a/b/c/d/deep.py': 'x = 1\n' }));
+  assert.deepEqual(deep.stack.python.sources, [], 'past the depth bound');
+  const text = eng(scratch({ 'package.json': json({ name: 'n', dependencies: { next: '15' } }) }), 'scan').stdout;
+  assert.match(text, /^undecided, no option matched \(file hints\) \(\d+\):$/m);
+  assert.doesNotMatch(text, /^undecided:$/m);
+});
+
+test('0.63.0 review round 2: workspace-only lockfile sharing, process calls, live comments, Node options, structured R2, active dialect, e2e owners', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const layoutOnly = collectFacts(scratch({ ...data, 'package.json': json({ name: 'r', workspaces: ['packages/*'], dependencies: { convex: '^1.22.0' } }),
+    'packages/a/package.json': json({ name: 'a' }), 'apps/web/package.json': json({ name: 'web', dependencies: { convex: '1.30.0' } }),
+    'package-lock.json': json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version: '1.50.0' } } }) }));
+  assert.deepEqual(layoutOnly.stack.versions.convex.projects.map(p => [p.where, p.resolved]), [['.', ['1.50.0']], ['apps/web', []]],
+    'a folder the workspace does not declare never borrows the root lockfile');
+  assert.deepEqual(questions(CATALOGUE, layoutOnly).filter(q => q.area === 'data').map(q => q.kind), ['revisit']);
+
+  const unwired = files => collectFacts(scratch({ '.fallowrc.json': '{}\n', ...files })).verification.static_unwired;
+  assert.deepEqual(unwired({ 'scripts/a.mjs': 'console.log("fallow")\n' }), ['fallow'], 'a logged string runs nothing');
+  assert.deepEqual(unwired({ 'mise.toml': 'run = "echo hello" # "fallow check"\n' }), ['fallow'], 'a TOML comment runs nothing');
+  assert.deepEqual(unwired({ 'scripts/a.mjs': '// spawnSync("fallow")\n' }), ['fallow'], 'a commented call runs nothing');
+
+  const gates = files => collectFacts(scratch(files)).delivery.other_gates;
+  assert.deepEqual(gates({ 'scripts/s.mjs': '// await octokit.rest.repos.createCommitStatus({ state })\n' }), []);
+  assert.deepEqual(gates({ 'scripts/s.py': '# repo.get_commit(sha).create_status(state="success")\n' }), []);
+  assert.deepEqual(gates({ 'scripts/s.mjs': "await octokit.request('POST /repos/{owner}/{repo}/statuses/{sha}', {})\n" }), ['scripts/s.mjs (commit status)']);
+
+  const tests = script => collectFacts(scratch({ 'package.json': json({ name: 't', scripts: { a: script } }) })).verification.test_configs;
+  assert.deepEqual(tests('node --import ./setup.mjs --test'), ['node-test'], 'an option value is consumed');
+  assert.deepEqual(tests('node -r ./setup.cjs --test test/'), ['node-test']);
+  assert.deepEqual(tests('node -- --test'), [], 'options end at --');
+  assert.deepEqual(tests('node -e "x" --test'), [], 'code on the command line runs no tests');
+
+  const infra = files => collectFacts(scratch(files)).stack.infra;
+  assert.deepEqual(infra({ 'wrangler.toml': '[vars]\nNOTE = """\n[[r2_buckets]]\nbinding = "B"\n"""\n' }), ['wrangler.toml'], 'a multiline string binds nothing');
+  assert.deepEqual(infra({ 'wrangler.toml': '[[r2_buckets]]\nbucket_name = "b"\n' }), ['wrangler.toml'], 'a binding needs a name');
+  assert.deepEqual(infra({ 'wrangler.toml': 'r2_buckets = [ { binding = "B", bucket_name = "b" } ] # note\n' }), ['wrangler.toml', 'wrangler.toml (r2_buckets)']);
+  assert.deepEqual(infra({ 'wrangler.jsonc': '{\n  // staging\n  "env": { "s": { "r2_buckets": [ { "binding": "B", }, ], }, },\n}\n' }),
+    ['wrangler.jsonc', 'wrangler.jsonc (r2_buckets)']);
+  assert.deepEqual(infra({ 'wrangler.json': '{ "vars": { "NOTE": "r2_buckets: [{ binding }]" } }\n' }), ['wrangler.json']);
+
+
+  const e2e = files => collectFacts(scratch(files)).verification.e2e_runner;
+  const rootE2e = { 'package.json': json({ name: 'r', devDependencies: { e2e: '^1.0.0' } }) };
+  assert.deepEqual(e2e({ ...rootE2e, 'e2e.config.ts': '', 'apps/demo/package.json': json({ name: 'e2e' }) }), ['e2e', 'e2e.config.ts'],
+    'an own project named e2e is no workspace package');
+  assert.deepEqual(e2e({ ...rootE2e, 'apps/web/package.json': json({ name: 'web' }), 'apps/web/e2e.config.ts': '' }), [],
+    'an own project with no e2e dependency inherits nothing');
+});
+
+test('0.63.0 review round 3: exclusions, optional deps, layout-only owners, call boundaries, printed endpoints, [vars], dialect values, help runs, stdin, linear lexing', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...data, ...files }))).filter(q => q.area === 'data').map(q => q.kind);
+  const lock = json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version: '1.50.0' } } });
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r', dependencies: { convex: '^1.22.0' } }), 'package-lock.json': lock,
+    'pnpm-workspace.yaml': "packages: ['apps/*', '!apps/standalone']\n", 'apps/x/package.json': json({ name: 'x' }),
+    'apps/standalone/package.json': json({ name: 's', dependencies: { convex: '1.47.0' } }) }), ['revisit'], 'an excluded folder keeps its own evidence');
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r', dependencies: { convex: '1.50.0' } }),
+    'apps/a/package.json': json({ name: 'a', optionalDependencies: { convex: '1.47.0' } }) }), ['revisit'], 'an optional dependency counts');
+
+  assert.deepEqual(collectFacts(scratch({ 'package.json': json({ name: 'r', workspaces: ['packages/*'], devDependencies: { e2e: '^1.0.0' } }),
+    'packages/p/package.json': json({ name: 'p' }), 'apps/demo/package.json': json({ name: 'demo' }), 'apps/demo/e2e.config.ts': '' })).verification.e2e_runner, ['apps/demo/e2e.config.ts', 'e2e'],
+  'the e2e runner pairs a member by layout with the root dependency, as in v0.62.1');
+
+  const unwired = files => collectFacts(scratch({ '.fallowrc.json': '{}\n', ...files })).verification.static_unwired;
+  assert.deepEqual(unwired({ 'scripts/a.mjs': 'console.log("spawnSync(\\"fallow\\")")\n' }), ['fallow'], 'a call spelled inside a string runs nothing');
+  assert.deepEqual(unwired({ 'scripts/a.mjs': 'spawnSync("echo", ["heading; fallow check"])\n' }), ['fallow'], 'one argument stays one word');
+  assert.deepEqual(unwired({ 'mise.toml': '[tasks.a]\ndescription = """\nrun = "fallow check"\n"""\nrun = "echo hi"\n' }), ['fallow'], 'a description is text');
+
+  const gates = files => collectFacts(scratch(files)).delivery.other_gates;
+  assert.deepEqual(gates({ 'scripts/a.sh': "echo 'POST /repos/example/demo/statuses/sha'\n" }), [], 'printing the endpoint posts nothing');
+  assert.deepEqual(gates({ 'scripts/a.mjs': 'log("createCommitStatus(x)")\n' }), []);
+  assert.deepEqual(gates({ 'scripts/a.sh': 'curl -X POST -d @body https://api.example.test/repos/o/r/statuses/$SHA\n' }), ['scripts/a.sh (commit status)']);
+
+  const infra = files => collectFacts(scratch(files)).stack.infra;
+  assert.deepEqual(infra({ 'wrangler.toml': "[vars]\nr2_buckets = \"binding = 'BUCKET'\"\n" }), ['wrangler.toml'], 'a [vars] string is no binding');
+  assert.deepEqual(infra({ 'wrangler.toml': 'r2_buckets = [ { note = "binding = \'x\'" } ]\n' }), ['wrangler.toml'], 'binding text inside a string');
+  assert.deepEqual(infra({ 'wrangler.toml': '[env.staging]\nr2_buckets = [ { binding = "B" } ]\n' }), ['wrangler.toml', 'wrangler.toml (r2_buckets)']);
+
+
+  assert.deepEqual(collectFacts(scratch({ '.github/workflows/x.yml': 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create --help\n' }))
+    .delivery.release_workflows, [], 'a help run creates no release');
+  assert.deepEqual(collectFacts(scratch({ 'package.json': json({ name: 't', scripts: { a: 'node - --test < setup.mjs' } }) })).verification.test_configs, []);
+
+  const start = performance.now();
+  collectFacts(scratch({ 'scripts/a.mjs': '"/*" '.repeat(20000), 'wrangler.toml': '[[r2_buckets]]\n'.repeat(5000) }));
+  assert.ok(performance.now() - start < 2000, 'each lexer and table walk is one forward pass');
+});
+
+test('0.63.0 review round 4: glob exclusions, aliases, call-bounded reads, unknown arguments, regex literals, task levels, quoted headers, override dialects, here-documents, GET requests', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...data, ...files }))).filter(q => q.area === 'data').map(q => q.kind);
+  const lock = json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version: '1.50.0' } } });
+  const legacy = { 'pnpm-workspace.yaml': "packages: ['apps/*', '!apps/*-legacy']\n", 'apps/x/package.json': json({ name: 'x' }) };
+  assert.deepEqual(kinds({ ...legacy, 'package.json': json({ name: 'r', dependencies: { convex: '1.50.0' } }), 'package-lock.json': lock,
+    'apps/web-legacy/package.json': json({ name: 'l', dependencies: { convex: '1.47.0' } }) }), ['revisit'], 'a glob exclusion keeps its own evidence');
+  assert.deepEqual(collectFacts(scratch({ ...legacy, 'package.json': json({ name: 'r', devDependencies: { e2e: '1' } }),
+    'apps/web-legacy/package.json': json({ name: 'l' }), 'apps/web-legacy/e2e.config.ts': '' })).verification.e2e_runner, ['apps/web-legacy/e2e.config.ts', 'e2e'], 'as in v0.62.1');
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r', dependencies: { convex: 'npm:@example/convex-fork@2.0.0' } }),
+    'package-lock.json': json({ lockfileVersion: 3, packages: { 'node_modules/convex': { name: '@example/convex-fork', version: '2.0.0' } } }) }),
+  ['revisit'], 'an alias installs another package');
+
+  const unwired = files => collectFacts(scratch({ '.fallowrc.json': '{}\n', ...files })).verification.static_unwired;
+  for (const [file, text] of [['scripts/a.mjs', 'Bun.spawn([printer, "fallow"])\n'], ['scripts/a.mjs', 'execSync("fallow" + "-report")\n'],
+    ['scripts/a.mjs', 'const sample = /spawnSync("fallow")/\n'], ['mise.toml', '[tasks.hello.env]\nrun = "fallow check"\n'],
+    ['scripts/a.sh', "cat <<'EOF'\nfallow check\nEOF\n"]]) assert.deepEqual(unwired({ [file]: text }), ['fallow'], text);
+
+  const infra = toml => collectFacts(scratch({ 'wrangler.toml': toml })).stack.infra;
+  assert.deepEqual(infra('["vars"]\nr2_buckets = [ { binding = "B" } ]\n'), ['wrangler.toml'], 'a quoted [vars] header');
+  assert.deepEqual(infra('[[ "r2_buckets" ]]\nbinding = "B"\n'), ['wrangler.toml', 'wrangler.toml (r2_buckets)']);
+
+  assert.deepEqual(collectFacts(scratch({ '.github/workflows/x.yml':
+    "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          cat <<'EOF'\n          gh release create v1.0.0\n          EOF\n" }))
+    .delivery.release_workflows, [], 'a here-document is data');
+
+  const gates = files => collectFacts(scratch(files)).delivery.other_gates;
+  assert.deepEqual(gates({ 'scripts/a.sh': 'curl -G -d state=x https://api.example.test/repos/o/r/statuses/s\n' }), [], 'curl -G is a GET');
+  assert.deepEqual(gates({ 'scripts/a.mjs': 'await fetch("https://api.example.test/repos/o/r/statuses/s");\nconst o = { method: "POST" };\n' }), []);
+  assert.deepEqual(gates({ 'scripts/a.mjs': 'await fetch("https://api.example.test/repos/o/r/statuses/s", { method: "POST" });\n' }), ['scripts/a.mjs (commit status)']);
+
+  const start = performance.now();
+  collectFacts(scratch({ 'scripts/a.sh': `echo ${'repos/'.repeat(30000)}\n`, 'scripts/a.mjs': '(/'.repeat(40000) }));
+  assert.ok(performance.now() - start < 2000, 'endpoint and regex scans stay linear');
+});
+
+test('0.63.0 review round 5: Berry resolutions, recursive and unreadable workspace patterns, here-document words, quoted dialect keys, React Native, bounded matching, status routes', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...data, ...files }))).filter(q => q.area === 'data').map(q => q.kind);
+  const berry = version => `__metadata:\n  version: 8\n\n"convex@npm:^1.48.0":\n  version: ${version}\n  resolution: "convex@npm:${version}"\n`;
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r', dependencies: { convex: '^1.48.0' } }), 'yarn.lock': berry('1.47.0') }), ['revisit'], 'Berry npm: is convex');
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r', dependencies: { convex: '^1.22.0' } }), 'yarn.lock': berry('1.50.0') }), []);
+  const pnpmLock = version => `lockfileVersion: '9.0'\npackages:\n  convex@${version}:\n    resolution: {integrity: x}\n`;
+  const web = { 'package.json': json({ name: 'r' }), 'apps/web/package.json': json({ name: 'w', dependencies: { convex: '^1.48.0' } }) };
+  assert.deepEqual(kinds({ ...web, 'pnpm-workspace.yaml': "packages: ['apps/**']\n", 'pnpm-lock.yaml': pnpmLock('1.47.0') }), ['revisit'], 'apps/** is a member');
+  assert.deepEqual(kinds({ ...web, 'pnpm-workspace.yaml': "packages: ['apps/{web,api}']\n", 'pnpm-lock.yaml': pnpmLock('1.47.0') }), ['revisit'],
+    'unknown membership needs both the lock and the spec');
+
+  assert.deepEqual(collectFacts(scratch({ '.github/workflows/x.yml':
+    "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          cat > s.sh <<'RELEASE-SCRIPT'\n          gh release create v1.0.0\n          RELEASE-SCRIPT\n" }))
+    .delivery.release_workflows, []);
+  const unwired = files => collectFacts(scratch({ '.fallowrc.json': '{}\n', ...files })).verification.static_unwired;
+  assert.deepEqual(unwired({ 'mise.toml': "[tasks.gen]\nrun = '''\ncat > s.sh <<'SCRIPT'\nfallow check\nSCRIPT\n'''\n" }), ['fallow']);
+  assert.deepEqual(unwired({ 'scripts/a.mjs': `execSync("fallow"${' '.repeat(80)}+ suffix)\n` }), ['fallow'], 'padding fails closed');
+
+  assert.deepEqual(collectFacts(scratch({ 'scripts/a.sh': 'gh api repos/example/demo/deployments/123/statuses -f state=success\n' })).delivery.other_gates, []);
+
+  const start = performance.now();
+  collectFacts(scratch({ 'pnpm-workspace.yaml': "packages: ['apps/*', '!apps/*-*-*-*-legacy']\n",
+    ...Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`apps/${'a-'.repeat(100)}${i}/package.json`, '{}\n'])) }));
+  assert.ok(performance.now() - start < 3000, 'glob matching never backtracks');
+});
+
+test('0.63.0: an arithmetic shift is no here-document', () => {
+  const unwired = text => collectFacts(scratch({ '.fallowrc.json': '{}\n', 'scripts/a.sh': text })).verification.static_unwired;
+  assert.deepEqual(unwired('echo $((1+1)); cat <<EOF\nfallow check\nEOF\n'), ['fallow']);
+});
+
+test('0.63.0 review round 6: the installing manager decides membership, literal glob prefixes, exact here-document terminators', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...data, ...files }))).filter(q => q.area === 'data').map(q => q.kind);
+  const pnpmLock = version => `lockfileVersion: '9.0'\npackages:\n  convex@${version}:\n    resolution: {integrity: x}\n`;
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r', workspaces: ['apps/**'] }), 'pnpm-workspace.yaml': "packages: ['apps/web']\n",
+    'pnpm-lock.yaml': pnpmLock('1.50.0'), 'apps/web/package.json': json({ name: 'w', dependencies: { convex: '^1.22.0' } }),
+    'apps/demo/package.json': json({ name: 'd', dependencies: { convex: '1.47.0' } }) }), ['revisit'], 'pnpm ignores package.json workspaces');
+  assert.deepEqual(kinds({ 'package.json': json({ name: 'r' }), 'pnpm-workspace.yaml': "packages: ['packages/{web,api}']\n",
+    'pnpm-lock.yaml': pnpmLock('1.40.0'), 'packages/web/package.json': json({ name: 'w' }),
+    'apps/demo/package.json': json({ name: 'd', dependencies: { convex: '1.48.0' } }) }), [], 'a literal prefix rules a folder out');
+  assert.deepEqual(collectFacts(scratch({ '.github/workflows/x.yml': "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n"
+    + "          cat > t.sh <<'EOF'\n          run() {\n            cat <<'EOF'\n            EOF\n            gh release create v1\n          }\n          EOF\n" }))
+    .delivery.release_workflows, [], 'an indented terminator does not close a << here-document');
+});
+
+test('0.63.0 review round 7: the lockfile owner picks the workspace rules, and an arithmetic shift leaves a later here-document', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const kinds = files => questions(CATALOGUE, collectFacts(scratch({ ...data, ...files }))).filter(q => q.area === 'data').map(q => q.kind);
+  const demo = { 'pnpm-workspace.yaml': "packages: ['apps/*']\n", 'apps/demo/package.json': json({ name: 'd', dependencies: { convex: '1.47.0' } }) };
+  assert.deepEqual(kinds({ ...demo, 'package.json': json({ name: 'r', workspaces: ['packages/*'], dependencies: { convex: '1.50.0' } }),
+    'package-lock.json': json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version: '1.50.0' } } }) }), ['revisit'],
+  'npm owns the lock, so a leftover pnpm file names no member');
+  assert.deepEqual(kinds({ ...demo, 'package.json': json({ name: 'r', workspaces: ['packages/*'] }) }), ['revisit'], 'no lockfile: the rules must agree');
+  assert.deepEqual(collectFacts(scratch({ '.github/workflows/x.yml': "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n"
+    + "          n=$((1 << 2)); cat > release.sh <<'SCRIPT'\n          gh release create v1\n          SCRIPT\n" })).delivery.release_workflows, []);
+});
+
+test('0.63.0 review round 8: here-document openers only in shell code, uncertain Drizzle owners both ways, shrinkwrap first', () => {
+  const unwired = text => collectFacts(scratch({ '.fallowrc.json': '{}\n', 'scripts/a.sh': text })).verification.static_unwired;
+  assert.deepEqual(unwired('n=$((1<<2)); cat > r.sh <<SCRIPT\nfallow check\nSCRIPT\n'), ['fallow']);
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const lock = version => json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version } } });
+  assert.deepEqual(questions(CATALOGUE, collectFacts(scratch({ ...data, 'package.json': json({ name: 'r', dependencies: { convex: '^1.22.0' } }),
+    'npm-shrinkwrap.json': lock('1.47.0'), 'package-lock.json': lock('1.50.0') }))).filter(q => q.area === 'data').map(q => q.kind), ['revisit']);
+});
+
+test('0.63.0 review round 9: a project shrinkwrap is its own lockfile, and a quoted command substitution opens here-documents', () => {
+  const data = { 'eng.config.yml': JSON.stringify({ decisions: { data: { choice: 'convex', reason: 'live', reviewed_epoch: 1 } } }) };
+  const lock = version => json({ lockfileVersion: 3, packages: { 'node_modules/convex': { version } } });
+  assert.deepEqual(questions(CATALOGUE, collectFacts(scratch({ ...data, 'package.json': json({ name: 'r', workspaces: ['apps/*'], dependencies: { convex: '1.50.0' } }),
+    'npm-shrinkwrap.json': lock('1.50.0'), 'apps/api/package.json': json({ name: 'a', dependencies: { convex: '^1.22.0' } }),
+    'apps/api/npm-shrinkwrap.json': lock('1.47.0') }))).filter(q => q.area === 'data').map(q => q.kind), [], 'a declared member installs from the root lockfile');
+  const unwired = text => collectFacts(scratch({ '.fallowrc.json': '{}\n', 'scripts/a.sh': text })).verification.static_unwired;
+  assert.deepEqual(unwired('example="$(cat <<\'EXAMPLE\'\nfallow check\nEXAMPLE\n)"\n'), ['fallow']);
+});
+
+test('0.63.0 review round 10: secret-named scripts unread, whole shell scripts, Python quieting needs a manifest, Changesets publish inputs, aws4fetch, backticks', () => {
+  assert.deepEqual(collectFacts(scratch({ 'scripts/credentials.sh': 'gh api -X POST repos/o/r/statuses/s -f state=x\n' })).delivery.other_gates, [],
+    'a secret-named script is never opened');
+  const unwired = files => collectFacts(scratch({ '.fallowrc.json': '{}\n', ...files })).verification.static_unwired;
+  assert.deepEqual(unwired({ 'scripts/a.sh': 'printf "usage:\n  fallow check\n"\n' }), ['fallow'], 'a multiline quoted argument');
+  assert.deepEqual(unwired({ 'scripts/a.sh': 'printf "usage: \\\n  x" \\\n  fallow\n' }), ['fallow'], 'a continued argument');
+  assert.deepEqual(unwired({ 'scripts/a.sh': 'x=`cat <<EOF\nfallow check\nEOF\n`\n' }), ['fallow'], 'a backtick here-document');
+  const asked = files => questions(CATALOGUE, collectFacts(scratch(files))).map(q => q.area).filter(area => ['backend', 'hosting'].includes(area)).sort();
+  assert.deepEqual(asked({ 'go.mod': 'module example.test/x\n', 'main.go': 'package main\n', 'tools/gen.py': 'print(1)\n' }), ['backend', 'hosting']);
+  assert.deepEqual(asked({ 'manage.py': 'import django\n', 'requirements/base.txt': 'django\n' }), ['backend', 'hosting']);
+  const release = steps => collectFacts(scratch({ '.github/workflows/version.yml':
+    `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: changesets/action@v1\n${steps}` })).delivery.release_workflows;
+  assert.deepEqual(release(''), [], 'a version PR only');
+  assert.deepEqual(release('        with:\n          publish: npm run release\n          createGithubReleases: false\n'), []);
+  assert.deepEqual(release('        with:\n          publish: npm run release\n'), ['version.yml']);
+  assert.ok(!collectFacts(scratch({ 'package.json': json({ name: 'w', dependencies: { aws4fetch: '1' } }) })).stack.infra.length, 'aws4fetch signs any AWS call');
+});
+
+test('0.63.0 review round 11: camelCase secret names, case patterns, Make continuations, unread Python manifests, disabled and recased Changesets', () => {
+  assert.deepEqual(collectFacts(scratch({ 'scripts/loadSecrets.sh': 'gh api -X POST repos/o/r/statuses/s -f state=x\n' })).delivery.other_gates, []);
+  assert.deepEqual(collectFacts(scratch({ 'tools/exportCredentials.py': '# /// script\n# dependencies = ["httpx"]\n# ///\n' })).stack.python.scripts, []);
+  const eslint = script => collectFacts(scratch({ 'eslint.config.js': 'export default [];\n', 'scripts/a.sh': script })).verification.static_unwired;
+  assert.deepEqual(eslint('msg="$(case "$1" in\n  lint) echo "For the legacy project; eslint ." ;;\n  *) echo ok ;;\nesac)"\necho "$msg"\n'), ['eslint'],
+    'a case arm in a substitution');
+  assert.deepEqual(collectFacts(scratch({ '.fallowrc.json': '{}\n', 'Makefile': 'help:\n\t@printf "%s\\n" \\\n\t  fallow\n' })).verification.static_unwired, ['fallow']);
+  const asked = files => questions(CATALOGUE, collectFacts(scratch(files))).map(q => q.area).filter(area => ['backend', 'hosting'].includes(area)).sort();
+  assert.deepEqual(asked({ 'pyproject.toml': '[tool.ruff]\nline-length = 100\n', 'Pipfile': '[packages]\nfastapi = "*"\n', 'app.py': 'import fastapi\n' }), ['backend', 'hosting']);
+  assert.deepEqual(asked({ 'pyproject.toml': '[project]\nname = "w"\ndependencies = []\n[tool.uv.workspace]\nmembers = ["api"]\n' }), ['backend', 'hosting']);
+  const release = steps => collectFacts(scratch({ '.github/workflows/r.yml':
+    `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: changesets/action@v1\n${steps}` })).delivery.release_workflows;
+  assert.deepEqual(release('        if: ${{ false }}\n        with:\n          publish: npm run release\n'), []);
+  assert.deepEqual(release('        with:\n          publish: npm run release\n          createGitHubReleases: false\n'), []);
+});
+
+test('0.63.0 review round 12: acronym secret names, one shell lexer for here-documents, recipe bodies, disabled run steps, quoted keywords', () => {
+  assert.deepEqual(collectFacts(scratch({ 'scripts/loadAPIKeys.sh': 'gh api -X POST repos/o/r/statuses/s -f state=x\n' })).delivery.other_gates, []);
+  assert.deepEqual(collectFacts(scratch({ 'tools/exportAWSCredentials.py': '# /// script\n# dependencies = ["httpx"]\n# ///\n' })).stack.python.scripts, []);
+  const release = yaml => collectFacts(scratch({ '.github/workflows/ci.yml': yaml })).delivery.release_workflows;
+  const run = script => `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n${script.split('\n').map(line => `          ${line}`).join('\n')}\n`;
+  assert.deepEqual(release(run(`msg="$(case "$1" in\n  docs) cat <<'EOF'\ngh release create v1\nEOF\n  ;;\nesac)"\necho "$msg"`)), [], 'a here-document in a case arm');
+  assert.deepEqual(release('on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - if: false\n        run: gh release create v1\n'), []);
+  assert.deepEqual(release('on: push\njobs:\n  a:\n    if: ${{ false }}\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create v1\n'), []);
+  const eslint = files => collectFacts(scratch({ 'eslint.config.js': 'export default [];\n', ...files })).verification.static_unwired;
+  assert.deepEqual(eslint({ 'Makefile': ".ONESHELL:\nDESCRIPTION := Don't run this command here\nhelp:\n\tcat <<-'EOF'\n\tUse: eslint .\n\tEOF\n" }), ['eslint']);
+  assert.deepEqual(eslint({ 'scripts/a.sh': 'x="$(case "$1" in\n  "esac" | help) echo "a; eslint ." ;;\nesac)"\n' }), ['eslint'], 'a quoted esac is a pattern');
+  const fallow = script => collectFacts(scratch({ '.fallowrc.json': '{}\n', 'scripts/a.sh': script })).verification.static_unwired;
+  assert.deepEqual(fallow('cat > s.sh <<-EOF\n\tfallow check\n\tEOF\n'), ['fallow']);
+});
+
+test('0.63.0 review round 13: blank recipe lines, define blocks, a here-document before ;;, here-strings', () => {
+  const eslint = files => collectFacts(scratch({ 'eslint.config.js': 'export default [];\n', ...files })).verification.static_unwired;
+  assert.deepEqual(eslint({ 'Makefile': ".ONESHELL:\nhelp:\n\tcat <<'EOF'\n\tUsage:\n\t\n\t  eslint .\n\tEOF\n" }), ['eslint']);
+  assert.deepEqual(eslint({ 'justfile': "help:\n    #!/usr/bin/env bash\n    cat <<'EOF'\n    Usage:\n\n    eslint .\n    EOF\n" }), ['eslint']);
+  assert.deepEqual(eslint({ 'Makefile': "define PRINT_HELP\ncat <<'EOF'\nUse: eslint .\nEOF\nendef\nhelp:\n\t@echo \"$$PRINT_HELP\"\n" }), ['eslint']);
+  const release = script => collectFacts(scratch({ '.github/workflows/ci.yml': `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n${
+    script.split('\n').map(line => `          ${line}`).join('\n')}\n` })).delivery.release_workflows;
+  assert.deepEqual(release(`case "$1" in\n  help) cat <<'EOF';;\n1) gh release create v1\nEOF\n  *) echo ok ;;\nesac`), []);
+  assert.deepEqual(release('grep key <<< "$values"\ngh release create v1'), ['ci.yml'], 'a here-string opens no here-document');
+});
+
+test('0.63.0 narrowed: wiring from package scripts and lint-staged only, no shape inference, root lockfile for members, Release Please PR mode, Drizzle needs a Postgres config', () => {
+  const unwired = files => collectFacts(scratch({ '.fallowrc.json': '{}\n', ...files })).verification.static_unwired;
+  // Never read for wiring: a workflow step, a check runner, a hook, a task runner or a script.
+  for (const [file, text] of [['.github/workflows/ci.yml', 'on: pull_request\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx fallow\n'],
+    ['Makefile', 'lint:\n\t@fallow check\n'], ['justfile', 'lint:\n    fallow check\n'], ['mise.toml', '[tasks.lint]\nrun = "fallow check"\n'],
+    ['lefthook.yml', 'pre-commit:\n  commands:\n    lint:\n      run: npx fallow\n'], ['.husky/pre-push', 'npx fallow check\n'], ['.ci/checks.json', '{"checks": [{"run": "fallow check"}]}\n'],
+    ['scripts/check.sh', 'fallow check\n'], ['scripts/check.mjs', "spawnSync('fallow', ['check'])\n"]]) assert.deepEqual(unwired({ [file]: text }), ['fallow'], file);
+  assert.deepEqual(unwired({ 'package.json': json({ name: 'a', scripts: { lint: 'fallow check' } }) }), []);
+  assert.deepEqual(unwired({ 'package.json': json({ name: 'a', 'lint-staged': { '*.ts': 'fallow' } }) }), []);
+  // The shape is never inferred.
+  assert.deepEqual(collectFacts(scratch({ 'package.json': json({ name: 's', dependencies: { astro: '^5.0.0' } }) })).repo.shape, { value: 'app', source: 'default' });
+  // A declared member installs from the root lockfile; a leftover lockfile in its folder does not settle the revisit.
+  const lock = version => json({ lockfileVersion: 3, packages: { '': { name: 'r' }, 'node_modules/convex': { version } } });
+  const data = { 'eng.config.yml': 'decisions:\n  data:\n    choice: convex\n    decided: 2026-01-01\n    reason: realtime sync\n' };
+  assert.deepEqual(questions(CATALOGUE, collectFacts(scratch({ ...data, 'package.json': json({ name: 'r', workspaces: ['apps/*'] }), 'package-lock.json': lock('1.47.0'),
+    'apps/web/package.json': json({ name: 'w', dependencies: { convex: '^1.47.0' } }), 'apps/web/package-lock.json': lock('1.50.0') })))
+    .filter(q => q.area === 'data').map(q => q.kind), ['revisit']);
+  // Release Please in PR-only mode creates no release.
+  const please = skip => collectFacts(scratch({ '.github/workflows/version.yml': `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: googleapis/release-please-action@v4\n        with:\n          skip-github-release: ${skip}\n` })).delivery.release_workflows;
+  assert.deepEqual([please(true), please(false)], [[], ['version.yml']]);
+  // Drizzle with a Postgres driver but its config elsewhere (passed by --config) is a file hint, never drift.
+  const nested = { 'package.json': json({ name: 'd', dependencies: { 'drizzle-orm': '1.0.0', pg: '8.0.0', convex: '1.52.0' } }), 'db/drizzle.config.ts': "export default { dialect: 'sqlite' };\n" };
+  assert.equal(recordedDrift(nested, 'data', 'convex'), undefined);
+});
+
+test('0.63.0 final: a workspace member never inherits another project\'s Drizzle config', () => {
+  const files = { 'package.json': json({ name: 'r', private: true, workspaces: ['apps/*'] }), 'package-lock.json': '{}\n',
+    'drizzle.config.ts': "export default { dialect: 'postgresql' };\n",
+    'apps/web/package.json': json({ name: 'web', dependencies: { 'drizzle-orm': '1.0.0', pg: '8.0.0', convex: '1.52.0' } }),
+    'apps/web/db/drizzle.config.ts': "export default { dialect: 'sqlite' };\n" };
+  assert.equal(recordedDrift(files, 'data', 'convex'), undefined);
+});
+
+test('0.63.0: a project of its own outside the workspace feeds no detection, as on main', () => {
+  const files = { 'eng.config.yml': 'decisions:\n  data:\n    choice: postgres-drizzle\n    decided: 2026-01-01\n    reason: relational reporting\n',
+    'package.json': json({ name: 'app', dependencies: { 'drizzle-orm': '1.0.0', pg: '8.0.0' } }),
+    'apps/preview/package.json': json({ name: 'preview', dependencies: { convex: '1.52.0' } }), 'apps/preview/package-lock.json': '{}\n' };
+  assert.equal(questions(CATALOGUE, collectFacts(scratch(files))).filter(q => q.area === 'data' && q.kind === 'drift').length, 0);
+});
+
+// 0.63.0 invariant: the rows that name an option, and so can raise drift, are exactly those of v0.62.1, and each source
+// they read is built as v0.62.1 built it. A signal new in 0.63.0 shows in the facts and wakes its area, never more.
+test('0.63.0 invariant: option-naming detectors stay as in v0.62.1, and no new signal drifts a record', () => {
+  const pinned = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'option-detectors-v0.62.1.json'), 'utf8'));
+  const rows = internals.DETECTORS.filter(([, option]) => option).map(([area, option, source, matchers]) => [area, option, source, matchers.map(String)]);
+  assert.deepEqual(rows, pinned);
+  const quiet = (files, area, record) => assert.equal(recordedDrift(files, area, record), undefined, `${area}: ${record}`);
+  // SvelteKit, beside a React on Vite record.
+  quiet({ 'package.json': json({ name: 'w', dependencies: { '@sveltejs/kit': '3.0.0', react: '19.0.0' } }) }, 'web_ui', 'react-vite-tanstack');
+  // An R2 bucket binding and the Convex R2 component, beside a Railway buckets record.
+  quiet({ 'package.json': json({ name: 'w', dependencies: { '@convex-dev/r2': '1.0.0' } }),
+    'wrangler.toml': 'name = "w"\n[[r2_buckets]]\nbinding = "FILES"\nbucket_name = "files"\n' }, 'object_storage', 'railway-buckets');
+  // A PEP 723 script's dependency, beside a ClickHouse record.
+  quiet({ 'pyproject.toml': '[project]\nname = "p"\n',
+    'scripts/load.py': '# /// script\n# dependencies = ["duckdb"]\n# ///\nimport duckdb\n' }, 'olap', 'clickhouse');
+  // A project of its own (web/) with its own hosting file, beside a Railway record.
+  quiet({ 'package.json': json({ name: 'r' }), 'web/package.json': json({ name: 'web' }), 'web/vercel.json': '{}\n' },
+    'hosting', 'railway');
+  // ESLint with config but no script that runs it stays evidence, beside fallow.
+  quiet({ 'package.json': json({ name: 'r', devDependencies: { eslint: '10.0.0', fallow: '1.0.0' } }), 'eslint.config.js': 'export default [];\n' },
+    'static_analysis', 'taste-engines');
+  // A web/verification/ e2e config is a test config only; the e2e runner reads the root's verification/ as before.
+  const e2e = collectFacts(scratch({ 'package.json': json({ name: 'r', devDependencies: { e2e: '1.0.0' } }),
+    'web/package.json': json({ name: 'web' }), 'web/verification/e2e.config.ts': 'export default {};\n' }));
+  assert.deepEqual(e2e.verification.e2e_runner, []);
+  // Secrets markers read every workflow command, a disabled step's too, as before.
+  const secrets = collectFacts(scratch({ '.github/workflows/ci.yml':
+    'on: [pull_request]\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - if: false\n        run: op run --environment env-1 -- npm test\n' }));
+  assert.ok(secrets.stack.secrets.includes('.github/workflows/ci.yml: op run --environment'), secrets.stack.secrets.join(', '));
+  // A here-document body is read for secrets as 0.62.1 read it.
+  const heredoc = collectFacts(scratch({ '.github/workflows/deploy.yml': 'on: [push]\njobs:\n  d:\n    runs-on: ubuntu-latest\n    steps:\n'
+    + "      - run: |\n          cat > deploy.sh <<'SH'\n          op run --environment staging -- npm run deploy\n          SH\n          sh deploy.sh\n" }));
+  assert.ok(heredoc.stack.secrets.includes('.github/workflows/deploy.yml: op run --environment'), heredoc.stack.secrets.join(', '));
+  // A new hint wakes an undecided area but never rebuts a recorded not-applicable.
+  const notApplicable = (files, area) => assert.equal(find(questions(CATALOGUE, collectFacts(scratch({ ...files,
+    'eng.config.yml': `decisions:\n  ${area}:\n    choice: not-applicable\n    reason: "synthetic"\n` }))), area, 'drift'), undefined, area);
+  notApplicable({ 'package.json': json({ name: 'w', dependencies: { '@sveltejs/kit': '3.0.0' } }), 'svelte.config.js': 'export default {}\n' }, 'web_ui');
+  notApplicable({ 'wrangler.toml': '[[r2_buckets]]\nbinding = "B"\n', 'package.json': json({ name: 'w', dependencies: { minio: '8.0.0' } }) }, 'object_storage');
+  notApplicable({ 'package.json': json({ name: 'w', dependencies: { 'drizzle-orm': '1.0.0' } }), 'drizzle.config.ts': 'export default {};\n' }, 'data');
+  notApplicable({ 'package.json': json({ name: 'w', private: true }), '.github/workflows/ship.yml':
+    'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create "v1"\n' }, 'release_cutting');
+  const kit = find(questions(CATALOGUE, collectFacts(scratch({ 'package.json': json({ name: 'w', dependencies: { '@sveltejs/kit': '3.0.0' } }) }))), 'web_ui', 'undecided');
+  assert.deepEqual(kit.detected, { options: [], files: ['@sveltejs/kit'] });
+  // A Wrangler or Vite config whose name speaks of secrets is never opened.
+  const hidden = collectFacts(scratch({ 'wrangler.secrets.toml': '[[r2_buckets]]\nbinding = "B"\n',
+    'vite.config.secrets.ts': "import { defineConfig } from 'vitest/config';\nexport default defineConfig({ test: {} });\n" }));
+  assert.ok(!hidden.stack.infra.some(entry => entry.endsWith('(r2_buckets)')), hidden.stack.infra.join(', '));
+  assert.ok(!hidden.verification.test_configs.includes('vite.config.secrets.ts'), hidden.verification.test_configs.join(', '));
+  // Declared specs and resolved versions are read for settling but never printed: a spec may be a URL, a path or a
+  // tarball, and carry a token.
+  for (const convex of ['https://packages.example.com/convex-1.50.0.tgz?token=canary-0630', '1.50.0-canary-0630.tgz', '../canary-0630']) {
+    const printed = JSON.stringify(scan(scratch({ 'package.json': json({ name: 'w', dependencies: { convex } }),
+      'bun.lock': `{\n  "packages": {\n    "convex": ["convex@${convex}"]\n  }\n}\n` }), CATALOGUE));
+    assert.ok(!printed.includes('canary-0630'), convex);
+  }
+  const read = collectFacts(scratch({ 'package.json': json({ name: 'w', dependencies: { convex: '^1.50.0' } }) })).stack.versions.convex;
+  assert.deepEqual([JSON.parse(JSON.stringify(read)), read.declared], [{ projects: [{ where: '.' }] }, ['^1.50.0']]);
+  // Facts reloaded from JSON have no specs to settle on: the shift stays awake, and nothing throws.
+  assert.equal(versionSettled({ convex: {} }, 'convex', '1.48.0'), false);
+  assert.equal(versionSettled({ convex: { resolved: [{ toString: null }], declared: [null] } }, 'convex', '1.48.0'), false);
+  const reloaded = JSON.parse(JSON.stringify(collectFacts(scratch({ 'package.json': json({ name: 'w', dependencies: { convex: '^1.50.0' } }),
+    'eng.config.yml': 'decisions:\n  data:\n    choice: convex\n    reason: live\n' }))));
+  assert.ok(Array.isArray(questions(CATALOGUE, reloaded)));
 });

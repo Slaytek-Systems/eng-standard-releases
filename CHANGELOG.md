@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.63.0 (21 Dec 2026)
+
+A minor release. A catalogue shift can now carry `applies_to: python` and `settled_by`: the four 0.56.0
+Python shifts wake only a Python repo, and the `stack/data` Convex shift wakes nothing once the lockfile, else every
+declared spec, is at 1.48.0 or later. `eng scan` now sees Python from `.py` files and PEP 723 headers, SvelteKit,
+Drizzle, R2 and S3 storage as file hints that wake their area, nested e2e configs, `bun test` and `node --test`, and
+GitHub Release workflows. Every rule that names an option reads what 0.62.1 read, so nothing new drifts a record. It
+names the other gates of a repo with no PR workflow, labels ESLint, Biome and fallow config that no package script runs
+as config only (the tool still counts), reports another tool's `eng.config.yml` as foreign, and groups records under
+folded areas. An optional `shape:` (`app`, `static-site`, `cli-ops`, `library-plugin`,
+`docs`), never inferred, quiets the areas a shape has no use for. eng runs on latest, so the scan calls an `eng.version` pin
+droppable and a far older one stale. No area moves epoch.
+
 ## 0.62.1 (20 Dec 2026)
 
 A patch release. `delivery/ci_runners/boat` now says its machines run only in European data centres,

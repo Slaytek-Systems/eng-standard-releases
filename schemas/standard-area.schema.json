@@ -68,6 +68,33 @@
               "type": "string"
             },
             "description": "The option ids, outside-catalogue or not-applicable records this shift wakes."
+          },
+          "applies_to": {
+            "enum": [
+              "python"
+            ],
+            "description": "The repo this shift concerns: eng scan wakes no record for it where the files show none."
+          },
+          "settled_by": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "package",
+              "at_least"
+            ],
+            "description": "A package version that settles this shift: eng scan wakes no record whose lockfile, else every declared spec, already holds it.",
+            "properties": {
+              "package": {
+                "enum": [
+                  "convex"
+                ],
+                "description": "A package eng scan reads the declared and locked versions of."
+              },
+              "at_least": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$"
+              }
+            }
           }
         }
       }
