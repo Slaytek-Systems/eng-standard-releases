@@ -99,7 +99,8 @@ has no use for (scan stays silent unless the files show explicit contradicting e
   a `migrate_when` trigger fired, measured pain demands it, or the owner asks. Greenfield and net-new modules get full strength.
 - Lead with calls, not menus ("consider", "you might", "optionally"). Every claim carries a number or a `path:line`.
 - Never record a legacy or divergent choice to reach `questions: 0`. Each major divergence is a call before any hygiene
-  tweak: removal for a `rejected` pattern; else keep it, or rebuild + parity swap with measured blast radius. No calendar time.
+  tweak, naming what differs from the default and the file that shows it (code the default splits sharing one folder,
+  a config pointing there): removal for a `rejected` pattern; else keep it, or rebuild + parity swap with measured blast radius. No calendar time.
 - `X (outside catalogue)`: the standard has no data on X yet. Say so, then offer keeping X (`choice: outside-catalogue`,
   `using: X`, a reason and recheck; never `choice: X`) or the standard's pick with its rebuild + swap blast radius.
 
@@ -117,7 +118,7 @@ decisions:
     reviewed_on: 2026-12-11
 ```
 
-`choice` is an option id from that area; a checklist area (`stack/secrets`, `verification/codebase`,
+`choice` is an option id from that area; a checklist area (`stack/secrets`, `stack/agent_surface`, `verification/codebase`,
 `verification/security`, `verification/verification`, `delivery/ci_gate`) lists every option it runs as `choices: [id, ...]`. `reason` is this
 repo's evidence, one line, never the catalogue's `why` copied back. A choice with no reason keeps the question open.
 A repo that is not an app records a top-level `shape:` (`static-site`, `cli-ops`, `library-plugin` or `docs`) so areas it has no use for stay quiet.

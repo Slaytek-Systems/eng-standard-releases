@@ -573,16 +573,33 @@
     "agent_surface": {
       "type": "object",
       "required": [
-        "choice",
         "reason"
       ],
       "properties": {
         "choice": {
           "enum": [
+            "cli-json-skills",
+            "mcp-server-stateless-oauth",
+            "mcp-local-stdio",
+            "mcp-legacy-sse-dcr",
             "cli-json-codemode-mcp",
             "outside-catalogue",
             "not-applicable"
           ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cli-json-skills",
+              "mcp-server-stateless-oauth",
+              "mcp-local-stdio",
+              "mcp-legacy-sse-dcr",
+              "cli-json-codemode-mcp"
+            ]
+          }
         },
         "reason": {
           "$ref": "#/definitions/text"
@@ -593,7 +610,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -614,11 +631,18 @@
           "using"
         ]
       },
-      "not": {
-        "required": [
-          "choices"
-        ]
-      }
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
     },
     "business_logic": {
       "type": "object",

@@ -109,7 +109,7 @@ For an exact-pinned library such as Effect 4, read the installed copy before you
 2. **Ratchets and static analysis.** `verification/codebase` and `verification/static_analysis`: counts that only go
    down, dead-code and cycle checks, the repo-owned lint plugin.
 3. **One check command and the gate.** `verification/check`, then `delivery/ci_gate` running it plus the tests on every
-   PR. `stack/secrets`, `delivery/ci_gate`, `verification/codebase`, `verification/security` and `verification/verification` are checklists: record every option that fits as `choices: [...]`. `delivery/ci_runners`: pick the default runner whose `when` matches the account, OS and job-minutes (publish
+   PR. `stack/secrets`, `stack/agent_surface`, `delivery/ci_gate`, `verification/codebase`, `verification/security` and `verification/verification` are checklists: record every option that fits as `choices: [...]`. `delivery/ci_runners`: pick the default runner whose `when` matches the account, OS and job-minutes (publish
    jobs may still need GitHub-hosted), and record it with a reason.
 4. **Runtime proof.** `verification/verification`: in-process proof and `e2e-runner` in the same gate; one real journey passes first.
    For `verification/agent_workflow/pstack-verification-loop`, install PStack if the harness lacks it (the `pstack:` line

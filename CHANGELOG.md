@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.64.0 (21 Dec 2026)
+
+A minor release. `stack/agent_surface` is rebuilt on the MCP 2026-07-28 revision and becomes a checklist
+at epoch 2. `cli-json-codemode-mcp` splits into `cli-json-skills` (default) and `mcp-server-stateless-oauth` (default:
+stateless Streamable HTTP, OAuth 2.1 with Protected Resource Metadata, Client ID Metadata Documents and audience-bound
+tokens, gated in CI by the MCP conformance suite and authorization denial tests). `mcp-local-stdio` is proven and
+`mcp-legacy-sse-dcr` is superseded. A record of the old option is listed as superseded and asked to revisit, never
+drift. `eng scan` treats the MCP SDK and the Better Auth and Cloudflare OAuth packages as file hints only, so they wake
+an undecided area but never rebut `not-applicable`.
+
 ## 0.63.0 (21 Dec 2026)
 
 A minor release. A catalogue shift can now carry `applies_to: python` and `settled_by`: the four 0.56.0
