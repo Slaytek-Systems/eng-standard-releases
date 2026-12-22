@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.65.1 (22 Dec 2026)
+
+A security patch for `stack/package_manager/pnpm-viteplus`. Four high-severity Vite+ advisories (18 Dec
+2026) let an untrusted repository run code through `vite-plus` 1.11.0 or earlier: a package-manager download from a
+registry its `.npmrc` names (GHSA-9hp4-wvx6-pwcw), an unpinned download shared with the global `pnpm` shim
+(GHSA-ff83-cvp9-h5h3), Tab completion running its `node_modules/vite-plus` (GHSA-h9gv-f842-2hfx), and `vp migrate`
+or `vp --version` loading its `.pnp.cjs` (GHSA-w3fr-4c3g-xhw3). The floor rises from 1.5.1 to `vite-plus` 1.11.1,
+in the lockfile and for the global `vp` CLI; from 1.11.1 a registry mirror set only in the project's `.npmrc` moves
+to `~/.npmrc` or `NPM_CONFIG_REGISTRY` for that download. No area changes epoch and no scan rule changes.
+
 ## 0.65.0 (22 Dec 2026)
 
 A minor release. `stack/native_terminal` is retired and split into three optional areas: `stack/mobile`
