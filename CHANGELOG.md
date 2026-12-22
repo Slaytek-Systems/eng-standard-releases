@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.65.3 (22 Dec 2026)
+
+A security patch for `stack/auth/better-auth`: with the phone-number plugin, `better-auth` before 1.7.16
+(and 1.8.0-beta.0 to beta.4) saves a phone number before anyone verifies it, so an attacker who saves a victim's number
+receives the victim's sign-in (GHSA-q747-mqgr-4gh7, high, 22 Dec 2026). Require `better-auth` 1.7.16 or later, or
+1.8.0-beta.5 on the beta line, and clear saved numbers that were never verified. `stack/ai_llm/cloudflare-agents-sdk`
+is checked against `agents` 0.38, and its recovery trap is corrected: `AIChatAgent` recovery after an eviction is
+always on in `@cloudflare/ai-chat` 0.13.0, and a turn that must not resume returns `{ continue: false }` from
+`onChatRecovery`. `stack/package_manager/pnpm-viteplus` gains a trap for GHSA-jg5c-8mvg-5wph (critical): pnpm 12.0.0 to
+12.9.x can let a dependency write files outside the store when `enableGlobalVirtualStore` is on, so pin pnpm 12.10.0 or
+later. The upstream watch moves to `agents` 0.38.
+
 ## 0.65.2 (22 Dec 2026)
 
 A catalogue refresh for `stack/language/blood`, which stays experimental. Blood published its compiler:
