@@ -614,6 +614,7 @@ const SKILL_SOURCES = {
   'stack/hosting/cloudflare-static': ['github.com/cloudflare/'],
   'stack/hosting/railway': ['github.com/railwayapp/'],
   'stack/hosting/vercel': ['github.com/vercel-labs/'],
+  'stack/language/blood': ['github.com/anomalyco/'],
   'stack/language/typescript-effect': ['github.com/Effect-TS/'],
   'stack/mobile/expo-react-native': ['github.com/expo/'],
   'stack/mobile/nitro-ui': ['github.com/margelo/'],

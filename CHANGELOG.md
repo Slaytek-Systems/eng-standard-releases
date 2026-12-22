@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.65.2 (22 Dec 2026)
+
+A catalogue refresh for `stack/language/blood`, which stays experimental. Blood published its compiler:
+v0.0.19 (22 Dec 2026, MIT) is its first public pre-alpha, with a self-hosting compiler, standard library and
+first-party packages in the repository and archives for macOS arm64 and Linux x86-64 and arm64. The option now
+records what Blood offers (incremental checks and tests, services declared with `needs` and swapped in tests with
+`provide`, shrinking property tests, a finite model checker, structured concurrency with a deterministic scheduler,
+native UI, SQL and HTTP libraries, and a version-matched agent skill) and why it stays experimental, from the
+project's own security policy: no backward compatibility before 1.0, known ownership-checker gaps, unaudited
+cryptography and TLS, untrusted `.blood/` caches, `std.SecureMap` for untrusted keys, and archives to check against
+`SHA256SUMS.txt`. New pointers lead to the agent skill, the security policy and the release. `anomalyco/blood`
+joins the upstream watch.
+
 ## 0.65.1 (22 Dec 2026)
 
 A security patch for `stack/package_manager/pnpm-viteplus`. Four high-severity Vite+ advisories (18 Dec
