@@ -1,31 +1,21 @@
 # yaml-language-server: $schema=../../schemas/standard-area.schema.json
 version: 1
 domain: stack
-area: native_terminal
-question: "Which native or terminal surface should this repo use?"
+area: desktop
+question: "Which native desktop framework should this repo use?"
 optional: true
 options:
-  - id: electron-expo-effect-cli-opentui
-    name: "Electron; Expo + React Native; effect/cli; OpenTUI; Rune is experimental."
+  - id: electron
+    name: "Electron: the web UI as a desktop app for macOS, Windows and Linux."
     state: default
-    when: "The app has a native or terminal surface."
+    when: "The product needs a desktop app."
     why: >-
-      Each pick keeps the native or terminal surface in TypeScript, so it shares types, Effect code and
-      tests with the web app instead of adding a second language. Electron runs the web UI as a desktop
-      app, Expo with React Native builds iOS and Android apps from React, and effect/cli with OpenTUI
-      build typed command-line and terminal UIs.
-      A CLI or OpenTUI app on Bun can ship as one native executable from `bun compile` (`stack/package_manager/bun`),
-      with no runtime to install beside it.
+      Electron runs the web UI as a desktop app, so the desktop surface stays in TypeScript and shares types,
+      Effect code and tests with the web app instead of adding a second language.
     signal:
-      source: "Layer 6 decision (27 Nov 2026)"
+      source: "Layer 6 decision (27 Nov 2026); split from stack/native_terminal in 0.65.0"
     pointers:
-      docs:
-        - "https://www.electronjs.org/docs/latest/"
-        - "https://docs.expo.dev/"
-        - "https://reactnative.dev/docs/getting-started"
-        - "https://opentui.com/"
-      tooling: "https://effect.website/"
-      skill: "https://github.com/expo/skills"
+      docs: "https://www.electronjs.org/docs/latest/"
     recheck_when: "Rune tags a crate release or lands on crates.io."
   - id: rune
     name: "Rune: a native GPU-rendered Rust UI framework with a headless mode an agent can inspect."
@@ -50,16 +40,3 @@ options:
         - "https://github.com/anomalyco/opencode/tree/dev/packages/desktop"
         - "https://github.com/anomalyco/opencode/pull/70758"
     recheck_when: "Rune tags a release or publishes its crate on crates.io, or a Slaytek desktop trial runs on it."
-  - id: effect-ui-native-opentui
-    name: "Effect UI hosts: @effect/ui-native (React Native, without React) and @effect/ui-opentui (OpenTUI)"
-    state: experimental
-    when: "One Effect UI codebase should drive React Native and OpenTUI surfaces without React."
-    why: >-
-      These hosts would let one Effect UI codebase drive React Native and OpenTUI surfaces without React.
-      Not enough evidence yet to make it a default: they are new on npm, and no app has compared them with
-      the Electron, Expo and OpenTUI default.
-    signal:
-      source: "effect 4.2.1 released on npm (6 Dec 2026)"
-    pointers:
-      tooling: "https://github.com/Effect-TS/effect/releases"
-    recheck_when: "Not stated in the catalogue."

@@ -250,10 +250,18 @@ test('every record eng scan calls drift or leaves open, the schema refuses too',
     ['a reviewed_on that is no calendar day', single.id, { ...stamped(single, { choice: live(single)[0] }), reviewed_on: '2026-02-30' }],
     ['a reviewed_epoch of 0', single.id, { ...stamped(single, { choice: live(single)[0] }), reviewed_epoch: 0 }],
     ['a bare string record', single.id, live(single)[0]],
+    ['a retired area key', 'native_terminal', { choice: 'rune', reason: 'r' }],
   ];
   for (const [name, area, record] of cases) {
     const decisions = { [area]: record };
     assert.notDeepEqual(validate(CONFIG, { decisions }), [], `the schema refuses ${name}`);
     assert.ok(raisedFor(decisions).some(q => q.area === area || q.note?.includes(`decisions.${area}`)), `eng scan raises a question for ${name}`);
   }
+});
+
+test('a retired area key is refused, and its description says where it went', () => {
+  const retired = CONFIG.properties.decisions.properties.native_terminal;
+  assert.deepEqual(retired.not, {});
+  assert.match(retired.description, /0\.65\.0 split it into stack\/mobile, stack\/desktop, stack\/terminal_ui/);
+  assert.match(CONFIG.properties.decisions.properties.state_machines.description, /0\.60\.0 folded it into verification\/codebase/);
 });

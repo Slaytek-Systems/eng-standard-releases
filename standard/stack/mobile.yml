@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../schemas/standard-area.schema.json
+version: 1
+domain: stack
+area: mobile
+question: "Which mobile app framework should this repo use?"
+optional: true
+options:
+  - id: expo-react-native
+    name: "Expo + React Native: iOS and Android apps built from React and TypeScript."
+    state: default
+    when: "The product needs an iOS or Android app."
+    why: >-
+      Expo with React Native builds iOS and Android apps from React, so the mobile app stays in TypeScript and
+      shares types, Effect code and tests with the web app instead of adding a second language. Expo's config
+      plugins and modules cover most native capabilities without hand-editing the native projects.
+    signal:
+      source: "Layer 6 decision (27 Nov 2026); split from stack/native_terminal in 0.65.0"
+    pointers:
+      docs:
+        - "https://docs.expo.dev/"
+        - "https://reactnative.dev/docs/getting-started"
+      skill: "https://github.com/expo/skills"
+    recheck_when: "NitroUI reaches 1.0, or a Slaytek mobile app compares a real screen on NitroUI with Expo + React Native."
+  - id: nitro-ui
+    name: "NitroUI: native iOS (UIKit) and Android (Android views) apps from React and TypeScript, without the React Native runtime."
+    state: experimental
+    when: "A mobile app wants native views rendered synchronously on the main thread and can own its ios/ and android/ projects."
+    why: >-
+      NitroUI keeps the app in React and TypeScript but replaces the React Native runtime: it renders
+      synchronously on the main thread to real UIKit and Android views, links one layout engine (Lynx
+      Starlight by default, or Yoga), bundles with Rolldown, starts from `bunx create-nitro-ui@latest`, and
+      bridges native code through Nitro v1 with Swift and Kotlin. There is no Continuous Native Generation:
+      the `ios/` and `android/` folders are checked into git, and building needs Xcode 27 (iOS 16 or newer)
+      or Android SDK 36 with NDK 29 (API 26 or newer).
+      It is not a default yet: its packages first reached npm on 1 Dec 2026 and are still 0.x with frequent
+      releases, Expo and React Native plugins do not drop in (a native capability outside its own packages
+      means writing a Nitro module in Swift and Kotlin), and no Slaytek app has shipped on it.
+    signal:
+      source: "Research 22 Dec 2026: nitro-ui.com docs and llms.txt; npm nitro-ui-renderer 0.7.0 (MIT, first published 1 Dec 2026); margelo/nitro-ui"
+    pointers:
+      docs: "https://nitro-ui.com/docs"
+      llms_txt: "https://nitro-ui.com/llms.txt"
+      skill: "https://github.com/margelo/nitro-ui/tree/main/packages/nitro-ui-cli/skills"
+      tooling: "https://github.com/margelo/nitro-ui"
+      muse: "https://github.com/pingdotgg/t3code/tree/main/apps/mobile-nitro"
+    recheck_when: "NitroUI reaches 1.0, or a Slaytek mobile app compares a real screen on it with Expo + React Native."
+  - id: effect-ui-native
+    name: "@effect/ui-native: an Effect UI host for React Native, without React."
+    state: experimental
+    when: "A mobile app should drive React Native from Effect UI code instead of React."
+    why: >-
+      This host would let Effect UI code drive a React Native app without React, sharing that UI code with an
+      OpenTUI surface on `@effect/ui-opentui` (`stack/terminal_ui`). Not enough evidence yet to make it a
+      default: it is new on npm, and no app has compared it with Expo + React Native.
+    signal:
+      source: "effect 4.2.1 released on npm (6 Dec 2026); split from stack/native_terminal in 0.65.0"
+    pointers:
+      tooling: "https://github.com/Effect-TS/effect/releases"
+    recheck_when: "An app compares @effect/ui-native with Expo + React Native on a real screen."

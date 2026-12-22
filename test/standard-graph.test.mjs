@@ -44,7 +44,7 @@ test('every area asks one question and holds an options list', () => {
     'stack/agent_surface'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
-    'stack/native_terminal', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
+    'stack/mobile', 'stack/desktop', 'stack/terminal_ui', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
     'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
@@ -112,7 +112,9 @@ const DEFAULTS = {
   backend: ['convex-effect-adapter', 'effect-better-auth'],
   system_of_record: ['one-system-of-record'],
   business_logic: ['versioned-domain-code'],
-  native_terminal: ['electron-expo-effect-cli-opentui'],
+  mobile: ['expo-react-native'],
+  desktop: ['electron'],
+  terminal_ui: ['opentui-effect-cli'],
   boundaries: ['canonical-layout', 'single-convex-app-layout'],
   data_shape: ['effect-schema-contracts'],
   auth: ['better-auth', 'convex-auth', 'workos-authkit'],
@@ -282,7 +284,10 @@ const FRONTIER = {
   'delivery/feature_flags/db-backed-flags': 'default',
   'delivery/feature_flags/posthog-flags': 'proven',
   'delivery/feature_flags/flags-sdk': 'experimental',
-  'stack/native_terminal/rune': 'experimental',
+  'stack/desktop/rune': 'experimental',
+  'stack/mobile/nitro-ui': 'experimental',
+  'stack/mobile/effect-ui-native': 'experimental',
+  'stack/terminal_ui/effect-ui-opentui': 'experimental',
   'stack/edge/voidzero-void': 'experimental',
   'stack/object_storage/cloudflare-r2': 'default',
   'stack/queues/cloudflare-queues': 'proven',
@@ -610,7 +615,8 @@ const SKILL_SOURCES = {
   'stack/hosting/railway': ['github.com/railwayapp/'],
   'stack/hosting/vercel': ['github.com/vercel-labs/'],
   'stack/language/typescript-effect': ['github.com/Effect-TS/'],
-  'stack/native_terminal/electron-expo-effect-cli-opentui': ['github.com/expo/'],
+  'stack/mobile/expo-react-native': ['github.com/expo/'],
+  'stack/mobile/nitro-ui': ['github.com/margelo/'],
   'stack/object_storage/cloudflare-r2': ['github.com/cloudflare/'],
   'stack/object_storage/convex-file-storage': ['github.com/convex/'],
   'stack/object_storage/railway-buckets': ['github.com/railwayapp/'],

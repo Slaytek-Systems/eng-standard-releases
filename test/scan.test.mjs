@@ -697,19 +697,24 @@ test('Cloudflare markers reopen an opted-out edge area without inferring Alchemy
   assert.equal(find(scan(multiple, CATALOGUE).questions, 'edge', 'drift'), undefined);
 });
 
-test('native surface markers reopen an opt-out without selecting a native stack', () => {
-  const record = 'decisions:\n  native_terminal:\n    choice: not-applicable\n    reason: "no native surfaces"\n';
-  for (const [file, contents, evidence] of [
-    ['apps/mobile/.keep', '', 'apps/mobile/'],
-    ['src-tauri/.keep', '', 'src-tauri/'],
-    ...['expo', 'electron', 'tauri', '@tauri-apps/api'].map(dep =>
-      ['package.json', json({ devDependencies: { [dep]: '1.0.0' } }), dep]),
+// 0.65.0 split native_terminal; its folders and packages now wake mobile, desktop or terminal_ui as file hints only.
+test('mobile, desktop and terminal UI markers wake their area as hints, never rebut an opt-out or select a stack', () => {
+  const deps = [['mobile', 'expo'], ['mobile', 'nitro-ui-renderer'], ['mobile', 'nitro-ui-cli'], ['mobile', 'nitro-ui-core'],
+    ['desktop', 'electron'], ['desktop', 'tauri'], ['desktop', '@tauri-apps/cli'], ['desktop', '@tauri-apps/api'],
+    ['terminal_ui', '@opentui/core'], ['terminal_ui', '@opentui/react'], ['terminal_ui', '@opentui/solid']];
+  for (const [area, file, contents, evidence] of [
+    ['mobile', 'apps/mobile/.keep', '', 'apps/mobile/'],
+    ['mobile', 'apps/mobile-nitro/.keep', '', 'apps/mobile-nitro/'],
+    ['desktop', 'src-tauri/.keep', '', 'src-tauri/'],
+    ...deps.map(([at, dep]) => [at, 'package.json', json({ devDependencies: { [dep]: '1.0.0' } }), dep]),
   ]) {
+    const woke = scan(scratch({ [file]: contents }), CATALOGUE).questions.filter(q => ['mobile', 'desktop', 'terminal_ui'].includes(q.area));
+    assert.deepEqual(woke.map(q => [q.area, q.kind, q.detected]), [[area, 'undecided', { options: [], files: [evidence] }]], evidence);
+    const record = `decisions:\n  ${area}:\n    choice: not-applicable\n    reason: "synthetic: no such surface"\n`;
     const result = scan(scratch({ [file]: contents, 'eng.config.yml': record }), CATALOGUE);
-    assert.ok(find(result.questions, 'native_terminal', 'drift')?.note.includes(evidence), evidence);
-    assert.ok(!result.pointers.some(pointer => pointer.area === 'native_terminal'));
+    assert.deepEqual(result.questions.filter(q => q.area === area), [], `${evidence} never rebuts not-applicable`);
+    assert.ok(!result.pointers.some(pointer => pointer.area === area));
   }
-  assert.equal(find(scan(scratch({ 'eng.config.yml': record }), CATALOGUE).questions, 'native_terminal', 'drift'), undefined);
 });
 
 test('auth and billing dependencies name their option, reopen an opt-out and flag a contradicting record', () => {
@@ -2509,7 +2514,7 @@ test('a Python, Rust or Go repo with no JS toolchain hears nothing about the JS/
 });
 
 test('each workload area made optional in 0.59.0 wakes on its own files or packages', () => {
-  const OPTIONAL_0590 = ['billing', 'edge', 'object_storage', 'queues', 'crons', 'native_terminal', 'product_analytics', 'app_config', 'tool_manager'];
+  const OPTIONAL_0590 = ['billing', 'edge', 'object_storage', 'queues', 'crons', 'product_analytics', 'app_config', 'tool_manager'];
   for (const id of OPTIONAL_0590) assert.equal(CATALOGUE.areas.find(area => area.id === id).optional, true, `${id}: optional`);
   const empty = new Set(questions(CATALOGUE, collectFacts('/r', inRepo({ 'package.json': '{"name": "web"}' }))).map(q => q.area));
   for (const id of OPTIONAL_0590) assert.ok(!empty.has(id), `${id}: silent with no evidence`);
@@ -3319,4 +3324,33 @@ test('0.64.0 agent surface: the old pick migrates without drift, and the MCP pac
   }
   const printed = JSON.stringify(scan(scratch(pkg({ '@better-auth/mcp': 'https://packages.example.com/mcp-9.9.9-canary.tgz' })), CATALOGUE));
   assert.ok(!printed.includes('canary'), 'a spec is never printed');
+});
+
+// 0.65.0 split stack/native_terminal into stack/mobile, stack/desktop and stack/terminal_ui. A record under the old key
+// is one drift that names the pick each old option became, never a crash, and the new optional areas stay silent.
+test('0.65.0 split: a native_terminal record is drift naming its picks in mobile, desktop and terminal_ui', () => {
+  const ask = (record, allPointers = false) => scan(scratch({ 'eng.config.yml': `decisions:\n${record}` }), CATALOGUE, undefined, allPointers);
+  const about = result => result.questions.filter(q => ['native_terminal', 'mobile', 'desktop', 'terminal_ui'].includes(q.area));
+  const head = 'decisions.native_terminal is not an area in standard/<domain>/<area>.yml: 0.65.0 split it into stack/mobile, stack/desktop and stack/terminal_ui';
+  const bundled = ask('  native_terminal:\n    choice: electron-expo-effect-cli-opentui\n    reason: "synthetic"\n');
+  assert.deepEqual(about(bundled).map(q => [q.domain, q.area, q.kind, q.note]), [['stack', 'native_terminal', 'drift',
+    `${head}: record decisions.mobile: expo-react-native, decisions.desktop: electron and decisions.terminal_ui: opentui-effect-cli (from electron-expo-effect-cli-opentui) for each surface the repo has, keeping its reason, and not-applicable for a surface it lacks, then delete decisions.native_terminal`]]);
+  const [split] = about(bundled);
+  assert.deepEqual([split.retired, split.split_into], [['native_terminal'], ['stack/mobile', 'stack/desktop', 'stack/terminal_ui']]);
+  assert.deepEqual(split.options.map(o => o.id), ['mobile', 'desktop', 'terminal_ui'].flatMap(id => CATALOGUE.areas.find(a => a.id === id).options.map(o => o.id)));
+  assert.deepEqual(bundled.pointers, [], 'a drift names no pointers by default');
+  const all = ask('  native_terminal:\n    choice: rune\n    reason: "synthetic"\n', true).pointers.map(p => `${p.area}/${p.option}`);
+  for (const at of ['mobile/nitro-ui', 'desktop/rune', 'terminal_ui/opentui-effect-cli']) assert.ok(all.includes(at), `--all-pointers names ${at}`);
+  assert.match(about(ask('  native_terminal:\n    choice: rune\n    reason: "synthetic"\n'))[0].note, /: record decisions\.desktop: rune \(from rune\) for each surface/);
+  assert.match(about(ask('  native_terminal:\n    choice: effect-ui-native-opentui\n    reason: "synthetic"\n'))[0].note,
+    /: record decisions\.mobile: effect-ui-native and decisions\.terminal_ui: effect-ui-opentui \(from effect-ui-native-opentui\)/);
+  const optedOut = ask('  native_terminal:\n    choice: not-applicable\n    reason: "synthetic"\n  desktop:\n    choice: electron\n    reason: "synthetic"\n');
+  assert.deepEqual(about(optedOut).map(q => q.note), [`${head}; decisions.desktop is already recorded: record choice: not-applicable under decisions.mobile and decisions.terminal_ui, keeping its reason, then delete decisions.native_terminal`]);
+  assert.match(about(ask('  native_terminal:\n    choice: outside-catalogue\n    using: "SyntheticKit"\n    reason: "synthetic"\n'))[0].note,
+    /: record choice: outside-catalogue with its using and reason under whichever of decisions\.mobile, decisions\.desktop and decisions\.terminal_ui it covers/);
+  for (const malformed of ['  native_terminal: "electron"\n', '  native_terminal:\n    choice: no-such-option\n', '  native_terminal:\n    choices: [rune, 7]\n'])
+    assert.equal(about(ask(malformed))[0].kind, 'drift', `never a crash: ${JSON.stringify(malformed)}`);
+  assert.match(about(ask('  native_terminal: "electron"\n'))[0].note, /: answer decisions\.mobile, decisions\.desktop and decisions\.terminal_ui, or record not-applicable/);
+  const human = eng(scratch({ 'eng.config.yml': 'decisions:\n  native_terminal:\n    choice: rune\n    reason: "synthetic"\n' }), 'scan').stdout;
+  assert.match(human, /^ {2}stack\/native_terminal: Which mobile, desktop and terminal UI stacks should this repo use\? .*0\.65\.0 split it into/m);
 });
