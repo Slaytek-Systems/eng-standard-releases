@@ -57,10 +57,19 @@ options:
           `prefer` or `strict`.
         - >-
           A Vite dev server exposed to the network (`--host` or `server.host`) runs code sent in a request
-          (GHSA-p4f5-76q4-ffq7, critical, 16 Dec 2026): require `vite-plus` 1.5.1 or later, and Vite 8.3.7,
-          8.2.6, 8.1.7, 7.3.8 or 6.4.6 or later on its line (the advisory names 8.2.5, which npm never
-          published), and keep the dev server on loopback.
-      verified_on: "2026-12-12"
+          (GHSA-p4f5-76q4-ffq7, critical, 16 Dec 2026): require Vite 8.3.7, 8.2.6, 8.1.7, 7.3.8 or 6.4.6 or later
+          on its line (the advisory names 8.2.5, which npm never published), with `vite-plus` at the floor below,
+          and keep the dev server on loopback.
+        - >-
+          `vite-plus` 1.11.0 or earlier can run an untrusted repository's code (four advisories, high, 18 Dec 2026):
+          it downloads the package manager from a registry the repository's `.npmrc` names (GHSA-9hp4-wvx6-pwcw)
+          and shares an unpinned download with the global `pnpm` shim and other projects (GHSA-ff83-cvp9-h5h3);
+          Tab completion after `vp run` or `vpr` runs the repository's `node_modules/vite-plus`
+          (GHSA-h9gv-f842-2hfx); and `vp migrate` or a project-local `vp --version` loads its `.pnp.cjs`
+          (GHSA-w3fr-4c3g-xhw3). Require `vite-plus` 1.11.1 or later, in the lockfile and for the global `vp` CLI.
+          From 1.11.1 that download ignores the project's `.npmrc`, so a registry mirror set only there moves to
+          `~/.npmrc` or `NPM_CONFIG_REGISTRY`.
+      verified_on: "2026-12-22"
     signal:
       source: "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"
     pointers:
