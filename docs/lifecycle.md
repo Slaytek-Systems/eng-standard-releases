@@ -156,9 +156,9 @@ decisions:
     reason: "the team already runs every service here"
     reviewed_epoch: 1
     reviewed_on: 2026-12-11
-  native_terminal:
+  mobile:
     choice: not-applicable
-    reason: "the product has no terminal interface"
+    reason: "the product has no mobile app"
   static_analysis:
     choice: outside-catalogue
     using: "direct oxlint + oxfmt + fallow + tsc 7"
@@ -285,7 +285,10 @@ when one of them prints file hints; with none, it prints one `undecided:` block 
 - Every rule that names an option, and every fact it reads, is as in 0.62.1 (a test pins the rules), so a 0.63.0
   signal never drifts a record. These only wake an undecided area as file hints, and never rebut a recorded `not-applicable`: SvelteKit (`@sveltejs/kit` or a
   `svelte.config.*`) on `stack/web_ui`; Drizzle (`drizzle-orm` or a `drizzle.config.*`) on `stack/data`, since it drives
-  Postgres, SQLite and MySQL; and `@convex-dev/r2`, an R2 binding or an S3 client on `stack/object_storage`. An R2
+  Postgres, SQLite and MySQL; `@convex-dev/r2`, an R2 binding or an S3 client on `stack/object_storage`; an `apps/mobile/`
+  or `apps/mobile-nitro/` folder, `expo` or a NitroUI package (`nitro-ui-renderer`, `nitro-ui-cli`, `nitro-ui-core`) on
+  `stack/mobile`; a `src-tauri/` folder, `electron` or a Tauri package on `stack/desktop`; and an OpenTUI package
+  (`@opentui/core`, `@opentui/react`, `@opentui/solid`) on `stack/terminal_ui`. An R2
   binding is an `r2_buckets` entry (a `[[r2_buckets]]` table, or an inline array on the root or an environment, never a
   `[vars]` value) with a nonempty `binding` name. A `gh release create --help` run, or one inside a here-document, is no
   release.
@@ -382,6 +385,14 @@ the old key and answer `decisions.codebase` if it is still undecided; a `human_r
 drift that says to record it under `decisions.review_triage`. 0.62.0 moved `tanstack-ai` from `stack/backend` to
 `stack/ai_llm` and `psychoscript` to `stack/agent_sandboxes`, and a `backend` record of either is drift that names its
 new area the same way. Neither crashes the scan or changes its exit code.
+0.65.0 split `stack/native_terminal` into three optional areas: `stack/mobile`, `stack/desktop` and
+`stack/terminal_ui`. A record under `native_terminal` is drift that names all three and the pick each old option
+became: `electron-expo-effect-cli-opentui` is `expo-react-native`, `electron` and `opentui-effect-cli`, `rune` is
+`desktop: rune`, and `effect-ui-native-opentui` is `mobile: effect-ui-native` and `terminal_ui: effect-ui-opentui`. It
+says to record each for the surfaces the repo has and `not-applicable` for the rest, to carry a `not-applicable` record
+over to all three, to skip an area already recorded with a reason, and then to delete the old key.
+`eng-config.schema.json` still refuses a record under a retired key, as it refuses every record the scan calls drift,
+but describes where the key went, so an editor shows the move.
 
 **Nearest config.** With no `eng.config.yml` in the working directory, `eng scan` looks in each parent folder up to the
 git root, the first folder holding a `.git` entry (checked by name; git is never run). When one has it, the report starts

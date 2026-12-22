@@ -58,8 +58,14 @@
         "business_logic": {
           "$ref": "#/definitions/business_logic"
         },
-        "native_terminal": {
-          "$ref": "#/definitions/native_terminal"
+        "mobile": {
+          "$ref": "#/definitions/mobile"
+        },
+        "desktop": {
+          "$ref": "#/definitions/desktop"
+        },
+        "terminal_ui": {
+          "$ref": "#/definitions/terminal_ui"
         },
         "auth": {
           "$ref": "#/definitions/auth"
@@ -186,6 +192,18 @@
         },
         "upstream_brain": {
           "$ref": "#/definitions/upstream_brain"
+        },
+        "state_machines": {
+          "not": {},
+          "description": "Retired: 0.60.0 folded it into verification/codebase. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key."
+        },
+        "garbage_collection": {
+          "not": {},
+          "description": "Retired: 0.60.0 folded it into verification/codebase. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key."
+        },
+        "native_terminal": {
+          "not": {},
+          "description": "Retired: 0.65.0 split it into stack/mobile, stack/desktop, stack/terminal_ui. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key."
         }
       }
     }
@@ -694,7 +712,7 @@
         ]
       }
     },
-    "native_terminal": {
+    "mobile": {
       "type": "object",
       "required": [
         "choice",
@@ -703,9 +721,111 @@
       "properties": {
         "choice": {
           "enum": [
-            "electron-expo-effect-cli-opentui",
+            "expo-react-native",
+            "nitro-ui",
+            "effect-ui-native",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "desktop": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "electron",
             "rune",
-            "effect-ui-native-opentui",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "not": {
+        "required": [
+          "choices"
+        ]
+      }
+    },
+    "terminal_ui": {
+      "type": "object",
+      "required": [
+        "choice",
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "opentui-effect-cli",
+            "effect-ui-opentui",
             "outside-catalogue",
             "not-applicable"
           ]

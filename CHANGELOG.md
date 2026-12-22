@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.65.0 (22 Dec 2026)
+
+A minor release. `stack/native_terminal` is retired and split into three optional areas: `stack/mobile`
+(`expo-react-native` default; `nitro-ui`, NitroUI from Margelo, and `effect-ui-native` experimental), `stack/desktop`
+(`electron` default; `rune` experimental) and `stack/terminal_ui` (`opentui-effect-cli` default; `effect-ui-opentui`
+experimental). A record under `native_terminal` is drift that names the pick each old option became in each new area,
+and the config schema describes the move. `eng scan` treats mobile, desktop and terminal UI folders and packages
+(Expo, NitroUI, Electron, Tauri, OpenTUI) as file hints only, so they wake an undecided area but never rebut
+`not-applicable`. Every rule that names an option still reads what 0.62.1 read.
+
 ## 0.64.0 (21 Dec 2026)
 
 A minor release. `stack/agent_surface` is rebuilt on the MCP 2026-07-28 revision and becomes a checklist

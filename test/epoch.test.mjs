@@ -473,7 +473,7 @@ test('the mechanic line prints for a recheck alone', () => {
 });
 
 test('--rethink groups every reasoned record beside the default options, and changes no question or exit code', () => {
-  assert.equal(CATALOGUE.areas.find(area => area.id === 'native_terminal').options.find(option => option.id === 'rune').state, 'experimental');
+  assert.equal(CATALOGUE.areas.find(area => area.id === 'desktop').options.find(option => option.id === 'rune').state, 'experimental');
   const dir = scratch(config({
     web_ui: { choice: 'astro', reason: 'static content' },
     backend: { choice: 'outside-catalogue', using: 'SyntheticServer 4', reason: 'measured: 40 routes', reviewed_on: '2026-01-01' },
@@ -481,7 +481,7 @@ test('--rethink groups every reasoned record beside the default options, and cha
     billing: { choice: 'not-applicable', reason: 'no paid plans' },
     edge: { choice: 'outside-catalogue', using: 'SyntheticEdge', reason: 'kept' },
     auth: { choice: 'not-an-option', reason: 'drift stays a question, not a rethink entry' },
-    native_terminal: { choice: 'rune', reason: 'measured: one terminal client' },
+    desktop: { choice: 'rune', reason: 'measured: one desktop client' },
   }));
   const r = scan(dir, EPOCH_2, undefined, false, HOME, '2026-12-11', true);
   assert.deepEqual(scan(dir, EPOCH_2, undefined, false, HOME, '2026-12-11').questions, r.questions);
@@ -491,7 +491,7 @@ test('--rethink groups every reasoned record beside the default options, and cha
   assert.ok(g.revisit[0].default_now.every(o => o.id !== 'astro' && o.when && o.pointers), 'default alternatives, never the pick itself');
   assert.deepEqual(g.recheck_due.map(e => `${e.area}/${e.choice}`), ['backend/outside-catalogue']);
   assert.equal(g.recheck_due[0].using, 'SyntheticServer 4');
-  assert.deepEqual(g.standing.map(e => `${e.area}/${e.choice} ${e.reviewed_on}`), ['native_terminal/rune null', 'edge/outside-catalogue null']);
+  assert.deepEqual(g.standing.map(e => `${e.area}/${e.choice} ${e.reviewed_on}`), ['desktop/rune null', 'edge/outside-catalogue null']);
   assert.deepEqual(g.not_applicable.map(e => e.area), ['billing']);
   assert.deepEqual(g.settled.map(e => `${e.area}/${e.choice} ${e.reviewed_epoch} ${e.reviewed_on}`), ['data/convex 2 2026-12-11']);
   assert.ok(!Object.values(g).flat().some(e => e.area === 'auth'), 'a drifting record is a question, not a rethink entry');

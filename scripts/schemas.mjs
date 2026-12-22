@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AREA_ID, DOMAINS, RELEASE_VERSION, SETTLED_PACKAGES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
-import { SHAPES } from '../lib/scan.mjs';
+import { RETIRED_AREAS, SHAPES } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA_DIR = path.join(ROOT, 'schemas');
@@ -232,7 +232,13 @@ function engConfigSchema(catalogue) {
         type: 'object',
         description: 'One record per area id, as eng catalogue --areas lists them.',
         additionalProperties: false,
-        properties: Object.fromEntries(catalogue.areas.map(area => [area.id, { $ref: `#/definitions/${area.id}` }])),
+        properties: {
+          ...Object.fromEntries(catalogue.areas.map(area => [area.id, { $ref: `#/definitions/${area.id}` }])),
+          ...Object.fromEntries(Object.entries(RETIRED_AREAS).map(([key, moved]) => [key, {
+            not: {},
+            description: `Retired: ${moved}. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key.`,
+          }])),
+        },
       },
     },
     definitions: {

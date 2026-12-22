@@ -15,7 +15,9 @@ areas:
   - agent_sandboxes
   - agent_surface
   - business_logic
-  - native_terminal
+  - mobile
+  - desktop
+  - terminal_ui
   - auth
   - billing
   - package_manager
