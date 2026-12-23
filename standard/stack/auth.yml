@@ -75,9 +75,16 @@ options:
         - >-
           On Convex, `BETTER_AUTH_SECRET` and `SITE_URL` go in the deployment with `npx convex env set`, not in
           `.env.local`.
-      verified_on: "2026-12-12"
+        - >-
+          With the phone-number plugin, `better-auth` before 1.7.16 (and 1.8.0-beta.0 to beta.4) lets sign-up and
+          other flows save a phone number nobody has verified, and phone sign-in then picks whichever account holds
+          it, so an attacker can save a victim's number and the victim's own OTP signs them in to the attacker's
+          account (GHSA-q747-mqgr-4gh7, high, 22 Dec 2026). Require `better-auth` 1.7.16 or later, or 1.8.0-beta.5 on
+          the beta line. 1.7.16 stops new unverified numbers but keeps old ones, so also clear every saved number
+          whose `phoneNumberVerified` is not true; those users add their number again.
+      verified_on: "2026-12-22"
     signal:
-      source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026)"
+      source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026); GHSA-q747-mqgr-4gh7 read 22 Dec 2026"
     pointers:
       docs:
         - "https://better-auth.com/docs/introduction"

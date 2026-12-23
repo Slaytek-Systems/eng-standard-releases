@@ -69,6 +69,12 @@ options:
           (GHSA-w3fr-4c3g-xhw3). Require `vite-plus` 1.11.1 or later, in the lockfile and for the global `vp` CLI.
           From 1.11.1 that download ignores the project's `.npmrc`, so a registry mirror set only there moves to
           `~/.npmrc` or `NPM_CONFIG_REGISTRY`.
+        - >-
+          pnpm 12.0.0 to 12.9.x lets a tarball or git dependency write files anywhere the install can, through a
+          path in its `version`, when `enableGlobalVirtualStore` is on and the lockfile is missing or stale
+          (GHSA-jg5c-8mvg-5wph, critical, CVE-2026-145650). The setting is off by default, but pnpm turns it on for
+          its own package-manager installs, so do not rely on the default: pin pnpm 12.10.0 or later in
+          `packageManager`, and update any global pnpm 12 too.
       verified_on: "2026-12-22"
     signal:
       source: "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"

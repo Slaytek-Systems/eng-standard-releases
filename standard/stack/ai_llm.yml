@@ -138,11 +138,14 @@ options:
           `AIChatAgent` and `useAgentChat` moved to `@cloudflare/ai-chat`, and the old `agents/ai-chat-agent`
           import throws at load, so chat code from memory fails at startup.
         - >-
-          The SDK is 0.x (0.37.1), and its Streams and Sessions capabilities, which hold an in-progress chat reply,
-          are marked experimental; recovery from a Durable Object eviction (`chatRecovery`) is off by default.
-      verified_on: "2026-12-20"
+          The SDK is 0.x (0.38.1), and its Streams and Sessions capabilities, which hold an in-progress chat reply,
+          are marked experimental. `AIChatAgent` recovery after a Durable Object eviction is always on in
+          `@cloudflare/ai-chat` 0.13.0, and `chatRecovery = false` no longer turns it off: a turn that must not resume
+          returns `{ continue: false }` from `onChatRecovery`, and `chatRecovery`, which only tunes its budgets, is set
+          as a class field or in the constructor, never in `onStart()`.
+      verified_on: "2026-12-22"
     signal:
-      source: "Research 20 Dec 2026: npm agents 0.37.1 and @cloudflare/ai-chat 0.13.0, Agents docs and runtime page, Project Think post (15 Apr 2026)"
+      source: "Research 20 Dec 2026: npm agents 0.37.1 and @cloudflare/ai-chat 0.13.0, Agents docs and runtime page, Project Think post (15 Apr 2026); recheck 22 Dec 2026: agents 0.38.0 and 0.38.1 release notes and bundled docs, @cloudflare/ai-chat 0.13.0 README and types"
     pointers:
       docs:
         - "https://developers.cloudflare.com/agents/"
