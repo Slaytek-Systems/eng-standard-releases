@@ -259,9 +259,17 @@ test('every record eng scan calls drift or leaves open, the schema refuses too',
   }
 });
 
-test('a retired area key is refused, and its description says where it went', () => {
-  const retired = CONFIG.properties.decisions.properties.native_terminal;
-  assert.deepEqual(retired.not, {});
-  assert.match(retired.description, /0\.65\.0 split it into stack\/mobile, stack\/desktop, stack\/terminal_ui/);
-  assert.match(CONFIG.properties.decisions.properties.state_machines.description, /0\.60\.0 folded it into verification\/codebase/);
+test('a retired area key is refused but for a split key\'s not-applicable, and its description says where it went', () => {
+  const { native_terminal: split, state_machines: folded } = CONFIG.properties.decisions.properties;
+  assert.match(split.description, /0\.65\.0 split it into stack\/mobile, stack\/desktop, stack\/terminal_ui/);
+  assert.match(folded.description, /0\.60\.0 folded it into verification\/codebase/);
+  assert.deepEqual(folded.not, {});
+  // The one record under a retired key eng scan reads as settled on its own.
+  const decisions = { native_terminal: { choice: 'not-applicable', reason: 'A synthetic reason.' } };
+  assert.deepEqual(validate(CONFIG, { decisions }), []);
+  assert.deepEqual(raisedFor(decisions).filter(q => q.retired), []);
+  for (const record of [{ choice: 'not-applicable' }, { choice: 'outside-catalogue', using: 'SyntheticKit', reason: 'r' }, { choice: 'not-applicable', choices: ['rune'], reason: 'r' }]) {
+    assert.notDeepEqual(validate(CONFIG, { decisions: { native_terminal: record } }), []);
+    assert.equal(raisedFor({ native_terminal: record }).filter(q => q.retired).length, 1);
+  }
 });

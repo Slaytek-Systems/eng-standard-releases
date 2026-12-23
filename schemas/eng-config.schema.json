@@ -202,8 +202,25 @@
           "description": "Retired: 0.60.0 folded it into verification/codebase. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key."
         },
         "native_terminal": {
-          "not": {},
-          "description": "Retired: 0.65.0 split it into stack/mobile, stack/desktop, stack/terminal_ui. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key."
+          "type": "object",
+          "required": [
+            "choice",
+            "reason"
+          ],
+          "properties": {
+            "choice": {
+              "const": "not-applicable"
+            },
+            "reason": {
+              "$ref": "#/definitions/text"
+            }
+          },
+          "not": {
+            "required": [
+              "choices"
+            ]
+          },
+          "description": "Retired: 0.65.0 split it into stack/mobile, stack/desktop, stack/terminal_ui. A not-applicable record still answers all of them; eng scan reports any other as drift naming what to record instead: record that, then delete this key."
         }
       }
     }

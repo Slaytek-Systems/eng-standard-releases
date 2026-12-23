@@ -196,6 +196,72 @@
               }
             }
           },
+          "advisories": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The published advisories eng scan compares with the versions a repo's lockfiles resolve. The way to stay safe belongs in how.traps.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "package",
+                "severity",
+                "ranges",
+                "condition"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?:GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}|CVE-\\d{4}-\\d{4,})$"
+                },
+                "package": {
+                  "type": "string",
+                  "pattern": "^(?:@[a-z0-9][a-z0-9._-]*\\/)?[a-z0-9][a-z0-9._-]*$",
+                  "description": "The npm package the advisory affects."
+                },
+                "severity": {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "ranges": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Each affected range: from introduced up to, not including, fixed.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "introduced",
+                      "fixed"
+                    ],
+                    "properties": {
+                      "introduced": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*))?$"
+                      },
+                      "fixed": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*))?$"
+                      }
+                    }
+                  }
+                },
+                "condition": {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/line"
+                    }
+                  ],
+                  "description": "When a repo on an affected version is exposed."
+                }
+              }
+            }
+          },
           "signal": {
             "type": "object",
             "description": "Where the evidence for this option came from.",

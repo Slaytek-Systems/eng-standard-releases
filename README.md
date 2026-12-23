@@ -84,6 +84,9 @@ and [uninstall](docs/lifecycle.md#uninstall).
 
 ## How to read a scan
 
+- **Advisories** come first: versions your lockfiles resolve that a published advisory in the catalogue affects, with
+  the fixed version and the condition that exposes you. An empty list is not a clean bill: the scan is offline and
+  knows only the advisories it shipped with.
 - **Undecided** means a choice or its reason is missing.
 - **Migrate** means the files match a migration trigger and the repo gives no reason to keep the tool.
 - **Drift** means the files disagree with the record, or the recorded choice is no longer valid.

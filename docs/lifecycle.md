@@ -122,7 +122,8 @@ symlinked skill folder (checked 14 Dec 2026). For any other harness, its own doc
 `$ENG_MACHINE_ROOT/X.Y.Z`. It runs:
 
 1. inside eng-standard itself (from the working directory up to the git top level, never past `$HOME`), that
-   checkout's `bin/eng.mjs`;
+   checkout's `bin/eng.mjs`. When that checkout is older than the newest installed release, one line on stderr says so,
+   `eng --version` included; `ENG_NO_UPDATE_NOTIFIER=1` and `CI=true` turn it off, and nothing else changes;
 2. everywhere else, the newest installed 0.x release, ordered by semver (0.29.10 is newer than 0.29.9). An installed
    1.x release never runs, because the 1.x line is withdrawn (Matt's decision, 2 Dec
    2026).
@@ -362,6 +363,29 @@ repo, provided its runtime dependencies are known (an include, dynamic dependenc
 hide a framework, so such a repo keeps its questions). Its `web_ui`, `data`, `database`, `backend`, `hosting`, `auth` and `email` questions stay silent, as
 an optional area's do, until the files show one of those areas or the record names it.
 
+**Advisories.** The `advisories:` block comes first, before the questions, because it is the one part of the report that
+can be urgent. It compares the published advisories the catalogue lists (an option's `advisories:` rows) with the
+versions the repo's lockfiles resolve, and prints one line per affected install: the package, the resolved version, the
+lockfile that says so (with its project folder), the advisory id, its severity, the version that fixes it, and the
+condition under which a repo is exposed. Read the condition before acting: an affected version is not always an exposed
+repo. It is not a question, it is not counted in `questions:`, and it never changes the exit code; with nothing to say
+there is no block. `--json` carries the same data as `advisories`: `affected` (`package`, `version`, `where`, `source`,
+`fixed`, `id`, `severity`, `condition`, `option`) and `could_not_tell` (`package`, `where`).
+
+- It reads the root lockfile and that of any project up to three folders down that has one of its own, direct and
+  indirect installs alike. Dotfolders and dependency, build, test, fixture and example folders are skipped, and a
+  workspace member installs from the root lockfile, so a leftover one in its folder is not read. pnpm itself is read
+  from an exact `packageManager` or `devEngines.packageManager` version.
+- An alias counts as the package it installs. A workspace member is read from the lockfile that installs it: the root
+  one, or its own where the root has none or is a pnpm lockfile that does not list the member. A lockfile inside another
+  nested project is not read.
+- `could not tell` means no lockfile settles which published version a project installs: it has none, a binary
+  `bun.lockb`, a file, git or direct tarball source (which may hold patched code under the same version), or a lockfile
+  that does not list the project. The scan never guesses from the declared range, and never prints that spec.
+- It is offline and knows only the advisories in the catalogue it shipped with, so no block does not mean no
+  advisories. An installed older release knows fewer: keep eng on latest, and run a scanner such as
+  `verification/security/osv-scanner` in CI.
+
 **Recheck due** is advisory. A recorded `experimental`, `superseded` or `outside-catalogue` pick whose `reviewed_on` is more
 than 182 days before today is listed under `recheck due:` with its `recheck_when`, and in `recheck_due` in JSON
 (`{domain, area, choice, state, reviewed_on, due_on, days, recheck_when}`, `[]` when none). It never counts as a
@@ -376,7 +400,7 @@ question, grouped `revisit`, `recheck due`, `standing` (an experimental, superse
 never reviewed), `not-applicable` and `settled` (default or proven). Revisit, recheck-due and standing entries carry the
 area's other default options (`default_now` in JSON) with their `when`, `why` and pointers. It changes no question and no exit code.
 
-**Retired keys.** 0.60.0 folded `verification/state_machines` and `verification/garbage_collection` into
+**Retired keys.** A record under a retired key is drift unless its answer carries over (below). 0.60.0 folded `verification/state_machines` and `verification/garbage_collection` into
 `verification/codebase`, and moved `coderabbit-cli` from `verification/human_review` to `delivery/review_triage`. A record
 under either retired key is drift that names `verification/codebase`, now a checklist. When the old record names
 options, it says to list them in `decisions.codebase.choices` beside any pick already there (one list, replacing a
@@ -389,10 +413,23 @@ new area the same way. Neither crashes the scan or changes its exit code.
 `stack/terminal_ui`. A record under `native_terminal` is drift that names all three and the pick each old option
 became: `electron-expo-effect-cli-opentui` is `expo-react-native`, `electron` and `opentui-effect-cli`, `rune` is
 `desktop: rune`, and `effect-ui-native-opentui` is `mobile: effect-ui-native` and `terminal_ui: effect-ui-opentui`. It
-says to record each for the surfaces the repo has and `not-applicable` for the rest, to carry a `not-applicable` record
-over to all three, to skip an area already recorded with a reason, and then to delete the old key.
-`eng-config.schema.json` still refuses a record under a retired key, as it refuses every record the scan calls drift,
+says to record each for the surfaces the repo has and `not-applicable` for the rest, to skip an area already recorded
+with a reason, and then to delete the old key. A `not-applicable` record carries over instead (below).
+`eng-config.schema.json` accepts that one record and refuses any other under a retired key, as it refuses what the scan calls drift,
 but describes where the key went, so an editor shows the move.
+
+**Carried-over answers.** A retired or renamed key whose answer still says everything the current areas ask raises no
+drift: the scan reads the answer where it belongs now, and a `carried over:` block at the end of the questions names each
+such key, to tidy up when you next edit the file. `--json` lists them as `carried_over` (`key`, `answer`, `into`).
+
+- **Renamed** (`runners`): the whole record moves when it is a valid answer to the new key and the new key has none.
+- **Split** (`native_terminal`): `not-applicable` with a reason answers every new area that has no record of its own. A
+  pick does not carry over, since it named a bundle and never said which of its surfaces the repo has.
+- **Folded** (`state_machines`, `garbage_collection`): each old key is quiet once the area it folded into is answered and
+  already lists every option the old key held. Two `outside-catalogue` records may name different tools, so that drifts.
+
+Anything partial or ambiguous is still drift, as described above. A release that retires, splits or renames an area
+ships its carry-over map in `lib/scan.mjs`; `test/advisories.test.mjs` fails without it.
 
 **Nearest config.** With no `eng.config.yml` in the working directory, `eng scan` looks in each parent folder up to the
 git root, the first folder holding a `.git` entry (checked by name; git is never run). When one has it, the report starts
@@ -426,12 +463,12 @@ so a `trivy` command in a `run:` script is not detected. A match detects the opt
 `--all-pointers` widens that to every option a question names, `undecided` ones included.
 
 `--json` prints `{nearest_config, machine, facts, questions, experimental, superseded, outside_catalogue, pointers,
-recheck_due}` as one compact JSON document, plus `rethink` with `--rethink`. A JSON consumer that switches on a
+recheck_due, advisories, carried_over}` as one compact JSON document, plus `rethink` with `--rethink`. A JSON consumer that switches on a
 question's `kind` must handle `revisit`; each `outside_catalogue` entry is `{domain, area, using, reason}`. The human report prints a
-short summary, the questions grouped by kind, the experimental, superseded and outside-catalogue blocks when they
+short summary, the advisories, the questions grouped by kind, the experimental, superseded and outside-catalogue blocks when they
 have entries, then the pointers. `eng scan` runs no check or command, runs no git command, asks the network
 nothing, parses no source, and writes no file. It reads the repo through one reader that only stats, lists and reads,
-and it reads only `package.json`, `tsconfig.json`, `tsconfig.base.json`, `pnpm-workspace.yaml`, each member's
+and it reads only `package.json`, the lockfiles, `tsconfig.json`, `tsconfig.base.json`, `pnpm-workspace.yaml`, each member's
 `package.json` and `tsconfig.json`, the `tsconfig*.json` files in each real top-level `web/`, `convex/`, `app/`,
 `server/` or `api/` folder, `eng.config.yml`, `AGENTS.md`, `.github/workflows/*.yml` and `*.yaml`, and the git HEAD
 and ref files above; every other file it checks by name.
@@ -541,6 +578,15 @@ agent guide: a command such as `npx e2e guide <topic>`, an installed path, or a 
 No field holds a web link: links live in `pointers`, where the maintainers' daily drift check reads them. An area listing
 shows only `how: <contract>`; the one-option view prints the guide, the contract, each trap and `verified_on`;
 `--json` keeps the map intact.
+
+**Advisories (rows).** Any option can carry `advisories:`, the published advisories `eng scan` compares with what a repo
+resolves. Each row has an `id` (GHSA or CVE), the npm `package`, a `severity` (`critical`, `high`, `medium`, `low`),
+`ranges` (each `introduced` up to, not including, `fixed`, both full quoted versions; two release lines are two ranges)
+and a one-line `condition` naming when a repo on that version is exposed. Copy the ranges from the published advisory.
+How to stay safe stays in the trap. A test fails when `standard/` names a GHSA id with no row and no stated reason.
+
+**Release cadence.** A security advisory ships as its own release at once. Other catalogue changes are batched into one
+release a week.
 
 **Failure modes.** `eng catalogue --failures` prints `standard/failure-modes.yml`, the registry of ways coding agents
 degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-case, unique), one line each for the
@@ -771,6 +817,8 @@ any change to what a model sees until the live suite runs again. It calls no mod
   `--json`, catalogue filtering, the read-only proof on a fresh copy of each fixture, a recording reader that proves no
   source file is opened, and one in-process scan of the larger fixture, catalogue loading included, under 500ms.
 - `test/standard-graph.test.mjs`: the graph's schema and default options.
+- `test/advisories.test.mjs`: the `advisories:` block over each lockfile format, the rule that every GHSA id the
+  catalogue names has a row, carried-over answers, and the rule that every retired area has a carry-over map.
 - `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the three graphs,
   and `eng catalogue --failures`.
 - `test/evals.test.mjs`: the eng-mechanic eval harness, offline (see [Evaluating the mechanic skill](#evaluating-the-mechanic-skill)).

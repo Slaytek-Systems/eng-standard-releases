@@ -4,7 +4,8 @@
 # release (always-latest, Matt, 10 Dec 2026): it is an advisory scanner and a live catalogue, so an old release only
 # runs a stale catalogue. Install and keep current: docs/lifecycle.md, Install. It runs:
 #   1. Inside the eng-standard repo (from the working directory up to the git top level, never past $HOME): its own
-#      bin/eng.mjs.
+#      bin/eng.mjs. When it is older than the newest installed release, one stderr line says so (ENG_NO_UPDATE_NOTIFIER=1
+#      and CI=true turn it off).
 #   2. Everywhere else: the newest installed 0.x release under $ENG_MACHINE_ROOT, by default ~/.local/lib/eng-standard,
 #      ordered by semver. An installed 1.x release never runs: the 1.x line is withdrawn (Matt, 2 Dec 2026). A repo's
 #      eng.config.yml, .eng/lock.json or node_modules copy never selects a release, and nothing refuses on them.
@@ -46,16 +47,18 @@ const json = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch
 const out = (...a) => { process.stdout.write(a.join("\t") + "\tEND"); process.exit(0); };
 // One line whatever the paths in it hold: control characters are shown escaped.
 const fail = msg => out("ERR", msg.replace(/[\x00-\x1f\x7f]/g, c => "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0")));
-// The eng-standard checkout runs itself, looked for from the working directory up to the git top level, $HOME or /.
-for (let d = fs.realpathSync(process.cwd()); ; d = path.dirname(d)) {
-  if (isFile(path.join(d, "bin/eng.mjs")) && json(path.join(d, "package.json"))?.name === NAME) out("RUN", "checkout", "", path.join(d, "bin/eng.mjs"));
-  if (!top || d === top || d === home || d === path.dirname(d)) break;
-}
-// Always-latest (Matt, 10 Dec 2026): the newest installed 0.x release runs. 1.x is withdrawn (Matt, 2 Dec 2026), so an
-// installed 1.x never runs.
+// The newest installed 0.x release. 1.x is withdrawn (Matt, 2 Dec 2026), so an installed 1.x never runs.
 let releases = []; try { releases = fs.readdirSync(root).filter(v => /^0\./.test(v) && EXACT.test(v) && isFile(path.join(root, v, "bin/eng.mjs"))); } catch {}
 releases.sort((a, b) => older(a, b) ? -1 : older(b, a) ? 1 : 0);
 const v = releases.at(-1);
+const quiet = process.env.ENG_NO_UPDATE_NOTIFIER === "1" || process.env.CI === "true" || process.env.CI === "1";
+// The eng-standard checkout runs itself, looked for from the working directory up to the git top level, $HOME or /.
+for (let d = fs.realpathSync(process.cwd()); ; d = path.dirname(d)) {
+  const own = isFile(path.join(d, "bin/eng.mjs")) && json(path.join(d, "package.json"));
+  // A checkout older than the newest installed release still runs itself, and says so in one line: its catalogue is old.
+  if (own?.name === NAME) out("RUN", "checkout", !quiet && v && EXACT.test(own.version) && older(own.version, v) ? own.version + " " + v : "", path.join(d, "bin/eng.mjs"));
+  if (!top || d === top || d === home || d === path.dirname(d)) break;
+}
 if (!v) fail("no eng release is installed on this machine: run `eng-machine-install latest`, then run eng again");
 const m = path.join(root, v, "bin/eng.mjs");
 if ((command === "scan" || command === "catalogue") && older(v, "0.30.0")) fail(`the newest installed eng is ${v}, which has no \`${command}\`. Fix: eng-machine-install latest`);
@@ -97,7 +100,7 @@ const refresh = async () => {
 // One line on stderr, never stdout, and a daily refresh. --version, -V and --launcher-pick pass notify=0, so they stay
 // quiet and instant. A missing, unreadable or older-than-a-day cache is read as no notice and refreshed.
 let later = "";
-if (notify === "1" && process.env.ENG_NO_UPDATE_NOTIFIER !== "1" && process.env.CI !== "true" && process.env.CI !== "1" && /^0\.\d+\.\d+$/.test(v)) {
+if (notify === "1" && !quiet && /^0\.\d+\.\d+$/.test(v)) {
   // Read only a regular file: a FIFO there would block the read.
   const cacheFile = path.join(root, "update-check.json"), cache = isFile(cacheFile) && json(cacheFile);
   const fresh = cache && typeof cache.checkedAt === "number" && typeof cache.latest === "string" && /^0\.\d+\.\d+$/.test(cache.latest) ? cache : null;
@@ -142,6 +145,11 @@ case ${1:-} in --version|-V) case $v in
   *.*.*) printf '%s\n' "$v"; exit 0 ;;
 esac ;; esac
 # The notice is written in a subshell through fd 3, so a closed or broken stderr never stops the command.
-[ -n "$later" ] && (printf 'eng: update available %s -> %s — run: eng-machine-install latest\n' "$v" "$later" >&3) 3>&2 2>/dev/null
+# A checkout's notice names both versions; the other one offers the update.
+if [ -n "$later" ]; then
+  if [ "$v" = checkout ]; then notice="this eng-standard checkout is ${later% *}, older than the installed ${later#* }, so its catalogue is out of date — pull it, or run eng from outside it"
+  else notice="update available $v -> $later — run: eng-machine-install latest"; fi
+  (printf 'eng: %s\n' "$notice" >&3) 3>&2 2>/dev/null
+fi
 # This notice replaces the one a release before 0.29.0 prints itself, so that one is turned off: one notice, no wait.
 ENG_NO_UPDATE_CHECK=1 exec node "$m" "$@"

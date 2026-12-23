@@ -8,13 +8,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { CLEAN_TWINS, FIXTURES, FLAWED_PROBE, TRACK_A, overlay } from '../evals/fixtures.mjs';
+import { CLEAN_TWINS, FIXTURES, FLAWED_PROBE, TRACK_A, overlay, writeTree } from '../evals/fixtures.mjs';
 import { AUDIT_PROMPT, CALIBRATION_CASES, IRRELEVANT, PROBE, SCENARIOS, recordedJudgement } from '../evals/scenarios.mjs';
 import { CODEX_DEFAULTS, MAX_LOGGED_ARGS, RUNNERS, record, changedFiles, checkScan, dryRun, engOutsideShim, engRunsIn, isInside, agentFolder, jailArgs, jailWorks, live, nodeRuntime, programsIn, shimMarks, shimScript, snapshot, tempRoot, toolLogEngCalls, unrecorded, REPO } from '../evals/harness.mjs';
 import { common } from '../evals/grade.mjs';
 import { JUDGES, checkJudgement, citationProblem, fixtureText, judge, judgePrompt, judged, quoted, verdictSchema } from '../evals/judge.mjs';
 import { ORACLES, assignments, journeyConfirmed, probe } from '../evals/oracles.mjs';
-import { receiptPath, receiptProblems, sanitize, surfaceHash, surfaceParts } from '../evals/surface.mjs';
+import { cli, maskRelease, receiptPath, receiptProblems, sanitize, surfaceHash, surfaceParts } from '../evals/surface.mjs';
 import { buildReceipt, calibrate, main, parseArgs, receiptFromBatches, renderReport } from '../scripts/eval-mechanic.mjs';
 
 const RESERVED = host => /^(?:example\.(?:com|net|org)|127\.0\.0\.1|localhost)$/.test(host) || /\.(?:example|test|invalid|localhost)$/.test(host);
@@ -351,6 +351,29 @@ test('a passing receipt exists for the current model-visible surface', () => {
   const file = receiptPath(hash);
   assert.ok(fs.existsSync(file), `no receipt for surface ${hash}: a skill, fixture, prompt, obligation or eng output an agent sees changed. Run the live suite on the heavy lane: node scripts/eval-mechanic.mjs --receipt, or in batches with --save and --receipt-from`);
   assert.deepEqual(receiptProblems(JSON.parse(fs.readFileSync(file, 'utf8')), hash), []);
+});
+
+test('a release alone does not move the surface hash, and any other change to the stale-pin line does', () => {
+  const line = (count, version) => `repo: eng.config.yml yes (eng.version 0.24.0 is stale, ${count} minor releases behind eng ${version}: drop it; eng is a machine tool kept on latest, never pinned per repo)`;
+  assert.equal(maskRelease(line(41, '0.65.3')), maskRelease(line(42, '0.66.0')));
+  const major = version => line(41, version).replace('41 minor releases', 'a major release');
+  assert.equal(maskRelease(major('1.0.0')), maskRelease(major('1.0.1')));
+  assert.notEqual(maskRelease(major('1.0.0')), maskRelease(line(41, '0.65.3')), 'a major release behind still reads differently');
+  assert.notEqual(maskRelease(line(41, '0.65.3')), maskRelease(line(41, '0.65.3').replace('drop it; eng', 'keep it; eng')));
+  assert.notEqual(maskRelease(line(41, '0.65.3')), maskRelease(line(41, '0.65.3').replace('0.24.0', '0.25.0')), 'the recorded pin is still hashed');
+  assert.equal(maskRelease('better-auth 1.7.16, 3 minor releases behind'), 'better-auth 1.7.16, 3 minor releases behind', 'other versions are untouched');
+  // The fixtures that record a pin print the phrase the mask matches, so a reworded line cannot slip past it unseen.
+  const { version } = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+  const pinned = SCENARIOS.filter(s => /^\s+version: 0\.24\.0$/m.test(s.files['eng.config.yml'] ?? ''));
+  assert.ok(pinned.length, 'a fixture records a stale pin');
+  for (const s of pinned) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'w-'));
+    writeTree(dir, s.files);
+    const hashed = cli(['scan'], dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.match(hashed, /behind eng <version>: drop it;/, `${s.id}: the hashed scan masks this release`);
+    assert.ok(!hashed.includes(`eng ${version}`), `${s.id}: this release appears nowhere in the hashed scan`);
+  }
 });
 
 test('the surface hash moves with what an agent sees and nothing else, and receipts carry no machine path', () => {

@@ -29,9 +29,11 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
 0. **Preflight.** Read the scan's `git:` line before any gap. A warning that HEAD differs from `origin/<default>` means
    trunk may already hold the fix: say so first and check each gap against trunk before calling it current. Keep local
    install drift (`node_modules` older than the lockfile, a stale global CLI) apart from repo gaps: it is a reinstall, never a call.
-1. From the repo root, run `eng scan` and read its plain lines. Keep `eng scan --json` for scripts and pipes. If `eng`
-   is missing, install it per `docs/lifecycle.md` in the eng-standard package. Never `npx eng` or `bunx eng`. eng is a
-   machine tool kept on latest: never pin `eng.version` in a repo or call its retired `gate` subcommand; drop a stale pin.
+1. From the repo root, run `eng scan` and read its plain lines, the `advisories:` block first. Each line there is an
+   installed version a published advisory affects: check its condition in the code, and an exposed one is Tier 1, with the
+   fixed version as the fix. Check a `could not tell` package yourself. No block means none this release knows of. Keep
+   `eng scan --json` for scripts. If `eng` is missing, install it per `docs/lifecycle.md` in the eng-standard package, never
+   `npx eng` or `bunx eng`. It is a machine tool kept on latest: drop a stale `eng.version` pin and calls to its retired `gate`.
    Where `verification/agent_workflow/pstack-verification-loop` fits and the `pstack:` line finds under 6/6, check the
    harness for a plugin install (`/pstack:poteto-help` in Claude Code) before an install from the `docs` pointer.
 2. Read the catalogue widest first: `eng catalogue --areas` (one line per area) or `eng catalogue --find <topic>`, then
