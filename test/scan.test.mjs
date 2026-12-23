@@ -518,9 +518,10 @@ test('a recorded pre-0.32 reversibility id drifts and names the merged reversibi
 test('a decisions key that is not an area, or a 0.x option id, is a drift question naming it', () => {
   const dir = scratch({
     'eng.config.yml': 'decisions:\n  runners:\n    choice: self-hosted\n    reason: "own boxes"\n  vibes:\n    choice: good\n    reason: "x"\n'
-      + '  release_cutting:\n    choice: changesets\n    reason: "semver"\n',
+      + '  ci_runners:\n    choice: self-hosted\n    reason: "own boxes"\n  release_cutting:\n    choice: changesets\n    reason: "semver"\n',
   });
   const raised = questions(CATALOGUE, collectFacts(dir));
+  // The old runners key drifts beside a ci_runners record; alone, its valid record carries over (test/advisories.test.mjs).
   assert.match(find(raised, 'runners', 'drift').note, /decisions\.runners is not an area in standard\/<domain>\/<area>\.yml; the 0\.x area runners is now ci_runners/);
   const vibes = find(raised, 'vibes', 'drift');
   assert.match(vibes.note, /decisions\.vibes is not an area/);
@@ -543,11 +544,11 @@ test('workspace, tsconfig strictness and release tooling report only what the fi
   assert.deepEqual(release({ 'package.json': json({ devDependencies: { 'semantic-release': '^24.0.0' } }) }), ['semantic-release']);
 });
 
-test('eng scan --json prints exactly nearest_config, machine, facts, questions, experimental, superseded, outside_catalogue, pointers and recheck_due, and the human report has those blocks', () => {
+test('eng scan --json prints exactly its documented keys, and the human report has their blocks', () => {
   const r = eng(BUN, 'scan', '--json');
   assert.equal(r.status, 0, r.stderr);
   const doc = JSON.parse(r.stdout);
-  assert.deepEqual(Object.keys(doc).sort(), ['experimental', 'facts', 'machine', 'nearest_config', 'outside_catalogue', 'pointers', 'questions', 'recheck_due', 'superseded']);
+  assert.deepEqual(Object.keys(doc).sort(), ['advisories', 'carried_over', 'experimental', 'facts', 'machine', 'nearest_config', 'outside_catalogue', 'pointers', 'questions', 'recheck_due', 'superseded']);
   assert.deepEqual(doc.recheck_due, [], 'no record states reviewed_on, so nothing ages');
   assert.deepEqual(Object.keys(doc.machine), ['pstack']);
   assert.deepEqual(Object.keys(doc.facts).sort(), ['delivery', 'repo', 'stack', 'verification']);
@@ -1476,7 +1477,7 @@ test('the scanner opens no source file: every read goes through the reader and i
   const opened = [];
   const recorder = { ...fs, readFileSync: (file, ...rest) => { opened.push(path.relative(dir, file)); return fs.readFileSync(file, ...rest); } };
   const result = scan(dir, CATALOGUE, recorder);
-  assert.deepEqual(opened.sort(), ['.github/workflows/ci.yml', 'AGENTS.md', 'eng.config.yml', 'package.json', 'tsconfig.json']);
+  assert.deepEqual(opened.sort(), ['.github/workflows/ci.yml', 'AGENTS.md', 'eng.config.yml', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'], 'the lockfile once, however many packages the advisories name');
   assert.doesNotMatch(JSON.stringify(result), /source-sentinel-7f3a/);
 });
 
@@ -2599,30 +2600,28 @@ test('a record under a folded area, or of a moved option, is drift naming where 
   }
   const doc = JSON.parse(eng(dir, 'scan', '--json').stdout);
   const about = area => doc.questions.filter(q => q.area === area).map(q => [q.domain, q.kind, q.note]);
-  // 0.63.0: the retired keys raise one drift together; a not-applicable one has nothing to carry over, and an area
+  // 0.63.0: unfinished retired keys raise one drift together; a finished one is carried over (0.66.0), and an area
   // already recorded is never sent back to be answered.
-  assert.deepEqual(about('state_machines+garbage_collection'), [['verification', 'drift',
-    'decisions.state_machines and decisions.garbage_collection are not areas in standard/<domain>/<area>.yml: 0.60.0 folded them into verification/codebase, a checklist whose options now include their old ones; decisions.codebase is already recorded: list golden-principle-sweep (from decisions.garbage_collection) in decisions.codebase.choices, beside any pick it already holds (one list, replacing a choice: there), keeping each reason, delete decisions.state_machines and decisions.garbage_collection']]);
-  const folded = doc.questions.find(q => q.area === 'state_machines+garbage_collection');
-  assert.deepEqual(folded.retired, ['state_machines', 'garbage_collection']);
+  assert.deepEqual(about('garbage_collection'), [['verification', 'drift',
+    'decisions.garbage_collection is not an area in standard/<domain>/<area>.yml: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones; decisions.codebase is already recorded: list golden-principle-sweep (from decisions.garbage_collection) in decisions.codebase.choices, beside any pick it already holds (one list, replacing a choice: there), keeping each reason, delete decisions.garbage_collection']]);
+  const folded = doc.questions.find(q => q.area === 'garbage_collection');
+  assert.deepEqual(folded.retired, ['garbage_collection']);
   assert.equal(folded.folded_into, 'verification/codebase');
   assert.deepEqual(folded.options.map(o => o.id), CATALOGUE.areas.find(a => a.id === 'codebase').options.map(o => o.id), 'the drift lists the area it folded into');
-  assert.ok(!folded.note.includes('not-applicable'), 'a not-applicable key beside a moving pick is just deleted');
+  assert.ok(!folded.note.includes('not-applicable'), 'the finished key is not in the drift');
   const ask = yaml => questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': yaml }))).filter(q => q.retired);
   const alone = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n');
   assert.equal(alone.length, 1);
   assert.equal(alone[0].note, 'decisions.state_machines is not an area in standard/<domain>/<area>.yml: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones, and it holds none of them: delete decisions.state_machines, then answer decisions.codebase, which is still undecided');
   const answered = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n  garbage_collection:\n    choice: not-applicable\n    reason: "synthetic"\n  codebase:\n    choice: not-applicable\n    reason: "synthetic"\n');
-  assert.equal(answered.length, 1, 'two retired keys, one drift');
-  assert.doesNotMatch(answered[0].note, /answer decisions\.codebase/);
-  assert.match(answered[0].note, /decisions\.codebase is already recorded: delete decisions\.state_machines and decisions\.garbage_collection$/);
+  assert.deepEqual(answered, [], 'the area is answered and nothing is left to move: carried over, no drift (0.66.0)');
   const unreasoned = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n  codebase:\n    choice: repo-walls-ratchets\n');
   assert.match(unreasoned[0].note, /then answer decisions\.codebase, which is still undecided$/, 'a record with no reason is still undecided');
   assert.deepEqual(about('human_review'), [['verification', 'drift',
     'recorded coderabbit-cli is not in standard/verification/human_review.yml; 0.60.0 moved coderabbit-cli to delivery/review_triage: record it under decisions.review_triage instead']]);
   assert.deepEqual(about('codebase'), [], 'the area it folded into reads as before');
   const human = eng(dir, 'scan').stdout;
-  assert.match(human, /^ {2}verification\/state_machines\+garbage_collection: .*0\.60\.0 folded them into verification\/codebase/m);
+  assert.match(human, /^ {2}verification\/garbage_collection: .*0\.60\.0 folded it into verification\/codebase/m);
   assert.match(human, /^ {2}verification\/human_review: .*0\.60\.0 moved coderabbit-cli to delivery\/review_triage/m);
   // The same record moved where the notes say raises nothing about these areas.
   const moved = scan(scratch({ 'eng.config.yml': 'decisions:\n  codebase:\n    choice: repo-walls-ratchets\n    reason: "synthetic"\n    reviewed_epoch: 2\n  human_review:\n    choice: human-review-lightest\n    reason: "synthetic"\n  review_triage:\n    choice: review-triage\n    reason: "synthetic"\n' }), CATALOGUE);
@@ -3345,7 +3344,7 @@ test('0.65.0 split: a native_terminal record is drift naming its picks in mobile
   assert.match(about(ask('  native_terminal:\n    choice: effect-ui-native-opentui\n    reason: "synthetic"\n'))[0].note,
     /: record decisions\.mobile: effect-ui-native and decisions\.terminal_ui: effect-ui-opentui \(from effect-ui-native-opentui\)/);
   const optedOut = ask('  native_terminal:\n    choice: not-applicable\n    reason: "synthetic"\n  desktop:\n    choice: electron\n    reason: "synthetic"\n');
-  assert.deepEqual(about(optedOut).map(q => q.note), [`${head}; decisions.desktop is already recorded: record choice: not-applicable under decisions.mobile and decisions.terminal_ui, keeping its reason, then delete decisions.native_terminal`]);
+  assert.deepEqual(about(optedOut), [], 'not-applicable carries over to the areas with no record of their own (0.66.0)');
   assert.match(about(ask('  native_terminal:\n    choice: outside-catalogue\n    using: "SyntheticKit"\n    reason: "synthetic"\n'))[0].note,
     /: record choice: outside-catalogue with its using and reason under whichever of decisions\.mobile, decisions\.desktop and decisions\.terminal_ui it covers/);
   for (const malformed of ['  native_terminal: "electron"\n', '  native_terminal:\n    choice: no-such-option\n', '  native_terminal:\n    choices: [rune, 7]\n'])

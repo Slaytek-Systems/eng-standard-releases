@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.66.0 (23 Dec 2026)
+
+`eng scan` now warns on installed versions a published advisory affects. An `advisories:` block prints first:
+the package, the version your lockfile resolves, the fixed version, the advisory id, its severity and the condition that
+exposes a repo. It covers nested projects with a lockfile of their own, works offline, changes no exit code, and says
+`could not tell` rather than guessing. It knows the advisories this release lists, for `vite`, `vite-plus`, `pnpm`,
+`better-auth`, `@convex-dev/auth` and `convex`, so keep a dependency scanner in CI. An answer recorded under an area
+key a release renamed, split or folded away no longer drifts when it still answers the new areas: `not-applicable`
+under `native_terminal` now covers `mobile`, `desktop` and `terminal_ui`, and a `carried over:` block names what to
+tidy up. `--json` gains `advisories` and `carried_over`. `stack/agent_sandboxes/psychoscript` is rechecked against
+0.21.0.
+
 ## 0.65.3 (22 Dec 2026)
 
 A security patch for `stack/auth/better-auth`: with the phone-number plugin, `better-auth` before 1.7.16

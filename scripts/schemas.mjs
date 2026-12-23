@@ -15,8 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AREA_ID, DOMAINS, RELEASE_VERSION, SETTLED_PACKAGES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
-import { RETIRED_AREAS, SHAPES } from '../lib/scan.mjs';
+import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, NPM_NAME, RELEASE_VERSION, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
+import { RETIRED_AREAS, SHAPES, SPLIT_KEYS } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA_DIR = path.join(ROOT, 'schemas');
@@ -36,7 +36,7 @@ const HTTPS = { type: 'string', pattern: '^https://[^\\s/?#]+[^\\s]*$' };
 const NO_LINK = { not: { type: 'string', pattern: '[hH][tT][tT][pP][sS]?://' } };
 // The pointer keys an option may use, each one https URL or a list of them; and the fields an option and its how hold.
 export const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
+export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'advisories', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 const OUTSIDE = 'outside-catalogue';
 const NOT_APPLICABLE = 'not-applicable';
 
@@ -69,6 +69,29 @@ function areaSchema() {
       verified_on: { $ref: '#/definitions/day' },
     },
   };
+  const version = { type: 'string', pattern: FULL_VERSION.source };
+  const advisories = {
+    type: 'array',
+    minItems: 1,
+    description: 'The published advisories eng scan compares with the versions a repo\'s lockfiles resolve. The way to stay safe belongs in how.traps.',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'package', 'severity', 'ranges', 'condition'],
+      properties: {
+        id: { type: 'string', pattern: ADVISORY_ID.source },
+        package: { type: 'string', pattern: NPM_NAME.source, description: 'The npm package the advisory affects.' },
+        severity: { enum: SEVERITIES },
+        ranges: {
+          type: 'array',
+          minItems: 1,
+          description: 'Each affected range: from introduced up to, not including, fixed.',
+          items: { type: 'object', additionalProperties: false, required: ['introduced', 'fixed'], properties: { introduced: version, fixed: version } },
+        },
+        condition: { allOf: [{ $ref: '#/definitions/line' }], description: 'When a repo on an affected version is exposed.' },
+      },
+    },
+  };
   const urls = { anyOf: [{ $ref: '#/definitions/https' }, { type: 'array', minItems: 1, items: { $ref: '#/definitions/https' } }] };
   const option = {
     type: 'object',
@@ -81,6 +104,7 @@ function areaSchema() {
       when: { $ref: '#/definitions/text' },
       why: { $ref: '#/definitions/text' },
       how,
+      advisories,
       signal: {
         type: 'object',
         description: 'Where the evidence for this option came from.',
@@ -234,7 +258,14 @@ function engConfigSchema(catalogue) {
         additionalProperties: false,
         properties: {
           ...Object.fromEntries(catalogue.areas.map(area => [area.id, { $ref: `#/definitions/${area.id}` }])),
-          ...Object.fromEntries(Object.entries(RETIRED_AREAS).map(([key, moved]) => [key, {
+          // eng scan carries a split key's not-applicable over to the areas it became, so that one record is accepted.
+          ...Object.fromEntries(Object.entries(RETIRED_AREAS).map(([key, moved]) => [key, SPLIT_KEYS.includes(key) ? {
+            type: 'object',
+            required: ['choice', 'reason'],
+            properties: { choice: { const: NOT_APPLICABLE }, reason: { $ref: '#/definitions/text' } },
+            not: { required: ['choices'] },
+            description: `Retired: ${moved}. A not-applicable record still answers all of them; eng scan reports any other as drift naming what to record instead: record that, then delete this key.`,
+          } : {
             not: {},
             description: `Retired: ${moved}. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key.`,
           }])),

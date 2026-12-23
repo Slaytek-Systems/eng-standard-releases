@@ -158,6 +158,22 @@ options:
           using its local deployment again; for a logged-in deployment still on the old hardcoded secret, that
           rerun also replaces its credentials. Cloud and self-hosted deployments are not affected.
       verified_on: "2026-12-16"
+    advisories:
+      - id: GHSA-x7w9-v9f4-288p
+        package: convex
+        severity: high
+        ranges: [{ introduced: "1.15.0", fixed: "1.41.0" }]
+        condition: only for a logged-in local deployment (npx convex dev --local); rerun npx convex dev after updating
+      - id: GHSA-p8mc-r577-q897
+        package: convex
+        severity: high
+        ranges: [{ introduced: "1.22.0", fixed: "1.41.0" }]
+        condition: only for an anonymous local deployment, which agent mode uses
+      - id: GHSA-qw8j-4xj7-6f28
+        package: convex
+        severity: high
+        ranges: [{ introduced: "1.41.0", fixed: "1.48.0" }]
+        condition: only for an anonymous local deployment while npx convex dev runs
     signal:
       source: "Layer 2 decision (27 Nov 2026); limits and components checked 10 Dec 2026 (convex 1.51.2); components directory and streaming export checked 16 Dec 2026"
     pointers:

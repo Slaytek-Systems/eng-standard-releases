@@ -21,11 +21,19 @@ const sha = text => crypto.createHash('sha256').update(text).digest('hex');
 const NOW = new Date('2026-12-17T00:00:00Z');
 const HOME = path.join(path.parse(os.tmpdir()).root, 'nonexistent-eng-eval-home');
 
-function cli(argv, cwd) {
+// A recorded eng.version is reported against the running release ("41 minor releases behind eng 0.65.3", or "a major
+// release behind eng 1.0.0"), so the count and the version move with every release while what the line tells an agent to
+// do does not. Only those two values in that phrase are masked: any other change to the line still moves the hash.
+export const maskRelease = text => text
+  .replace(/\b\d+ minor releases behind eng \d+\.\d+\.\d+(?=: drop it;)/g, '<n> minor releases behind eng <version>')
+  .replace(/\ba major release behind eng \d+\.\d+\.\d+(?=: drop it;)/g, 'a major release behind eng <version>');
+
+// What an eng command prints, as it is hashed.
+export function cli(argv, cwd) {
   const lines = [];
   const code = main(argv, { cwd, home: HOME, now: NOW, out: t => lines.push(t), err: t => lines.push(`stderr: ${t}`) });
   // The scan report names the mechanic skill by the package's own folder, which differs per checkout and in the export.
-  return `${lines.join('\n')}\nexit ${code}\n`.split(cwd).join('<repo>').split(REPO).join('<eng>');
+  return maskRelease(`${lines.join('\n')}\nexit ${code}\n`.split(cwd).join('<repo>').split(REPO).join('<eng>'));
 }
 
 // Every part of the surface by name, each as the sha256 of its text.

@@ -1,0 +1,280 @@
+// The advisories: block of eng scan (0.66.0): published advisories the catalogue lists as rows, compared offline with the
+// versions a repo's lockfiles resolve, and the retired area keys whose answers carry over. Every repo here is synthetic.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { CARRY_OVER, scan, summary } from '../lib/scan.mjs';
+import { advisoryRows, compareVersions, loadCatalogue, parseDomain } from '../lib/catalogue.mjs';
+
+const ROOT = path.resolve(new URL('..', import.meta.url).pathname), ENG = path.join(ROOT, 'bin/eng.mjs');
+const CATALOGUE = loadCatalogue(), ROWS = advisoryRows(CATALOGUE);
+const TMP = [];
+after(() => { for (const dir of TMP) fs.rmSync(dir, { recursive: true, force: true }); });
+function repo(files) {
+  const dir = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-advisories-'));
+  TMP.push(dir);
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), typeof text === 'string' ? text : JSON.stringify(text));
+  }
+  return dir;
+}
+const found = files => scan(repo(files), CATALOGUE).advisories;
+const short = ({ affected }) => affected.map(a => `${a.where} ${a.package} ${a.version} ${a.id} ${a.fixed}`);
+const npmLock = packages => ({ lockfileVersion: 3, packages: Object.fromEntries(Object.entries(packages).map(([name, entry]) =>
+  [`node_modules/${name}`, typeof entry === 'string' ? { version: entry } : entry])) });
+const using = (name, version, spec = `^${version}`) => ({ 'package.json': { dependencies: { [name]: spec } }, 'package-lock.json': npmLock({ [name]: version }) });
+const NONE = { affected: [], could_not_tell: [] };
+
+test('a resolved version inside a range is affected; the fixed version and one below the range are silent', () => {
+  assert.deepEqual(short(found(using('better-auth', '1.7.15'))), ['. better-auth 1.7.15 GHSA-q747-mqgr-4gh7 1.7.16']);
+  for (const version of ['1.7.16', '1.7.30', '0.4.11']) assert.deepEqual(found(using('better-auth', version)), NONE, version);
+  // The range starts at a prerelease, so 0.4.12-beta.6 is below it and 0.4.12-beta.7 is in it.
+  assert.deepEqual(found(using('better-auth', '0.4.12-beta.6')), NONE);
+  assert.equal(found(using('better-auth', '0.4.12-beta.7')).affected.length, 1);
+});
+
+test('a beta line has its own range: 1.8.0-beta.4 is affected and beta.5, beta.10 and 1.8.0 are not', () => {
+  assert.deepEqual(short(found(using('better-auth', '1.8.0-beta.4'))), ['. better-auth 1.8.0-beta.4 GHSA-q747-mqgr-4gh7 1.8.0-beta.5']);
+  for (const version of ['1.8.0-beta.5', '1.8.0-beta.10', '1.8.0']) assert.deepEqual(found(using('better-auth', version)), NONE, version);
+});
+
+test('pnpm is read from an exact packageManager: 12.9.1 is affected, 12.10.0 is fixed, 9 is below introduced', () => {
+  const pnpm = packageManager => found({ 'package.json': { packageManager }, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" });
+  assert.deepEqual(short(pnpm('pnpm@12.9.1+sha512.abc123')), ['. pnpm 12.9.1 GHSA-jg5c-8mvg-5wph 12.10.0']);
+  for (const version of ['pnpm@12.10.0', 'pnpm@9.15.4', 'yarn@4.6.0']) assert.deepEqual(pnpm(version), NONE, version);
+  assert.deepEqual(pnpm('pnpm@12'), { affected: [], could_not_tell: [{ package: 'pnpm', where: '.' }] }, 'a range is no version');
+});
+
+test('every lockfile format gives the version, the lockfile that says so, and an indirect install', () => {
+  const source = files => found(files).affected.map(a => `${a.version} ${a.source}`);
+  const pkg = { 'package.json': { dependencies: { 'better-auth': '^1.7.0' } } };
+  assert.deepEqual(source({ ...pkg, 'bun.lock': '{\n  "packages": {\n    "better-auth": ["better-auth@1.7.15", "", {}, "sha512-x"],\n  }\n}\n' }), ['1.7.15 bun.lock']);
+  assert.deepEqual(source({ ...pkg, 'pnpm-lock.yaml': "packages:\n\n  better-auth@1.7.15:\n    resolution: {integrity: sha512-x}\n" }), ['1.7.15 pnpm-lock.yaml']);
+  assert.deepEqual(source({ ...pkg, 'yarn.lock': 'better-auth@^1.7.0:\n  version "1.7.15"\n' }), ['1.7.15 yarn.lock']);
+  assert.deepEqual(source({ 'package.json': {}, 'package-lock.json': npmLock({ 'better-auth': '1.7.15' }) }), ['1.7.15 package-lock.json'], 'installed by another package');
+});
+
+test('an alias counts as the package it installs, whatever name it has', () => {
+  // Another package under the advised name: neither affected nor unknown.
+  assert.deepEqual(found({
+    'package.json': { dependencies: { 'better-auth': 'npm:@example/fork@1.7.1' } },
+    'package-lock.json': npmLock({ 'better-auth': { name: '@example/fork', version: '1.7.1' } }),
+  }), NONE);
+  // The advised package under another name, in each lockfile format.
+  const pkg = { 'package.json': { dependencies: { 'auth-old': 'npm:better-auth@1.7.15' } } };
+  const locks = {
+    'package-lock.json': JSON.stringify(npmLock({ 'auth-old': { name: 'better-auth', version: '1.7.15', resolved: 'https://registry.example.com/better-auth/-/better-auth-1.7.15.tgz' } })),
+    'bun.lock': '{\n  "packages": {\n    "auth-old": ["better-auth@1.7.15", "", {}, "sha512-x"],\n  }\n}\n',
+    'pnpm-lock.yaml': 'packages:\n\n  better-auth@1.7.15:\n    resolution: {integrity: sha512-x}\n',
+    'yarn.lock': '"auth-old@npm:better-auth@1.7.15":\n  version "1.7.15"\n  resolved "https://registry.example.com/better-auth/-/better-auth-1.7.15.tgz#x"\n',
+  };
+  for (const [file, text] of Object.entries(locks)) assert.deepEqual(found({ ...pkg, [file]: text }).affected.map(a => `${a.version} ${a.source}`), [`1.7.15 ${file}`]);
+  const berry = '__metadata:\n  version: 8\n\n"auth-old@npm:better-auth@1.7.15":\n  version: 1.7.15\n  resolution: "better-auth@npm:1.7.15"\n';
+  assert.equal(found({ ...pkg, 'yarn.lock': berry }).affected.length, 1);
+  assert.equal(found({ ...pkg, 'package-lock.json': { lockfileVersion: 1, dependencies: { 'auth-old': { version: 'npm:better-auth@1.7.15' } } } }).affected.length, 1);
+  assert.deepEqual(found(pkg), { affected: [], could_not_tell: [{ package: 'better-auth', where: '.' }] });
+});
+
+test('a copy from a file, git or direct tarball source could not tell, whatever version it states', () => {
+  const pkg = { 'package.json': { dependencies: { 'better-auth': 'file:vendor/better-auth.tgz' } } };
+  for (const files of [
+    { 'package-lock.json': npmLock({ 'better-auth': { version: '1.7.15', resolved: 'file:vendor/better-auth.tgz' } }) },
+    { 'package-lock.json': npmLock({ 'better-auth': { version: '1.7.15', resolved: 'git+ssh://git@git.example.com/fork.git#abc' } }) },
+    { 'bun.lock': '{ "packages": {\n    "better-auth": ["better-auth@vendor/better-auth.tgz", {}],\n  } }\n' },
+    { 'package-lock.json': npmLock({ 'better-auth': { version: '1.7.15', resolved: 'https://files.example.com/better-auth-1.7.15.tgz' } }) },
+    { 'yarn.lock': '"better-auth@https://files.example.com/better-auth-1.7.15.tgz":\n  version "1.7.15"\n  resolved "https://files.example.com/better-auth-1.7.15.tgz#x"\n' },
+    { 'pnpm-lock.yaml': 'packages:\n\n  better-auth@file:vendor/better-auth.tgz:\n    resolution: {tarball: file:vendor/better-auth.tgz}\n    version: 1.7.15\n' },
+    { 'yarn.lock': '"better-auth@file:vendor/better-auth.tgz":\n  version "1.7.15"\n  resolved "file:vendor/better-auth.tgz#x"\n' },
+    { 'yarn.lock': '"better-auth@file:vendor/better-auth.tgz::locator=app":\n  version: 1.7.15\n  resolution: "better-auth@file:vendor/better-auth.tgz#x::locator=app"\n' },
+  ]) assert.deepEqual(found({ ...pkg, ...files }), { affected: [], could_not_tell: [{ package: 'better-auth', where: '.' }] }, JSON.stringify(files));
+});
+
+test('pnpm overrides name versions to replace, not installs', () => {
+  assert.deepEqual(found({ 'package.json': { dependencies: { 'better-auth': '^1.7.0' } },
+    'pnpm-lock.yaml': "lockfileVersion: '9.0'\n\noverrides:\n  better-auth@1.7.15: 1.7.16\n\npackages:\n\n  better-auth@1.7.16:\n    resolution: {integrity: sha512-x}\n" }), NONE);
+});
+
+test('a workspace member is read from the lockfile that installs it: the root one that lists it, else its own', () => {
+  const lock = (version, ...importers) => `lockfileVersion: '9.0'\n\nimporters:\n\n${importers.map(dir => `  ${dir}:\n    dependencies:\n      better-auth:\n        specifier: ^1.7.0\n        version: ${version}\n\n`).join('')}packages:\n\n  better-auth@${version}:\n    resolution: {integrity: sha512-x}\n`;
+  const pkg = JSON.stringify({ dependencies: { 'better-auth': '^1.7.0' } }), space = "packages:\n  - 'apps/*'\n";
+  const base = { 'package.json': pkg, 'pnpm-workspace.yaml': space, 'apps/web/package.json': pkg };
+  const hit = where => [`${where} better-auth 1.7.15 GHSA-q747-mqgr-4gh7 1.7.16`];
+  const own = { 'apps/web/pnpm-lock.yaml': lock('1.7.15', '.') };
+  assert.deepEqual(short(found({ ...base, ...own, 'pnpm-lock.yaml': lock('1.7.16', '.') })), hit('apps/web'), 'the root lockfile does not list it');
+  assert.deepEqual(short(found({ ...base, ...own })), hit('apps/web'), 'the root has no lockfile');
+  assert.deepEqual(found({ ...base, ...own, 'pnpm-lock.yaml': lock('1.7.16', '.', 'apps/web') }), NONE, 'a leftover lockfile is not read');
+  const pnpmItself = "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.10.0\n        version: 12.10.0\n\n---\n";
+  assert.deepEqual(found({ ...base, ...own, 'pnpm-lock.yaml': pnpmItself + lock('1.7.16', '.', 'apps/web') }), NONE, 'a lockfile of two documents, pnpm itself first');
+  // The root's fixed version never stands for a member it does not install.
+  assert.deepEqual(found({ ...base, 'pnpm-lock.yaml': lock('1.7.16', '.') }), { affected: [], could_not_tell: [{ package: 'better-auth', where: 'apps/web' }] });
+  // A workspace of its own in a folder: its shared lockfile installs its members, and an unlisted one could not tell.
+  const studio = importers => found({ 'package.json': {}, 'studio/package.json': pkg, 'studio/pnpm-workspace.yaml': "packages:\n  - 'web'\n",
+    'studio/pnpm-lock.yaml': lock('1.7.16', ...importers), 'studio/web/package.json': pkg, 'studio/web/pnpm-lock.yaml': lock('1.7.15', '.') });
+  assert.deepEqual(studio(['.', 'web']), NONE);
+  assert.deepEqual(studio(['.']), { affected: [], could_not_tell: [{ package: 'better-auth', where: 'studio/web' }] });
+});
+
+test('a nested project with its own lockfile is read; a workspace member and a test fixture are not', () => {
+  const nested = using('better-auth', '1.7.15');
+  const files = { 'package.json': {}, 'package-lock.json': npmLock({}) };
+  for (const [name, text] of Object.entries(nested)) for (const at of ['tools/admin', 'test/fixtures/old', '.cache/x']) files[`${at}/${name}`] = text;
+  assert.deepEqual(short(found(files)), ['tools/admin better-auth 1.7.15 GHSA-q747-mqgr-4gh7 1.7.16']);
+  const member = { 'package.json': { workspaces: ['apps/*'] }, 'package-lock.json': npmLock({ 'better-auth': '1.7.16' }),
+    'apps/web/package.json': nested['package.json'], 'apps/web/package-lock.json': nested['package-lock.json'] };
+  assert.deepEqual(found(member), NONE, 'a member installs from the root lockfile; its leftover one is not read');
+});
+
+test('a declared package with no resolved version could not tell, never safe or vulnerable, and its spec is not printed', () => {
+  const spec = 'git+https://user:synthetic-token@git.example.com/better-auth.git#v1.7.1';
+  for (const files of [
+    { 'package.json': { dependencies: { 'better-auth': '1.7.1' } } },
+    { 'package.json': { dependencies: { 'better-auth': '1.7.1' } }, 'bun.lockb': 'binary' },
+    { 'package.json': { dependencies: { 'better-auth': spec } }, 'package-lock.json': npmLock({ 'better-auth': spec }) },
+  ]) {
+    const result = scan(repo(files), CATALOGUE);
+    assert.deepEqual(result.advisories, { affected: [], could_not_tell: [{ package: 'better-auth', where: '.' }] });
+    const text = summary(result, '/synthetic');
+    assert.match(text, /^advisories: 0 affected, 1 could not tell \(not counted in questions\)\.\n {2}better-auth \(package\.json\): could not tell; /m);
+    assert.ok(!`${text}${JSON.stringify(result)}`.includes('synthetic-token'), 'a declared spec is never printed');
+  }
+  // Two copies, one of them unreadable: the readable one still counts.
+  assert.equal(found({ ...using('better-auth', '1.7.15', spec) }).affected.length, 1);
+});
+
+test('the block prints before the questions, --json carries the same data, and neither a question nor the exit code changes', () => {
+  const run = (version, ...args) => {
+    const r = spawnSync(process.execPath, [ENG, 'scan', ...args], { cwd: repo(using('better-auth', version)), encoding: 'utf8', timeout: 60000 });
+    assert.deepEqual([r.status, r.stderr], [0, '']);
+    return r.stdout;
+  };
+  const text = run('1.7.15'), row = ROWS.find(r => r.id === 'GHSA-q747-mqgr-4gh7');
+  assert.ok(text.includes(`\nadvisories: 1 affected (not counted in questions).\n  better-auth 1.7.15 (package-lock.json): ${row.id}, high, fixed in 1.7.16; ${row.condition}\n`));
+  assert.ok(text.indexOf('\nadvisories:') < text.indexOf('\nquestions:'));
+  const [bad, good] = ['1.7.15', '1.7.16'].map(version => JSON.parse(run(version, '--json')));
+  assert.deepEqual(bad.advisories.affected, [{ package: 'better-auth', version: '1.7.15', where: '.', source: 'package-lock.json',
+    fixed: '1.7.16', id: row.id, severity: 'high', condition: row.condition, option: row.option }]);
+  assert.deepEqual(good.advisories, NONE);
+  assert.deepEqual(bad.questions, good.questions);
+  assert.doesNotMatch(run('1.7.16'), /^advisories:/m, 'with nothing to say there is no block');
+});
+
+test('affected versions print worst first', () => {
+  const result = found({ 'package.json': {}, 'package-lock.json': npmLock({ 'better-auth': '1.7.15', vite: '7.3.7' }) });
+  assert.deepEqual(result.affected.map(a => a.severity), ['critical', 'high']);
+});
+
+test('compareVersions follows SemVer precedence and refuses anything that is not a full version', () => {
+  const order = ['1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-alpha.beta', '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.11', '1.0.0-rc.1', '1.0.0', '1.0.1', '1.2.0', '1.10.0', '2.0.0'];
+  order.forEach((a, i) => order.forEach((b, j) => assert.equal(Math.sign(compareVersions(a, b)), Math.sign(i - j), `${a} vs ${b}`)));
+  for (const bad of ['1.0', 'v1.0.0', '^1.0.0', '01.0.0', '1.0.0+build', '', null, 7]) assert.equal(compareVersions(bad, '1.0.0'), null, String(bad));
+});
+
+test('the loader refuses a malformed advisory row', () => {
+  const row = { id: 'GHSA-2222-3333-4444', package: 'kit-example', severity: 'high', ranges: [{ introduced: '1.0.0', fixed: '1.2.0' }], condition: 'any use' };
+  const load = rows => () => parseDomain({ version: 1, domain: 'stack', areas: { web_ui: { question: 'Which?', options: [
+    { id: 'a', name: 'a', state: 'default', when: 'w', why: 'y', pointers: { docs: 'https://example.com/' }, advisories: rows }] } } }, 'stack');
+  assert.doesNotThrow(load([row]));
+  for (const [rows, message] of [
+    [[], /not a non-empty list/], [[row, row], /repeats/], [[{ ...row, note: 'x' }], /note is not one of/],
+    [[{ ...row, id: 'GHSA-1' }], /not a GHSA or CVE id/], [[{ ...row, package: 'Kit Example' }], /not an npm package name/],
+    [[{ ...row, severity: 'moderate' }], /severity is not/], [[{ ...row, condition: 'a\nb' }], /not one line/],
+    [[{ ...row, ranges: [{ introduced: '1.0.0' }] }], /not \{introduced, fixed\}/],
+    [[{ ...row, ranges: [{ introduced: '1.0', fixed: '1.2.0' }] }], /two full versions/],
+    [[{ ...row, ranges: [{ introduced: '1.2.0', fixed: '1.2.0' }] }], /not below fixed/],
+  ]) assert.throws(load(rows), message);
+});
+
+// Release rule (0.66.0): an advisory the catalogue names is one the scan can act on. An id with no row says why here. An id
+// the daily upstream watch marks reviewed must be in standard/ too, so this covers those.
+const NO_ROW = {
+  'GHSA-997x-r2vh-w8r5': 'a PyPI package, and the scan resolves npm lockfiles only',
+  'GHSA-69fq-xp46-6x23': 'a Go module and GitHub Actions, reported as the rejected option trivy',
+  'GHSA-g7cv-rxg3-hmpx': 'malware in about 80 exact package versions, since removed from npm; cited as a source in failure-modes.yml',
+  'GHSA-v428-q8gr-cfpg': 'an editor, not a package a repo installs',
+};
+test('every GHSA id standard/ names has a row or a stated reason', () => {
+  const rows = new Set(ROWS.map(row => row.id)), named = new Set();
+  for (const file of fs.readdirSync(path.join(ROOT, 'standard'), { recursive: true }).filter(f => f.endsWith('.yml')))
+    for (const [id] of fs.readFileSync(path.join(ROOT, 'standard', file), 'utf8').matchAll(/GHSA(?:-[0-9a-z]{4}){3}/g)) named.add(id);
+  assert.ok(named.size >= 10);
+  assert.deepEqual([...named].filter(id => !rows.has(id) && !Object.hasOwn(NO_ROW, id)), [], 'add an advisories: row to the option, or a reason to NO_ROW');
+  assert.deepEqual(Object.keys(NO_ROW).filter(id => rows.has(id) || !named.has(id)), [], 'a stale reason');
+});
+
+const decided = yaml => scan(repo({ 'eng.config.yml': `decisions:\n${yaml}` }), CATALOGUE);
+const drift = result => result.questions.filter(q => q.retired).map(q => q.area);
+const NA = key => `  ${key}:\n    choice: not-applicable\n    reason: "synthetic: a web app only"\n`;
+
+test('a split key answered not-applicable carries over to every new area: no question, one quiet line', () => {
+  const result = decided(NA('native_terminal'));
+  assert.deepEqual(result.questions.filter(q => ['native_terminal', 'mobile', 'desktop', 'terminal_ui'].includes(q.area)), []);
+  assert.deepEqual(result.carried_over, [{ key: 'native_terminal', answer: 'not-applicable', into: ['stack/mobile', 'stack/desktop', 'stack/terminal_ui'] }]);
+  assert.match(summary(result, '/synthetic'), /^carried over: 1 .*\n {2}decisions\.native_terminal \(not-applicable\): still answers stack\/mobile, stack\/desktop, stack\/terminal_ui; move it there$/m);
+  // A new area with a record of its own keeps it, and the old answer covers the rest.
+  assert.deepEqual(decided(`${NA('native_terminal')}  desktop:\n    choice: electron\n    reason: "synthetic"\n`).carried_over[0].into, ['stack/mobile', 'stack/terminal_ui']);
+});
+
+test('a carried answer reads exactly as the same answer recorded under each new area', () => {
+  const files = { 'package.json': { dependencies: { expo: '^57.0.0', electron: '^40.0.0' } } };
+  const asked = yaml => scan(repo({ ...files, 'eng.config.yml': `decisions:\n${yaml}` }), CATALOGUE).questions;
+  assert.deepEqual(asked(NA('native_terminal')), asked(['mobile', 'desktop', 'terminal_ui'].map(NA).join('')));
+});
+
+test('a pick, a missing reason or a half-answered new area is ambiguous and still drifts', () => {
+  for (const yaml of [
+    '  native_terminal:\n    choice: rune\n    reason: "synthetic"\n',
+    '  native_terminal:\n    choice: outside-catalogue\n    using: "SyntheticKit"\n    reason: "synthetic"\n',
+    '  native_terminal:\n    choice: not-applicable\n',
+    `${NA('native_terminal')}  desktop:\n    choice: electron\n`,
+  ]) {
+    const result = decided(yaml);
+    assert.deepEqual([drift(result), result.carried_over], [['native_terminal'], []], yaml);
+  }
+});
+
+test('a renamed key carries its whole valid record; with the new key also recorded, or an unknown pick, it drifts', () => {
+  const pick = (key, choice) => `  ${key}:\n    choice: ${choice}\n    reason: "synthetic"\n`;
+  const at = result => result.questions.filter(q => /runners/.test(q.area)).map(q => q.kind);
+  const carried = decided(pick('runners', 'self-hosted'));
+  assert.deepEqual([at(carried), carried.carried_over], [[], [{ key: 'runners', answer: 'self-hosted', into: ['delivery/ci_runners'] }]]);
+  assert.ok(at(decided(pick('runners', 'self-hosted') + pick('ci_runners', 'self-hosted'))).includes('drift'));
+  assert.ok(at(decided(pick('runners', 'no-such-option'))).length > 0);
+});
+
+test('a folded key is quiet once its area is answered and lists every old pick, and drifts until then', () => {
+  const sweep = '  garbage_collection:\n    choice: golden-principle-sweep\n    reason: "synthetic"\n';
+  const codebase = ids => `  codebase:\n    choices: [${ids}]\n    reason: "synthetic"\n    reviewed_epoch: 2\n`;
+  assert.deepEqual(drift(decided(sweep)), ['garbage_collection']);
+  assert.deepEqual(drift(decided(sweep + codebase('repo-walls-ratchets'))), ['garbage_collection'], 'the old pick is not listed yet');
+  const done = decided(sweep + NA('state_machines') + codebase('repo-walls-ratchets, golden-principle-sweep'));
+  assert.deepEqual([drift(done), done.carried_over.map(c => c.key)], [[], ['garbage_collection', 'state_machines']]);
+  // Each old key is judged on its own: an unfinished one drifts and does not hold back a finished one.
+  const half = decided(sweep + NA('state_machines') + codebase('repo-walls-ratchets'));
+  assert.deepEqual([drift(half), half.carried_over.map(c => c.key)], [['garbage_collection'], ['state_machines']]);
+  // Two outside-catalogue records may name different tools, so the new one never stands for the old.
+  const outside = (key, using) => `  ${key}:\n    choice: outside-catalogue\n    using: "${using}"\n    reason: "synthetic"\n`;
+  assert.deepEqual(drift(decided(outside('state_machines', 'SyntheticCharts') + outside('codebase', 'SyntheticChecklist'))), ['state_machines']);
+});
+
+// Release rule (0.66.0): every area id a release has shipped is still an area, or has a carry-over entry in lib/scan.mjs
+// naming the live areas its answer goes to. A new area is added here in the release that ships it.
+const SHIPPED = `
+  agent_sandboxes agent_surface agent_workflow ai_llm app_config auth backend billing boundaries business_logic
+  check ci_gate ci_runners codebase crons data database data_shape delivery_roles desktop edge email
+  environments errors feature_flags garbage_collection hosting human_review install_shape language mobile
+  native_terminal notifications object_storage observability olap package_manager pre_prod_gates
+  product_analytics prose queues release_cutting research_tools reversibility review_triage runners search
+  secrets security state_machines static_analysis system_of_record terminal_ui test_policy tool_manager
+  upstream_brain verification web_ui
+`.trim().split(/\s+/);
+test('a release that retires, splits or renames an area ships its carry-over map', () => {
+  const live = CATALOGUE.areas.map(area => area.id);
+  assert.deepEqual(live.filter(id => !SHIPPED.includes(id)), [], 'a new area: add it to SHIPPED');
+  assert.deepEqual(SHIPPED.filter(id => !live.includes(id)).sort(), Object.keys(CARRY_OVER).sort(), 'a key that is gone needs an entry in RENAMED_AREAS, FOLDED_AREAS or SPLIT_AREAS');
+  for (const [key, into] of Object.entries(CARRY_OVER))
+    assert.ok(into.length && into.every(id => live.includes(id)), `${key} goes to live areas: ${into}`);
+});

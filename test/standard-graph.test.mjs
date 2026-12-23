@@ -9,7 +9,7 @@ const graphs = Object.fromEntries(DOMAINS.map(domain => [domain, readDomain(FILE
 
 const STATES = ['default', 'proven', 'experimental', 'superseded', 'rejected'];
 const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
+const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'advisories', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 
 const isText = value => typeof value === 'string' && value.trim() !== '';
 const isUrl = value => typeof value === 'string' && /^https:\/\/[^\s]+$/.test(value);

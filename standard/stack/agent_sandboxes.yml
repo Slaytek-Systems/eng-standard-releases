@@ -56,7 +56,7 @@ options:
       llms_txt: "https://developers.cloudflare.com/dynamic-workers/llms.txt"
     recheck_when: "Code Mode drops its experimental label and Dynamic Workers reach general availability."
   - id: psychoscript
-    name: "psychoscript (0.20.0): a confined, resumable JavaScript interpreter for model-authored code."
+    name: "psychoscript (0.21.0): a confined, resumable JavaScript interpreter for model-authored code."
     state: experimental
     when: >-
       The product runs JavaScript a model or user wrote, against host functions the server picks.
@@ -69,7 +69,7 @@ options:
       enough evidence yet to make it a default: no app has compared it with TanStack AI's isolate drivers on a
       real tool-calling loop.
     signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics; 20 Dec 2026: npm psychoscript 0.20.0 (13 Dec 2026) and README"
+      source: "Research 8 Dec 2026: 5-org frontier forensics; 23 Dec 2026: npm psychoscript 0.21.0 (23 Dec 2026), README and release notes"
     pointers:
       docs:
         - "https://github.com/anomalyco/psychoscript"

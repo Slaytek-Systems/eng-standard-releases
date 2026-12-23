@@ -333,7 +333,7 @@ test('the refresh is detached: a slow check never delays the run', () => {
   assert.equal(fs.existsSync(cachePath(t)), false, 'the parent did not wait for the child');
 });
 
-test('the eng-standard checkout prints no notice, and the chosen eng runs with its own pre-0.29 notice off', () => {
+test('an eng-standard checkout as new as the newest installed release prints no notice, and the chosen eng runs with its own pre-0.29 notice off', () => {
   const t = world(['0.24.10']);
   setCache(t, { latest: '0.30.1' });
   write(path.join(t.root, '0.24.10/bin/eng.mjs'), 'console.log(process.env.ENG_NO_UPDATE_CHECK);\n');
@@ -342,4 +342,21 @@ test('the eng-standard checkout prints no notice, and the chosen eng runs with i
   write(path.join(t.repo, 'package.json'), '{\n  "name": "@slayteksystems/eng-standard",\n  "version": "0.30.0"\n}\n');
   fakeEng(path.join(t.repo, 'bin/eng.mjs'), 'own checkout');
   assert.deepEqual(t.run(['scan'], t.repo, LAUNCHER, NOTIFY), { code: 0, out: 'own checkout scan', err: '' });
+});
+
+test('an eng-standard checkout older than the newest installed release still runs itself, and says so in one stderr line', () => {
+  const t = world(['0.30.9', '0.30.10', '1.2.0']);
+  fakeEng(path.join(t.repo, 'bin/eng.mjs'), 'own checkout');
+  const checkout = version => write(path.join(t.repo, 'package.json'), JSON.stringify({ name: '@slayteksystems/eng-standard', version }));
+  const line = 'eng: this eng-standard checkout is 0.30.9, older than the installed 0.30.10, so its catalogue is out of date — pull it, or run eng from outside it';
+  checkout('0.30.9');
+  // --version too: that number is the one a reader takes for the newest.
+  for (const arg of ['scan', '--version']) assert.deepEqual(t.run([arg], t.repo, LAUNCHER, NOTIFY), { code: 0, out: `own checkout ${arg}`, err: line });
+  assert.deepEqual(t.run(['--launcher-pick'], t.repo, LAUNCHER, NOTIFY), { code: 0, out: `checkout\t${path.join(fs.realpathSync(t.repo), 'bin/eng.mjs')}`, err: '' });
+  for (const quiet of [{ ENG_NO_UPDATE_NOTIFIER: '1' }, { ...NOTIFY, CI: 'true' }, { ...NOTIFY, CI: '1' }]) assert.equal(t.run(['scan'], t.repo, LAUNCHER, quiet).err, '');
+  for (const version of ['0.30.10', '0.31.0', undefined, 7, '0.30.9; echo x']) {
+    checkout(version);
+    assert.deepEqual(t.run(['scan'], t.repo, LAUNCHER, NOTIFY), { code: 0, out: 'own checkout scan', err: '' }, String(version));
+  }
+  assert.equal(t.calls(), '', 'the launcher called no gh, npm or curl');
 });

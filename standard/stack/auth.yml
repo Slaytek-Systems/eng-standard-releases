@@ -24,6 +24,17 @@ options:
       take over the account until 0.0.98 (GHSA-hmvv-g278-4x95), and an app with a password provider lets an attacker guess passwords past the
       sign-in rate limit until 0.0.99 (GHSA-8294-qrgq-r2pw); v2 has neither flaw. A SvelteKit client is undocumented, so
       trial it before relying on it.
+    advisories:
+      - id: GHSA-hmvv-g278-4x95
+        package: "@convex-dev/auth"
+        severity: critical
+        ranges: [{ introduced: "0.0.25", fixed: "0.0.98" }]
+        condition: only with email or phone verification codes (OTP sign-in, or Password with verify or reset)
+      - id: GHSA-8294-qrgq-r2pw
+        package: "@convex-dev/auth"
+        severity: critical
+        ranges: [{ introduced: "0.0.0", fixed: "0.0.99" }]
+        condition: only with a password provider
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (@convex-dev/auth 2.1.0 on npm, 19 Nov 2026)"
     pointers:
@@ -83,6 +94,14 @@ options:
           the beta line. 1.7.16 stops new unverified numbers but keeps old ones, so also clear every saved number
           whose `phoneNumberVerified` is not true; those users add their number again.
       verified_on: "2026-12-22"
+    advisories:
+      - id: GHSA-q747-mqgr-4gh7
+        package: better-auth
+        severity: high
+        ranges:
+          - { introduced: "0.4.12-beta.7", fixed: "1.7.16" }
+          - { introduced: "1.8.0-beta.0", fixed: "1.8.0-beta.5" }
+        condition: only with the phone-number plugin; also clear saved numbers nobody verified
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026); GHSA-q747-mqgr-4gh7 read 22 Dec 2026"
     pointers:

@@ -19,7 +19,8 @@ const DIR = path.join(ROOT, 'skills/eng-mechanic');
 // 0.57.0 said outside-catalogue is for a tool the catalogue lacks, never a folder layout: brownfield.md 208 to 209.
 // It also had greenfield record every fitting adopted verification default (greenfield.md 150 to 154), and brownfield
 // reopen a contradicted record and refuse to keep a tool that breaks its how.contract (brownfield.md 209 to 213), then said a reason after `--` on a suppression counts (213 to 214).
-const BUDGET = { 'SKILL.md': 130, 'greenfield.md': 154, 'brownfield.md': 214 };
+// 0.66.0 added the advisories: block, read first and checked against its condition: SKILL.md 130 to 132.
+const BUDGET = { 'SKILL.md': 132, 'greenfield.md': 154, 'brownfield.md': 214 };
 const names = fs.readdirSync(DIR).sort();
 const read = name => fs.readFileSync(path.join(DIR, name), 'utf8');
 const all = names.map(name => [name, read(name)]);
