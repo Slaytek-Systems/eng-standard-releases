@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { collectFacts, questions } from '../lib/scan.mjs';
 import { loadCatalogue } from '../lib/catalogue.mjs';
+import { engIn } from './support/eng-cli.mjs';
 import { forAll } from './support/property.mjs';
 
 // Synthetic public recipients, correctly encoded (Bech32 checksum, SSH wire format) over counting bytes; no key exists.
@@ -26,6 +27,7 @@ const SSH_BROKEN = ["ssh-rsa AAAAB3NzaC1yc2EAAAABgAAAAIIAxQMKERgfJi00O0JJUFdeZWx
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const ENG = path.join(ROOT, 'bin/eng.mjs');
 const CATALOGUE = loadCatalogue();
+const eng = engIn(CATALOGUE);
 const TMP = [];
 after(() => { for (const dir of TMP) fs.rmSync(dir, { recursive: true, force: true }); });
 const HOME = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-home-'));
@@ -134,14 +136,16 @@ test('dotenv files are presence only: named, never opened, never a question, sym
   assert.deepEqual(facts.stack.secrets, ['.env.schema']);
   const without = scratch({ '.env.schema': 'API_KEY=\n' });
   assert.deepEqual(questions(CATALOGUE, facts), questions(CATALOGUE, collectFacts(without)), 'a dotenv file never changes a question');
-  for (const args of [['scan'], ['scan', '--json'], ['scan', '--rethink', '--all-pointers']]) {
+  // Real processes, so a value written straight to either stream is seen too, not only what main() hands back.
+  const [report] = [['scan'], ['scan', '--json'], ['scan', '--rethink', '--all-pointers']].map(args => {
     const r = spawnSync(process.execPath, [ENG, ...args], { cwd: dir, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!r.stdout.includes(MARK) && !r.stderr.includes(MARK), `eng ${args.join(' ')} prints no value`);
-  }
-  assert.match(spawnSync(process.execPath, [ENG, 'scan'], { cwd: dir, encoding: 'utf8' }).stdout,
+    return r;
+  });
+  assert.match(report.stdout,
     /; secrets \.env\.schema; env files \.env, \.env\.keys, \.env\.local, \.env\.production \(names only\)$/m);
-  assert.match(spawnSync(process.execPath, [ENG, 'scan'], { cwd: scratch(), encoding: 'utf8' }).stdout, /^stack: .*; infra none$/m,
+  assert.match(eng(scratch(), 'scan').stdout, /^stack: .*; infra none$/m,
     'a repo with neither prints the stack line as before');
 });
 

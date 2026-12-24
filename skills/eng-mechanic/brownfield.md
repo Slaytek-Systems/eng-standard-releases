@@ -8,8 +8,7 @@ decisive end state backed by numbers you measured, in landing order. A plan some
 - **Calls, not patches.** A call changes where something lives, who owns it, or what model the code runs on. "Rename
   this", "add a null check", "split this file" and lint findings are never a headline: only evidence under a call, or nothing.
 - **The evidence sets the count.** Usually 3 to 7 calls; one is right when one change resolves the evidence. Never add
-  a call to fill a quota; more than 7 means you are listing findings. Grouping 5 to 8 related differing default
-  areas under one architectural call is expected, so the verdict stays 3 to 7 calls and under about 3,000 words.
+  a call to fill a quota; more than 7 means you are listing findings: group related differing default areas under one.
 - **Decisive.** Each call states one end state. "They are bets, not options." No menus, no "consider".
 - **Measured.** Every claim has a count, a `path:line` or a `git log` figure you re-measured yourself; an earlier number is a lead.
 - **Two tiers.** Never pitch a stack rewrite at the weight of a security fix.
@@ -21,7 +20,6 @@ decisive end state backed by numbers you measured, in landing order. A plan some
     `choice: outside-catalogue` with `using:` only for a tool the catalogue lacks; a layout no option names records nothing.
     Make it a call only when a `migrate_when` trigger fired, measured pain argues for it, or the owner asks. Any other
     `rejected` option in use is a Tier 2 removal call, never a keep.
-  - Greenfield repos and net-new modules take the default pick at full strength.
 
 ## Diagnostic instincts
 
@@ -46,12 +44,10 @@ decisive end state backed by numbers you measured, in landing order. A plan some
    the repo runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
    and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call,
    and a *Traps checked* line naming the file that causes it (the script or workflow passing a flag, the env file).
-   Where the harness can delegate, the sweeps may run as parallel read-only helpers.
 3. **Failure modes.** `eng catalogue --failures`; grade every entry wall, ratchet, prose-only or uncovered, with evidence.
 4. **Synthesis, then a second read.** Write the document (step 5), then reread it fresh and read-only: no *Record as-is*
    line overclaims, every failure mode has a row, and every installed tool with `how:` has a *Traps checked* line.
 
-Each `migrate` or `drift` question is a candidate call or evidence; in an `undecided` area the code decides what is true.
 **Record as-is only on a full match.** An undecided area goes under *Record as-is in `eng.config.yml`* only when the
 code, layout and enforcement already satisfy a default or proven option's `name` and its `how.contract` where it has
 one, never because its `when` fits. A flat `src/convex/` is not `verification/boundaries/single-convex-app-layout`, which needs `apps/web`,
@@ -81,6 +77,7 @@ line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each sch
 | Domain shape | Flat folders by file count, largest modules by lines, exported functions with no caller, status flags patched from many places |
 | Process bloat | Files under `docs/`, agent and harness folders, `AGENTS.md` lines with no observed failure behind them or that a check could enforce, its commit count, the most-changed files in `git log` |
 | Verification wiring | Which tests and e2e suites CI actually runs; checks that pin a count instead of a behaviour; for each repo-owned wall, the fixture or test that shows it fail, or none (then its call's first proof step plants a violation and watches the wall fail) |
+| CI and loop work | From run history that already exists, never a benchmark loop: **Cash** (billed minutes and their price), **Capacity** (summed job-minutes, CPU-seconds and peak RAM per run) and **Wait** (median minutes from push to verdict). With no history, write "CI cost unmeasured". Minutes a past run took are a measurement and belong in the report; how long a call will take to build is an estimate and does not |
 | Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), ratchet (a wall on every new line beside a tracked legacy baseline that only shrinks, such as the scan's `ratchet baselines`, with the check that rejects growth seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. In a read-only audit, a committed test that makes the growth check fail (cited `path:line`) counts as seen to fail. Every uncovered one lands in a call or under **Stop now** |
 | Dead references | Commands, scripts or tools the docs name that no longer exist |
 | Verification loop | The scan's `pstack:` line: repo `verify-*` and formal verify skills, and whether a schedule runs them and `maintain-verification-skill`. Open each skill and check its feature map against the app's current routes and commands |
@@ -132,6 +129,9 @@ Every call has:
   `in-place`, or `parallel rebuild + parity swap` (build the clean replacement beside the legacy code with PStack and
   the repo's verification skill, prove full parity, then cut over and delete the legacy code in one wave).
 - **Proof gate** (when the call is a bet). The smallest build that proves it first, and the only allowed retreat.
+  A performance call also needs all of these: its step is at least 25% of the loop; it saves at least 2 minutes of median
+  wait or $50/mo; it pays back 3 times its cost, counted in runs; and planted bugs still fail the checks after it.
+  Make at most one per audit unless the owner asks for more. "No breakthrough found" is a valid result.
 
 ## 4. Sequence: order by what makes the next call cheaper
 
@@ -141,7 +141,8 @@ Every call has:
 3. **Models with ownership.** Error, effect and domain models convert in the change that moves each module, once.
 4. **UI and framework ports last**, so a port never carries code that is about to die.
 
-Each step deletes what it replaces in the same wave. No compatibility layer outlives the step that made it.
+**Slow CI or a slow loop** is a Tier 2 call, after every Tier 1 one. Take the first that works: delete the work, stop
+repeating it, use the native tool's feature, compress tests (planted bugs still fail), replace the tool, buy a faster runner.
 
 ## 5. Deliver: this template, with the verdict under 200 words and the whole document under about 3,000
 
@@ -203,12 +204,11 @@ settled picks only on contrary measurements.
 > ## Call 2 (Tier 2). Postgres owns every invoice. The search index becomes a copy that one writer rebuilds.
 >
 > **End state.** An invoice is one Postgres row. One worker writes the search index from it and nothing else writes
-> the index. You can drop the index and rebuild it. `billing-sync` and both reconciliation crons are gone.
+> the index. `billing-sync` and both reconciliation crons are gone.
 >
 > **Why.** Invoices have three writers now: `api/` (9 update sites), `worker/` (4) and `billing-sync/` (6), found
-> with `rg -c "invoices.update"`. Two checkout handlers read status from the index, not the database
-> (`api/src/pay.ts:40-52`, `api/src/refund.ts:18-27`). The reconciliation job exists because those copies diverge. It
-> has 31 of the repo's last 400 commits. The catalogue rejects `stack/system_of_record/two-stores-shared-ownership`.
+> with `rg -c "invoices.update"`. One checkout handler reads status from the index, not the database
+> (`api/src/pay.ts:40-52`). The catalogue rejects `stack/system_of_record/two-stores-shared-ownership`.
 >
 > **Kills.** `billing-sync/` (2,140 lines), two crons, the `invoice_conflicts` table. **Blast radius & mode.** 19 update
 > sites in 3 services; in-place, after Call 1 deletes the dead admin service.

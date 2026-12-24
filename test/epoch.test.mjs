@@ -10,10 +10,12 @@ import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { collectFacts, questions, scan, summary } from '../lib/scan.mjs';
 import { loadCatalogue, parseDomain, FILES } from '../lib/catalogue.mjs';
+import { engIn } from './support/eng-cli.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const ENG = path.join(ROOT, 'bin/eng.mjs');
 const CATALOGUE = loadCatalogue();
+const eng = engIn(CATALOGUE);
 const TMP = [];
 after(() => { for (const dir of TMP) fs.rmSync(dir, { recursive: true, force: true }); });
 const HOME = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-home-'));
@@ -44,6 +46,7 @@ const shifted = (epoch, shifts) => ({
 });
 const EPOCH_3 = shifted(3, SHIFTS);
 const EPOCH_2 = shifted(2, SHIFTS.slice(0, 1));
+const EPOCH_1 = shifted(1, []);
 
 // 0.56.0 adds options for tools repos recorded as outside-catalogue, so these areas wake outside-catalogue records only.
 const SHIFTED_0560 = ['stack/language', 'stack/package_manager', 'verification/static_analysis', 'verification/verification',
@@ -53,8 +56,8 @@ test('0.56.0 raises seven areas to epoch 2, each waking only outside-catalogue r
   for (const where of SHIFTED_0560) {
     const [domain, id] = where.split('/');
     const area = CATALOGUE.areas.find(a => a.domain === domain && a.id === id);
-    assert.equal(area.epoch, 2, `${where}: epoch`);
-    assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.56.0', ['outside-catalogue']]], `${where}: shift`);
+    assert.equal(area.epoch, SHIFTED_0670.includes(where) ? 3 : 2, `${where}: epoch`);
+    assert.deepEqual(area.shifts.slice(0, 1).map(s => [s.release, s.wakes]), [['0.56.0', ['outside-catalogue']]], `${where}: shift`);
   }
   // 0.63.0 scopes the four Python shifts (language, package_manager, static_analysis, verification) to a Python repo.
   const python = { 'pyproject.toml': '[project]\nname = "synthetic"\n' };
@@ -127,6 +130,38 @@ const SHIFTED_0600 = ['stack/billing', 'stack/object_storage', 'stack/queues', '
 // 0.64.0 split stack/agent_surface's one pick into a checklist, so its shift wakes only the old pick.
 const SHIFTED_0640 = ['stack/agent_surface'];
 
+// 0.67.0 re-cut the `when` lines in three areas, so each shift wakes only the pick that a repo could now have wrong.
+const SHIFTED_0670 = ['delivery/product_analytics', 'stack/web_ui', 'verification/verification'];
+
+test('0.67.0 re-cuts when lines in three areas, waking PostHog, React and e2e-runner records and no other', () => {
+  const lastShift = where => {
+    const area = CATALOGUE.areas.find(a => `${a.domain}/${a.id}` === where);
+    return [area.epoch, area.shifts.length, area.shifts.at(-1).release, area.shifts.at(-1).wakes];
+  };
+  assert.deepEqual(SHIFTED_0670.map(lastShift), [[3, 2, '0.67.0', ['posthog-first-party-proxy']], [2, 1, '0.67.0', ['react-vite-tanstack']],
+    [3, 2, '0.67.0', ['e2e-runner']]]);
+  const kinds = (area, record) => questions(CATALOGUE, collectFacts(scratch(config({ [area]: { reason: 'measured on one synthetic app', ...record } }))))
+    .filter(q => q.area === area).map(q => q.kind);
+  const ASKED = ['revisit'], QUIET = [];
+  for (const [area, record, expected] of [
+    ['product_analytics', { choice: 'posthog-first-party-proxy', reviewed_epoch: 2 }, ASKED],
+    ['product_analytics', { choice: 'posthog-first-party-proxy', reviewed_epoch: 3 }, QUIET],
+    ['product_analytics', { choice: 'umami', reviewed_epoch: 2 }, QUIET],
+    ['product_analytics', { choice: 'outside-catalogue', using: 'Plausible', reviewed_epoch: 2 }, QUIET],
+    ['product_analytics', { choice: 'not-applicable' }, QUIET],
+    ['web_ui', { choice: 'react-vite-tanstack' }, ASKED],
+    ['web_ui', { choice: 'react-vite-tanstack', reviewed_epoch: 2 }, QUIET],
+    ['web_ui', { choice: 'sveltekit' }, QUIET],
+    ['web_ui', { choice: 'astro' }, QUIET],
+    ['web_ui', { choice: 'outside-catalogue', using: 'Vue' }, QUIET],
+    ['web_ui', { choice: 'not-applicable' }, QUIET],
+    ['verification', { choices: ['effect-vitest-e2e', 'e2e-runner'], reviewed_epoch: 2 }, ASKED],
+    ['verification', { choices: ['effect-vitest-e2e', 'e2e-runner'], reviewed_epoch: 3 }, QUIET],
+    ['verification', { choices: ['effect-vitest-e2e'], reviewed_epoch: 2 }, QUIET],
+    ['verification', { choices: ['pytest-hypothesis'], reviewed_epoch: 2 }, QUIET],
+  ]) assert.deepEqual(kinds(area, record), expected, `${area}: ${JSON.stringify(record)}`);
+});
+
 test('0.64.0 raises stack/agent_surface to epoch 2, waking only cli-json-codemode-mcp', () => {
   const area = CATALOGUE.areas.find(a => a.domain === 'stack' && a.id === 'agent_surface');
   assert.equal(area.epoch, 2);
@@ -138,8 +173,8 @@ test('0.60.0 raises six areas to epoch 2, each waking only outside-catalogue rec
   for (const where of SHIFTED_0600) {
     const [domain, id] = where.split('/');
     const area = CATALOGUE.areas.find(a => a.domain === domain && a.id === id);
-    assert.equal(area.epoch, 2, `${where}: epoch`);
-    assert.deepEqual(area.shifts.map(s => [s.release, s.wakes]), [['0.60.0', ['outside-catalogue']]], `${where}: shift`);
+    assert.equal(area.epoch, SHIFTED_0670.includes(where) ? 3 : 2, `${where}: epoch`);
+    assert.deepEqual(area.shifts.slice(0, 1).map(s => [s.release, s.wakes]), [['0.60.0', ['outside-catalogue']]], `${where}: shift`);
   }
   const ask = record => questions(CATALOGUE, collectFacts(scratch(config({ tool_manager: record })))).filter(q => q.area === 'tool_manager');
   const outside = { choice: 'outside-catalogue', using: 'asdf', reason: 'pins runtimes', reviewed_epoch: 1, reviewed_on: '2026-12-01' };
@@ -153,7 +188,7 @@ test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, eac
     if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
     if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
     if (area.domain === 'stack' && area.id === 'data') continue;
-    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600, ...SHIFTED_0640].includes(`${area.domain}/${area.id}`)) continue;
+    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600, ...SHIFTED_0640, ...SHIFTED_0670].includes(`${area.domain}/${area.id}`)) continue;
     assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
     assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
   }
@@ -269,9 +304,9 @@ test('the loader checks epoch, shifts and wakes, and refuses a deleted or unorde
   const files = { ...FILES, stack: path.join(dir, 'stack') };
   fs.cpSync(FILES.stack, files.stack, { recursive: true });
   const raw = YAML.parse(fs.readFileSync(path.join(files.stack, 'web_ui.yml'), 'utf8'));
-  raw.epoch = 2;
+  raw.epoch = 3;
   fs.writeFileSync(path.join(files.stack, 'web_ui.yml'), YAML.stringify(raw));
-  assert.throws(() => loadCatalogue(files), /stack\/web_ui\.yml: stack\.areas\.web_ui\.shifts is not a list of 1/);
+  assert.throws(() => loadCatalogue(files), /stack\/web_ui\.yml: stack\.areas\.web_ui\.shifts is not a list of 2/);
 });
 
 test('an unstamped record on an epoch-2 area is one revisit question with its shift, and a stamp clears it', () => {
@@ -289,8 +324,8 @@ test('an unstamped record on an epoch-2 area is one revisit question with its sh
   const stamped = { ...record, reviewed_epoch: 2, reviewed_on: '2027-01-04' };
   const quiet = questions(EPOCH_2, collectFacts(scratch(config({ web_ui: stamped }))));
   assert.equal(quiet.filter(x => x.area === 'web_ui').length, 0, 'the stamp answers the shift');
-  // The same stamped record against today's epoch-1 catalogue is drift: the record is ahead of this eng.
-  const ahead = find(questions(CATALOGUE, collectFacts(scratch(config({ web_ui: stamped })))), 'web_ui', 'drift');
+  // The same stamped record against an epoch-1 catalogue is drift: the record is ahead of this eng.
+  const ahead = find(questions(EPOCH_1, collectFacts(scratch(config({ web_ui: stamped })))), 'web_ui', 'drift');
   assert.match(ahead.note, /reviewed_epoch 2 is ahead of this eng's epoch 1 for stack\/web_ui: update eng \(docs\/lifecycle\.md\) or fix the record/);
   assert.deepEqual(ahead.recorded, { choice: 'astro', reason: record.reason, reviewed_epoch: 2, reviewed_on: '2027-01-04' });
 });
@@ -505,17 +540,17 @@ test('--rethink groups every reasoned record beside the default options, and cha
   const cli = spawnSync(process.execPath, [ENG, 'scan', '--rethink', '--json'], { cwd: dir, encoding: 'utf8' });
   assert.equal(cli.status, 0, cli.stderr);
   assert.deepEqual(Object.keys(JSON.parse(cli.stdout).rethink), ['revisit', 'recheck_due', 'standing', 'not_applicable', 'settled']);
-  const plain = spawnSync(process.execPath, [ENG, 'scan', '--json'], { cwd: dir, encoding: 'utf8' });
+  const plain = eng(dir, 'scan', '--json');
   assert.equal(Object.hasOwn(JSON.parse(plain.stdout), 'rethink'), false, 'rethink only with --rethink');
-  assert.match(spawnSync(process.execPath, [ENG, 'scan', '--rethink'], { cwd: dir, encoding: 'utf8' }).stdout, /^rethink: /m);
-  assert.match(spawnSync(process.execPath, [ENG, 'scan', '--help'], { encoding: 'utf8' }).stdout, /--rethink/);
+  assert.match(eng(dir, 'scan', '--rethink').stdout, /^rethink: /m);
+  assert.match(eng(dir, 'scan', '--help').stdout, /--rethink/);
 });
 
 test('eng catalogue prints no epoch or shift line for an area at epoch 1, and both for prose at epoch 2', () => {
-  const plain = spawnSync(process.execPath, [ENG, 'catalogue', 'web_ui'], { encoding: 'utf8' });
+  const plain = spawnSync(process.execPath, [ENG, 'catalogue', 'boundaries'], { encoding: 'utf8' });
   assert.equal(plain.status, 0, plain.stderr);
   assert.doesNotMatch(plain.stdout, /epoch|shift \d/);
-  const prose = spawnSync(process.execPath, [ENG, 'catalogue', 'prose'], { encoding: 'utf8' });
+  const prose = eng(ROOT, 'catalogue', 'prose');
   assert.equal(prose.status, 0, prose.stderr);
   assert.match(prose.stdout, /^  prose: .* \(epoch 2\)$/m);
   assert.match(prose.stdout, /^    shift 2 \(0\.40\.0\): .* \(wakes short-agents-md\)$/m);

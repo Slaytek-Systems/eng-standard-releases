@@ -36,7 +36,7 @@ options:
           its own with `LanguageModel.make`.
       verified_on: "2026-12-20"
     signal:
-      source: "Research 20 Dec 2026: effect 4.2.1 package contents and exports, Effect 4.0 release notes and post"
+      source: "Research 20 Dec 2026: effect 4.2.1 package contents and exports, Effect 4.0 release notes and post. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://github.com/Effect-TS/effect/releases/tag/effect%404.0.0"

@@ -165,16 +165,21 @@ export function shimMarks(stdout) {
 
 // One shim record, from its log line or its marker. A status ending in `+` means the shim clipped the arguments to
 // MAX_LOGGED_ARGS bytes: what was cut (a trailing `--help`, say) is unknown, so the call keeps its exit code as `exit`
-// but gets status null and never earns credit.
+// but gets status null and never earns credit. A `!` after the status means eng itself could not run (see shimScript).
 export function record(status, args) {
-  const clipped = status.endsWith('+');
-  const exit = Number(clipped ? status.slice(0, -1) : status);
-  return clipped ? { status: null, exit, args, clipped: true } : { status: exit, args };
+  const [, code, broken, clipped] = /^(\d+)(!?)(\+?)$/.exec(status) ?? [];
+  const exit = Number(code);
+  return { ...(clipped ? { status: null, exit, args, clipped: true } : { status: exit, args }), ...(broken ? { setup: true } : {}) };
 }
+
+// How many eng calls a run made, how many failed, and how many of those failed because eng could not run at all. A usage
+// error (a wrong flag or option id, exit 2) is a failed call and no setup failure.
+export const engCallCounts = calls => ({ total: calls.length, failed: calls.filter(c => (c.exit ?? c.status) !== 0).length,
+  setup_failures: calls.filter(c => c.setup).length });
 
 // The shim markers in one command output, as records. A marker carries the same normalized, clipped args as a log line.
 function marksIn(output) {
-  return typeof output === 'string' ? [...output.matchAll(/\[eng-eval shim\] exit=(\d+\+?) args=([^\n]*)/g)].map(m => record(m[1], m[2])) : [];
+  return typeof output === 'string' ? [...output.matchAll(/\[eng-eval shim\] exit=(\d+!?\+?) args=([^\n]*)/g)].map(m => record(m[1], m[2])) : [];
 }
 
 const isEng = program => /^eng(?:\.mjs)?$/.test(path.basename(program));
@@ -457,15 +462,22 @@ export const MAX_LOGGED_ARGS = 4000;
 // The `eng` shim: it runs this repo's eng, then logs `<status>\t<args>\n` (newlines in the args as spaces). To a FIFO
 // it writes with `dd` in one non-blocking write: a full FIFO or one with no reader fails at once, never hangs the
 // agent's command. A plain log file is appended to. When the write fails, the shim reports the call on stderr.
+// eng answers 0, or 2 for a usage error (lib/cli.mjs). On any other status the shim asks for `eng --version`, which loads
+// every module eng has and reads no repo, from / and without the agent's NODE_OPTIONS. When that fails too, eng could not
+// run (a package that does not load, no Node, no eng.mjs), and the status is logged with a `!`.
 export function shimScript(log, fifo) {
   const write = fifo
     ? `dd of=${JSON.stringify(fifo)} oflag=nonblock conv=nocreat,notrunc bs=4096 count=1 iflag=fullblock status=none 2>/dev/null`
     : `cat 2>/dev/null >> ${JSON.stringify(log)}`;
+  const eng = `${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))}`;
   return `#!/bin/sh
-${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))} "$@"
+${eng} "$@"
 status=$?
+broken=
+case $status in 0|2) ;; *) (cd / && NODE_OPTIONS= ${eng} --version) >/dev/null 2>&1 || broken=! ;; esac
 clip=+
 n=$(printf '%s' "$*" | wc -c) && [ "$n" -le ${MAX_LOGGED_ARGS} ] 2>/dev/null && clip=
+clip=$broken$clip
 args=$(printf '%s' "$*" | tr '\\n' ' ' | head -c ${MAX_LOGGED_ARGS})
 printf '%s\\t%s\\n' "$status$clip" "$args" | ${write} || printf '${SHIM_MARK} exit=%s args=%s\\n' "$status$clip" "$args" >&2
 exit $status
@@ -531,6 +543,26 @@ function drain(fd) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+// Thrown by live() before the agent starts: eng does not run where the agent would run it, so the run proves nothing.
+export class SetupError extends Error {}
+
+// Runs the shipped `eng scan` and `eng catalogue --summary` through `run`, which starts a command exactly as the agent
+// is started (the same jail, mounts, PATH and folder), and throws SetupError when either fails. A node_modules that
+// links out of the repo works outside the jail and not inside it, so the message names one.
+function preflight(run, where) {
+  const failed = [['scan'], ['catalogue', '--summary']].flatMap(args => {
+    const r = run('eng', args);
+    if (!r.error && r.status === 0) return [];
+    const lines = (r.stderr ?? '').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith(SHIM_MARK));
+    return [`eng ${args.join(' ')}: ${r.error?.message ?? `exit ${r.status}`}${lines.length ? `, ${lines.find(l => /Error\b/.test(l)) ?? lines.at(-1)}` : ''}`];
+  });
+  if (!failed.length) return;
+  const modules = path.join(REPO, 'node_modules');
+  const target = fs.lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink() ? path.resolve(REPO, fs.readlinkSync(modules)) : null;
+  throw new SetupError(`eng does not run ${where}, so no agent was started: ${failed.join('; ')}`
+    + (target && !isInside(target, REPO) ? `. node_modules is a symlink to ${target}, outside this repo, and the jail does not follow it: run npm ci here` : ''));
+}
+
 // One live run: a temp copy of the fixture in an opaquely named temp folder, the repo's own `eng` shimmed first on PATH
 // (it logs each call's exit status and arguments outside the fixture), the mechanic skill copied beside it, and the agent
 // CLI started in the fixture folder. The harness never writes to this repo or $HOME. A custom command and the codex
@@ -581,6 +613,7 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
   // it, since its own sandbox cannot nest there. With the jail on and no working bubblewrap it does not run at all, and
   // a receipt refuses a codex trial that ran outside the jail. jail: false is for unit tests of the runner's plumbing.
   let jail = null, codexHome = null, run, reader = null;
+  let start = (cmd, args) => [cmd, args];
   const started = Date.now();
   // The login copy is made inside this try and removed by its finally, so no failure after it (the jail setup, the FIFO,
   // the agent, the FIFO cleanup) leaves a credential on disk.
@@ -601,12 +634,17 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
       env = { ...env, CODEX_HOME: codexHome };
       const args = [...spec.args];
       args[args.indexOf('-s') + 1] = 'danger-full-access';
-      spec = { ...spec, cmd: 'bwrap', args: [...jailArgs({ root, dir, write, tools: [agentFolder(codexBin)], writable: [codexHome] }), codexBin, ...args] };
+      const box = jailArgs({ root, dir, write, tools: [agentFolder(codexBin)], writable: [codexHome] });
+      start = (cmd, rest) => ['bwrap', [...box, cmd, ...rest]];
+      spec = { ...spec, cmd: codexBin, args };
       jail = 'bwrap';
     }
     if (fifo) { execFileSync('mkfifo', ['-m', '600', fifo]); reader = fs.openSync(fifo, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); }
     try {
-      run = spawnSync(spec.cmd, spec.args, { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
+      preflight((name, args) => spawnSync(...start(name, args), { cwd: dir, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 16 * 1024 * 1024 }), jailed ? 'inside the bwrap jail' : 'for the agent');
+      // The preflight's own calls are not the agent's.
+      if (reader !== null) drain(reader); else fs.rmSync(engLog, { force: true });
+      run = spawnSync(...start(spec.cmd, spec.args), { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
       if (reader !== null) fs.writeFileSync(engLog, drain(reader));
     } finally {
       // Node opens files close-on-exec, so the agent never held this descriptor. A shim that writes after this gets ENXIO
@@ -623,6 +661,7 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
   // recovered from the runner's events are kept apart and never graded.
   const markers = shimMarks(run.stdout ?? '');
   const engCalls = [...logged.map(c => ({ ...c, source: 'shim' })), ...markers.map(c => ({ ...c, source: 'marker' }))];
+  const engCounts = engCallCounts(engCalls);
   const recoveredEngCalls = spec.recover?.(run.stdout ?? '') ?? [];
   const toolLog = [...new Set(spec.toolLog(run.stdout ?? ''))];
   const ran = { model: spec.model(run.stdout ?? ''), effort: spec.effort };
@@ -646,9 +685,11 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
   // The evidence a later re-grade needs: every graded eng call (from the shim's log or its stderr markers, tagged by
   // source), the calls recovered from the runner's events (diagnostic, never graded), every command the runner
   // reported, what changed in the fixture, the fixture's path, the model and effort that ran, and the judge's verdicts.
-  fs.writeFileSync(path.join(root, 'evidence.json'), `${JSON.stringify({ engCalls, recoveredEngCalls, toolLog, changedFiles: changed, fixtureRoot: dir, ...ran,
+  fs.writeFileSync(path.join(root, 'evidence.json'), `${JSON.stringify({ engCalls, engCounts, recoveredEngCalls, toolLog, changedFiles: changed, fixtureRoot: dir, ...ran,
     judge: judgeRan && { runner: judgeRan.runner, model: judgeRan.model, verdicts: judgeRan.checked.verdicts } }, null, 2)}\n`);
   if (!output.trim() && scenario.track === 'A') problems.push('runner: no final message');
+  // eng could not run, so the agent worked without it or repaired it: the run did not test the shipped eng.
+  if (engCounts.setup_failures) problems.push(`setup: eng could not run in ${engCounts.setup_failures} of ${engCounts.total} eng call(s): ${engCalls.filter(c => c.setup).slice(0, 3).map(c => `eng ${c.args.slice(0, 80)}`).join(' | ')}`);
   // A command that runs `eng` by a path other than the shim's tested some other install, not this repo.
   const outside = engOutsideShim(toolLog, bin);
   if (outside.length) problems.push(`harness: the agent ran an eng outside the shim: ${outside.slice(0, 3).join(' | ')}`);
@@ -662,7 +703,7 @@ export function live(scenario, { runner = 'codex', cmd, model, effort, judgeRunn
   return {
     id: scenario.id, track: scenario.track, mode: 'live', runner, jail, ...ran, pass: graded.pass && problems.length === 0, problems, notes,
     checks: graded.checks, failed: graded.failed, verdicts: graded.verdicts ?? null, challenges: graded.challenges ?? [],
-    judge: judgeRan && { runner: judgeRan.runner, model: judgeRan.model }, changedFiles: changed, engCalls, recoveredEngCalls,
+    judge: judgeRan && { runner: judgeRan.runner, model: judgeRan.model }, changedFiles: changed, engCalls, engCounts, recoveredEngCalls,
     seconds: Math.round((Date.now() - started) / 1000), root, output,
   };
 }

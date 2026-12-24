@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.67.0 (24 Dec 2026)
+
+SvelteKit is now a default, for an app already on it and for a new embed, small owned app or app with a tight
+JS budget; `react-vite-tanstack` keeps new interactive product apps and apps already on React. `umami` and
+`posthog-first-party-proxy` now split on feature flags and managed experiments, since Umami has opt-in session replay.
+`e2e-runner` covers an app its users steer, not an HTTP API alone. A repo that recorded `react-vite-tanstack`,
+`posthog-first-party-proxy` or `e2e-runner` is asked once to check that its pick still fits. Defaults the maintainers do
+not yet run in production say so in `signal` (`--json`). Two failure modes are new: `runner-masking`, for more shards or
+a bigger runner hiding repeated work, and `redundant-ci-work`. The mechanic measures CI work from run history and tries
+the cheapest fix first.
+
 ## 0.66.0 (23 Dec 2026)
 
 `eng scan` now warns on installed versions a published advisory affects. An `advisories:` block prints first:

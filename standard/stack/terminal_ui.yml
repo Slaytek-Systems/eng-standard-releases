@@ -15,7 +15,7 @@ options:
       A CLI or OpenTUI app on Bun can ship as one native executable from `bun compile` (`stack/package_manager/bun`),
       with no runtime to install beside it.
     signal:
-      source: "Layer 6 decision (27 Nov 2026); split from stack/native_terminal in 0.65.0"
+      source: "Layer 6 decision (27 Nov 2026); split from stack/native_terminal in 0.65.0. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs: "https://opentui.com/"
       tooling: "https://effect.website/"

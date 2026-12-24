@@ -11,6 +11,7 @@ permissions: {}
 jobs:
   test:
     name: test
+    timeout-minutes: 20                                   # the slowest passing run took under 5
     runs-on: ubuntu-latest
     permissions:
       contents: read

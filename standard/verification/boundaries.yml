@@ -12,8 +12,8 @@ options:
       a web app with its own deployed server API.
     why: >-
       A fixed layout says where a file belongs: apps for web, server, mobile, desktop and marketing;
-      packages for contracts, shared, client runtime, db and ui; infra; a root oxlint plugin; scripts,
-      where every TypeScript file has a test; docs; and the eng config. Every agent and engineer then
+      packages for contracts, shared, client runtime, db and ui; infra; a root oxlint plugin; scripts;
+      docs; and the eng config. Every agent and engineer then
       places a file without reading prose. Boundaries written as lint rules fail the check when code
       imports across a wall, instead of relying on review to notice.
     signal:

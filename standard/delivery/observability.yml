@@ -47,7 +47,7 @@ options:
           per-event `failed` count. Pass `token` explicitly, since it does not read `AXIOM_TOKEN` itself.
       verified_on: "2026-12-12"
     signal:
-      source: "Layer 5 decision (27 Nov 2026)"
+      source: "Layer 5 decision (27 Nov 2026). Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://axiom.co/docs"

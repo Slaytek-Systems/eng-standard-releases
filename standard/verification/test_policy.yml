@@ -17,6 +17,19 @@ options:
       do not. T3 Code writes the keep bar down and counts the test declarations each pull request adds and
       removes, reporting on the pull request when the growth passes a threshold or a new test file appears. The
       count sees declarations, not new table rows or weak assertions. The count makes growth visible; the keep bar itself stays judgment that a reviewer applies.
+    how:
+      contract: >-
+        Count the test declarations each pull request adds and removes, and treat a pull request that removes more
+        than it adds as a good result once it shows parity: the bugs planted against the old tests still fail the
+        smaller suite.
+      traps:
+        - >-
+          T3 Code's `test-delta.cjs` comments only when the suite grows, so a pull request that deletes tests gets no
+          report: ask for its parity proof in review.
+        - >-
+          The count reads lines that start with `it` or `test`, so a row added to an `it.each` table, or a removed
+          assertion, does not move it.
+      verified_on: "2026-12-23"
     signal:
       source: "v0.40.0 failure-mode research (11 Dec 2026)"
     pointers:

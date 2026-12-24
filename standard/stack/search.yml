@@ -20,7 +20,7 @@ options:
       logical replication into a ParadeDB database on Postgres 17 or later), and its free edition is AGPL and
       single-node.
     signal:
-      source: "Research 20 Dec 2026: Postgres 19 text-search docs, pgvector 1.0.0 changelog, ParadeDB deploy docs and customers page"
+      source: "Research 20 Dec 2026: Postgres 19 text-search docs, pgvector 1.0.0 changelog, ParadeDB deploy docs and customers page. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://www.postgresql.org/docs/current/textsearch.html"

@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CODEX_DEFAULTS, CODEX_EFFORT, EFFORTS, assertWritable, dryRun, live, tempRoot, REPO } from '../evals/harness.mjs';
+import { CODEX_DEFAULTS, CODEX_EFFORT, EFFORTS, SetupError, assertWritable, dryRun, engCallCounts, live, tempRoot, REPO } from '../evals/harness.mjs';
 import { JUDGE_DEFAULTS, JUDGE_FOR, judge } from '../evals/judge.mjs';
 import { CALIBRATION, SCENARIOS } from '../evals/scenarios.mjs';
 import { RECEIPTS, receiptPath, receiptProblems, sanitize, surfaceHash, surfaceParts } from '../evals/surface.mjs';
@@ -136,7 +136,7 @@ export function buildReceipt({ hash, parts, opts, results, calibration, today = 
       runner: r.runner, jail: r.jail ?? null, model: r.model ?? null, effort: r.effort ?? null, judge: r.judge ? { runner: r.judge.runner, model: r.judge.model } : null,
       pass: r.pass, seconds: r.seconds, checks: r.checks, failed: r.failed, problems: r.problems, notes: r.notes, challenges: r.challenges,
       verdicts: (r.verdicts ?? []).map(v => ({ id: v.id, status: v.status, evidence_quote: v.evidence_quote.slice(0, 400), fixture_citations: v.fixture_citations })),
-      eng_calls: r.engCalls.map(c => c.args), changed_files: r.changedFiles })) })),
+      eng_calls: r.engCalls.map(c => c.args), eng_call_counts: engCallCounts(r.engCalls), changed_files: r.changedFiles })) })),
     calibration: calibration.map(({ judge: j, ...c }) => ({ ...c, judge: j ? { runner: j.runner, model: j.model } : null })),
   };
   return sanitize(receipt, live.map(r => r.root));
@@ -204,8 +204,15 @@ export function main(argv = process.argv.slice(2), out = console) {
   const results = [];
   for (const scenario of chosen)
     for (let trial = 0; trial < (opts.dryRun ? 1 : opts.trials); trial++) {
-      const result = opts.dryRun ? dryRun(scenario) : live(scenario, { runner: opts.runner, cmd: opts.cmd, model: opts.model, effort: opts.effort,
-        judgeRunner: opts.judge, judgeModel: opts.judgeModel, timeoutMs: opts.timeout * 60 * 1000 });
+      let result;
+      try {
+        result = opts.dryRun ? dryRun(scenario) : live(scenario, { runner: opts.runner, cmd: opts.cmd, model: opts.model, effort: opts.effort,
+          judgeRunner: opts.judge, judgeModel: opts.judgeModel, timeoutMs: opts.timeout * 60 * 1000 });
+      } catch (e) {
+        if (!(e instanceof SetupError)) throw e;
+        out.error(`eval-mechanic: refused: ${e.message}`);
+        return 1;
+      }
       results.push(result);
       if (!opts.json) {
         const tag = result.pass ? 'PASS' : result.challenges?.length ? 'ADJUDICATE' : 'FAIL';

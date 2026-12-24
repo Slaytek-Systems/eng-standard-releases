@@ -28,7 +28,7 @@ options:
       or e2e tests, and a teardown before promotion to production. A temporary preview limits how long
       extra infrastructure runs, and it catches config and integration failures that a container cannot.
     signal:
-      source: "Matt Slager, 5 Dec 2026"
+      source: "Matt Slager, 5 Dec 2026. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs: "https://docs.railway.com/environments"
     recheck_when: "Not stated in the catalogue."
@@ -41,7 +41,7 @@ options:
       staging, then a canary or blue-green rollout that limits how many users a failure reaches. Persistent
       staging and overlapping rollout capacity add cost, which only those stakes justify.
     signal:
-      source: "Matt Slager, 5 Dec 2026"
+      source: "Matt Slager, 5 Dec 2026. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"

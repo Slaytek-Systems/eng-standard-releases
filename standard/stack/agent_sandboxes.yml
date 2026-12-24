@@ -20,7 +20,7 @@ options:
       outside the VM, though its docs do not name the hypervisor. Gondolin runs local micro-VMs with
       programmable network and file system control, and calls itself experimental.
     signal:
-      source: "Research 20 Dec 2026: Firecracker site, AWS Lambda MicroVMs launch post and regions note, Boat isolation docs, Gondolin 0.15.0 README"
+      source: "Research 20 Dec 2026: Firecracker site, AWS Lambda MicroVMs launch post and regions note, Boat isolation docs, Gondolin 0.15.0 README. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://firecracker-microvm.github.io/"
@@ -64,7 +64,9 @@ options:
       psychoscript compiles JavaScript to bytecode and runs it on an interpreter with no file system, network,
       process or timers, so a program reaches the outside world only through the host functions the caller
       passes in. A suspended run serialises to bytes and resumes in the same or another process, so a long
-      model-authored program survives a restart. The limits default to none, so the host must set `timeoutMs`
+      model-authored program survives a restart on a build with the same snapshot format, opcodes and built-ins (not
+      just the same package version); any other build refuses it with a `SnapshotError`, so finish suspended runs
+      before upgrading. The limits default to none, so the host must set `timeoutMs`
       and `maxOutputBytes` before running code it does not trust; it needs Node 24 or Bun 1.4 or later. Not
       enough evidence yet to make it a default: no app has compared it with TanStack AI's isolate drivers on a
       real tool-calling loop.

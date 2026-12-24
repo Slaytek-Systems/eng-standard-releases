@@ -107,7 +107,7 @@ test('no area id appears in two domains', () => {
 // The default option ids each area carries. These are the house picks the graph must keep.
 const DEFAULTS = {
   language: ['python-stdlib', 'typescript-effect'],
-  web_ui: ['astro', 'react-vite-tanstack'],
+  web_ui: ['astro', 'react-vite-tanstack', 'sveltekit'],
   data: ['convex', 'postgres-drizzle'],
   backend: ['convex-effect-adapter', 'effect-better-auth'],
   system_of_record: ['one-system-of-record'],
@@ -186,6 +186,37 @@ test('a static marketing site has its own default picks, told apart from the app
   // A marketing site must not match both the static pick and the app pick, and vice versa.
   assert.doesNotMatch(option('stack', 'web_ui', 'react-vite-tanstack').when, /marketing site/i);
   assert.doesNotMatch(option('stack', 'hosting', 'railway').when, /marketing site/i);
+});
+
+// 0.67.0: every case one app pick's when names, the other's leaves out.
+test('stack/web_ui: the two app defaults split on what the app already runs, then on its shape', () => {
+  const react = option('stack', 'web_ui', 'react-vite-tanstack').when, svelte = option('stack', 'web_ui', 'sveltekit').when;
+  assert.equal(react, 'A new JS/TS product web app with interactive workflows that is not an embed, small owned app or tight-JS-budget app; or an app already on React.');
+  assert.equal(svelte, 'An app already on SvelteKit that is not being rebuilt, or a new embed, small owned app or app with a tight JS budget.');
+});
+
+// 0.67.0: a default nobody here runs in production yet says so in signal.source. Remove a label only with a production run.
+const STAGING = 'Direction: on staging in one app, not yet in production (checked 23 Dec 2026)';
+const DIRECTION = 'Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)';
+const LABELLED = {
+  [STAGING]: ['stack/web_ui/react-vite-tanstack', 'stack/backend/effect-better-auth', 'verification/verification/effect-vitest-e2e',
+    'stack/search/postgres-search-pgvector'],
+  [DIRECTION]: ['delivery/product_analytics/posthog-first-party-proxy', 'stack/queues/transactional-outbox-workflows', 'stack/ai_llm/effect-ai',
+    'stack/agent_sandboxes/microvm-sandboxes', 'stack/desktop/electron', 'stack/terminal_ui/opentui-effect-cli', 'stack/auth/convex-auth',
+    'stack/billing/stripe-billing-entitlements', 'stack/secrets/ci-oidc', 'delivery/ci_gate/split-build-oidc-publish',
+    'delivery/observability/axiom-sentry', 'delivery/product_analytics/umami', 'delivery/release_cutting/changesets-semver',
+    'delivery/pre_prod_gates/tier-2', 'delivery/pre_prod_gates/tier-3'],
+};
+test('each default that is a direction, not a production run, says so in its signal', () => {
+  const found = { [STAGING]: [], [DIRECTION]: [] };
+  eachOption(({ domain, area, option: entry }) => {
+    const label = /Direction: .*$/.exec(entry.signal.source)?.[0];
+    if (!label) return;
+    assert.equal(entry.state, 'default', `${domain}/${area}/${entry.id}: only a default carries the label`);
+    assert.ok(found[label], `${domain}/${area}/${entry.id}: ${label}`);
+    found[label].push(`${domain}/${area}/${entry.id}`);
+  });
+  for (const [label, ids] of Object.entries(LABELLED)) assert.deepEqual(found[label].sort(), [...ids].sort(), label);
 });
 
 test('delivery/environments follows the pre-prod gate tier the repo is on', () => {
@@ -529,14 +560,18 @@ test('the researched default and proven options carry a structured how, checked 
     // 0.62.0: the model-call picks and the agent surface, each with traps checked against its package.
     'stack/ai_llm/effect-ai', 'stack/ai_llm/convex-agent', 'stack/ai_llm/vercel-ai-sdk', 'stack/ai_llm/cloudflare-agents-sdk',
     // 0.64.0: the split agent surface, each part checked against its packages and the 2026-07-28 spec.
-    'stack/agent_surface/cli-json-skills', 'stack/agent_surface/mcp-server-stateless-oauth'];
+    'stack/agent_surface/cli-json-skills', 'stack/agent_surface/mcp-server-stateless-oauth',
+    // 0.67.0: property laws, and the test count read as a good result when it falls.
+    'verification/verification/effect-vitest-e2e', 'verification/test_policy/keep-bar-test-delta'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
   // systemd's and the Linux man pages' sites serve no llms.txt (404, checked 18 Dec 2026).
   const NO_AGENT_SOURCE = ['verification/security/pnpm-supply-chain-defaults', 'verification/security/authz-boundary-tests',
     'stack/language/python-stdlib', 'verification/verification/pytest-hypothesis', 'stack/crons/systemd-user-timers',
-    'stack/hosting/single-host-release-bundles'];
+    'stack/hosting/single-host-release-bundles',
+    // A review rule over a script the repo owns: T3 Code's docs are its only upstream (23 Dec 2026).
+    'verification/test_policy/keep-bar-test-delta'];
   const carried = [];
   eachOption(({ domain, area, option }) => {
     if (option.how === undefined) return;

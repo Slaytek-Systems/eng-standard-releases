@@ -13,6 +13,7 @@ import { performance } from 'node:perf_hooks';
 import { collectFacts, questions, scan, machinePstack, nearestConfig, PSTACK_SKILLS, internals, versionSettled } from '../lib/scan.mjs';
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { loadCatalogue, parseDomain, optionLines, listedOptionLines, areaLines, summaryLines, findOptions, STATE_ORDER, SUMMARY_HIDDEN } from '../lib/catalogue.mjs';
+import { engIn } from './support/eng-cli.mjs';
 import { memfs } from './support/memfs.mjs';
 import { FIXTURES as EVAL_FIXTURES, CLEAN_TWINS } from '../evals/fixtures.mjs';
 
@@ -34,7 +35,9 @@ const EMPTY_HOME = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 
 TMP.push(EMPTY_HOME);
 process.env.HOME = EMPTY_HOME;
 
-const eng = (cwd, ...args) => spawnSync(process.execPath, [ENG, ...args], { cwd, encoding: 'utf8', timeout: 60000 });
+const eng = engIn(CATALOGUE);
+// A real eng process, for what only one can show: each command and catalogue mode once, a usage error, HOME, no writes.
+const engProcess = (cwd, ...args) => spawnSync(process.execPath, [ENG, ...args], { cwd, encoding: 'utf8', timeout: 60000 });
 
 function scratch(files = {}) {
   const dir = fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-scan-'));
@@ -545,7 +548,7 @@ test('workspace, tsconfig strictness and release tooling report only what the fi
 });
 
 test('eng scan --json prints exactly its documented keys, and the human report has their blocks', () => {
-  const r = eng(BUN, 'scan', '--json');
+  const r = engProcess(BUN, 'scan', '--json');
   assert.equal(r.status, 0, r.stderr);
   const doc = JSON.parse(r.stdout);
   assert.deepEqual(Object.keys(doc).sort(), ['advisories', 'carried_over', 'experimental', 'facts', 'machine', 'nearest_config', 'outside_catalogue', 'pointers', 'questions', 'recheck_due', 'superseded']);
@@ -561,7 +564,7 @@ test('eng scan --json prints exactly its documented keys, and the human report h
     assert.equal(q.multi === true, ['secrets', 'codebase', 'verification', 'security', 'ci_gate'].includes(q.area), `${q.area}: only a checklist area says multi`);
     assert.ok(['undecided', 'migrate', 'drift'].includes(q.kind), 'the fixture records no pick a shift wakes, so nothing revisits');
   }
-  const human = eng(BUN, 'scan');
+  const human = engProcess(BUN, 'scan');
   assert.equal(human.status, 0, human.stderr);
   assert.match(human.stdout, /^eng scan: /);
   assert.match(human.stdout, /^questions: \d+ \(/m);
@@ -1011,7 +1014,7 @@ test('a superseded option is listed in its own block, recorded or detected, and 
 // options, and nothing for experimental, superseded or rejected ones, which its last line says. --summary --all keeps the
 // one-line-per-option view. Hard Law #3: the default stays under 20 KB however the catalogue grows.
 test('eng catalogue --summary prints default options in full and names proven ones; --all prints every option', () => {
-  const tiered = eng(BUN, 'catalogue', '--summary');
+  const tiered = engProcess(BUN, 'catalogue', '--summary');
   assert.equal(tiered.status, 0, tiered.stderr);
   const lines = tiered.stdout.replace(/\n$/, '').split('\n');
   const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
@@ -1043,7 +1046,7 @@ test('eng catalogue --summary prints default options in full and names proven on
 });
 
 test('eng catalogue --areas prints one line per area with its counts, narrows by target, and --json is the area list', () => {
-  const text = eng(BUN, 'catalogue', '--areas');
+  const text = engProcess(BUN, 'catalogue', '--areas');
   assert.equal(text.status, 0, text.stderr);
   const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
   const lines = text.stdout.replace(/\n$/, '').split('\n');
@@ -1063,7 +1066,7 @@ test('eng catalogue --areas prints one line per area with its counts, narrows by
 });
 
 test('eng catalogue --find matches every word of the query, narrows by target, and prints none as exit 0', () => {
-  const found = eng(BUN, 'catalogue', '--find', 'Convex  QUEUES');
+  const found = engProcess(BUN, 'catalogue', '--find', 'Convex  QUEUES');
   assert.equal(found.status, 0, found.stderr);
   assert.match(found.stdout, /^eng catalogue: \d+ options match "Convex {2}QUEUES"\.$/m);
   assert.match(found.stdout, /^stack\/queues\/convex-workflow-workpool \[default\] — /m);
@@ -1090,7 +1093,9 @@ test('eng catalogue refuses mixed modes, --json with --summary, --all without it
     assert.equal(bad.stdout, '', args.join(' '));
     assert.equal(bad.stderr.replace(/\n$/, '').split('\n').length, 1, `${args.join(' ')}: one line`);
   }
-  assert.match(eng(BUN, 'catalogue', '--areas', '--find', 'x').stderr, /--areas and --find are exclusive/);
+  const mixed = engProcess(BUN, 'catalogue', '--areas', '--find', 'x');
+  assert.deepEqual([mixed.status, mixed.stdout], [2, '']);
+  assert.match(mixed.stderr, /^eng: [^\n]*--areas and --find are exclusive[^\n]*\n$/);
   for (const args of [['--areas', '--json'], ['--find', 'x', '--json'], ['--failures', '--json'], ['stack/data/convex', '--json'], ['stack', '--json'], ['--summary', '--all']])
     assert.equal(eng(BUN, 'catalogue', ...args).status, 0, args.join(' '));
 });
@@ -1377,7 +1382,7 @@ test('eng catalogue takes domain/area, the form eng scan prints, and refuses a w
 
 // 0.38.0: one option by its full id, the form --summary prints, so an agent looks a single tool up instead of guessing.
 test('eng catalogue <domain>/<area>/<option> prints that one option, in text and --json, and refuses what is not one', () => {
-  const text = eng(BUN, 'catalogue', 'verification/verification/e2e-runner');
+  const text = engProcess(BUN, 'catalogue', 'verification/verification/e2e-runner');
   assert.equal(text.status, 0, text.stderr);
   const lines = text.stdout.trimEnd().split('\n');
   assert.equal(lines[0], 'eng catalogue: verification/verification/e2e-runner [default].');
@@ -1456,7 +1461,7 @@ for (const fixture of [BUN, PNPM]) {
     fs.cpSync(fixture, dir, { recursive: true });
     const before = hashDir(dir);
     for (const args of [['scan', '--json'], ['scan'], ['catalogue', '--json'], ['catalogue', 'stack']]) {
-      const r = eng(dir, ...args);
+      const r = engProcess(dir, ...args);
       assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);
     }
     assert.equal(hashDir(dir), before);
@@ -1711,7 +1716,10 @@ test('the machine PStack check stats the four harness skill roots under HOME and
 
   // Through the CLI, HOME picks the machine; the repo's questions are the same on both machines.
   const repo = scratch({ 'package.json': json({ name: 'pstack-fixture' }) });
-  const run = (homeDir, ...args) => spawnSync(process.execPath, [ENG, 'scan', ...args], { cwd: repo, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: homeDir } });
+  const run = (homeDir, ...args) => {
+    process.env.HOME = homeDir;
+    try { return args.includes('--json') ? engProcess(repo, 'scan', ...args) : eng(repo, 'scan', ...args); } finally { process.env.HOME = EMPTY_HOME; }
+  };
   const installed = run(split, '--json'), missing = run(home(), '--json');
   assert.equal(installed.status, 0, installed.stderr);
   assert.equal(JSON.parse(installed.stdout).machine.pstack.all_found, true);
@@ -1855,7 +1863,7 @@ test('frameworks outside the catalogue show on the undecided question, never blo
   assert.equal(find(scan(declined, CATALOGUE).questions, 'web_ui', 'drift').note,
     'recorded not-applicable disagrees with the files: next (outside catalogue)');
   const reasoned = scratch({ 'package.json': json({ dependencies: { next: '15.0.0' } }),
-    'eng.config.yml': 'decisions:\n  web_ui:\n    choice: react-vite-tanstack\n    reason: "synthetic: moving off next"\n' });
+    'eng.config.yml': 'decisions:\n  web_ui:\n    choice: react-vite-tanstack\n    reason: "synthetic: moving off next"\n    reviewed_epoch: 2\n' });
   assert.deepEqual(scan(reasoned, CATALOGUE).questions.filter(q => q.area === 'web_ui'), [], 'a reasoned record stays silent');
 });
 

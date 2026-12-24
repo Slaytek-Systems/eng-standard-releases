@@ -8,6 +8,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { CARRY_OVER, scan, summary } from '../lib/scan.mjs';
 import { advisoryRows, compareVersions, loadCatalogue, parseDomain } from '../lib/catalogue.mjs';
+import { engIn } from './support/eng-cli.mjs';
+import { memfs } from './support/memfs.mjs';
+import { forAll } from './support/property.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname), ENG = path.join(ROOT, 'bin/eng.mjs');
 const CATALOGUE = loadCatalogue(), ROWS = advisoryRows(CATALOGUE);
@@ -118,6 +121,79 @@ test('a workspace member is read from the lockfile that installs it: the root on
   assert.deepEqual(studio(['.']), { affected: [], could_not_tell: [{ package: 'better-auth', where: 'studio/web' }] });
 });
 
+// The same rule over generated pnpm workspaces. A model says which projects the root lockfile lists, which members hold a
+// lockfile of their own and the version each one resolves; the layout says only how the lockfiles are written, so the
+// expected answer never reads it. Left out, with no documented answer: a pnpm version an advisory affects in pnpm's own
+// document, and a member inside another member's folder.
+const [AFFECTED, FIXED] = ['1.7.15', '1.7.16'];
+const workspaces = {
+  draw(r) {
+    const version = () => r.pick([AFFECTED, FIXED]), maybe = () => r.pick([null, version()]), flag = () => r.pick([true, false]);
+    return {
+      root: r.int(0, 4) ? version() : null, // null: the root has no lockfile
+      members: ['apps/api', 'apps/docs', 'apps/web'].slice(0, r.int(0, 3)).map(dir => ({ dir, listed: maybe(), own: maybe() })),
+      layout: { pnpmDocument: flag(), crlf: flag(), reversed: flag(), quote: r.pick(['', "'", '"']) },
+    };
+  },
+  *shrink(model) {
+    const { members, layout } = model;
+    for (let i = 0; i < members.length; i++) yield { ...model, members: members.filter((_, at) => at !== i) };
+    for (const [key, value] of Object.entries(layout)) if (value) yield { ...model, layout: { ...layout, [key]: key === 'quote' ? '' : false } };
+    if (model.root === AFFECTED) yield { ...model, root: FIXED };
+    for (let i = 0; i < members.length; i++)
+      for (const key of ['listed', 'own'])
+        for (const simpler of { [AFFECTED]: [null, FIXED], [FIXED]: [null] }[members[i][key]] ?? [])
+          yield { ...model, members: members.map((m, at) => (at === i ? { ...m, [key]: simpler } : m)) };
+  },
+};
+function pnpmLock(importers, { pnpmDocument, crlf, reversed, quote }) {
+  const document = (field, name, list) => [`lockfileVersion: '9.0'`, '', 'importers:', '',
+    ...(reversed ? [...list].reverse() : list).flatMap(([dir, version]) => [`  ${quote}${dir}${quote}:`, `    ${field}:`, `      ${name}:`,
+      `        specifier: ^${version}`, `        version: ${version}`, '']),
+    'packages:', '', ...[...new Set(list.map(([, version]) => version))].flatMap(version =>
+      [`  ${quote}${name}@${version}${quote}:`, '    resolution: {integrity: sha512-x}', ''])];
+  return [...(pnpmDocument ? ['---', ...document('packageManagerDependencies', 'pnpm', [['.', '12.10.0']]), '---'] : []),
+    ...document('dependencies', 'better-auth', importers)].join(crlf ? '\r\n' : '\n');
+}
+function rendered({ root, members, layout }) {
+  const pkg = JSON.stringify({ dependencies: { 'better-auth': '^1.7.0' } });
+  const files = { '/r/package.json': pkg, '/r/pnpm-workspace.yaml': "packages:\n  - 'apps/*'\n" };
+  if (root) files['/r/pnpm-lock.yaml'] = pnpmLock([['.', root], ...members.filter(m => m.listed).map(m => [m.dir, m.listed])], layout);
+  for (const { dir, own } of members) {
+    files[`/r/${dir}/package.json`] = pkg;
+    if (own) files[`/r/${dir}/pnpm-lock.yaml`] = pnpmLock([['.', own]], layout);
+  }
+  return files;
+}
+// Each project installs from one lockfile, named by its folder, or from none. A lockfile is reported once, whichever of
+// its projects brings the affected version.
+function expected({ root, members }) {
+  const projects = [{ where: '.', from: root && '.', version: root }, ...members.map(({ dir, listed, own }) =>
+    (root && listed ? { where: dir, from: '.', version: listed } : { where: dir, from: own && dir, version: own }))];
+  return {
+    affected: [...new Set(projects.filter(p => p.version === AFFECTED).map(p => p.from))].map(where =>
+      `${where} pnpm-lock.yaml better-auth ${AFFECTED} GHSA-q747-mqgr-4gh7 ${FIXED}`).sort(),
+    could_not_tell: projects.filter(p => !p.from).map(p => `${p.where} better-auth`).sort(),
+  };
+}
+test('in any pnpm workspace, each project is read from the lockfile that installs it, however pnpm lays the file out', t => {
+  let runs = 0, twoDocuments = 0, listing = 0;
+  forAll(workspaces, model => {
+    runs++;
+    if (model.root && model.layout.pnpmDocument) {
+      twoDocuments++;
+      if (model.members.some(m => m.listed)) listing++;
+    }
+    const { affected, could_not_tell } = scan('/r', CATALOGUE, memfs(rendered(model))).advisories;
+    assert.deepEqual({
+      affected: affected.map(a => `${a.where} ${a.source} ${a.package} ${a.version} ${a.id} ${a.fixed}`).sort(),
+      could_not_tell: could_not_tell.map(c => `${c.where} ${c.package}`).sort(),
+    }, expected(model));
+  }, { seed: 7, runs: 300 });
+  t.diagnostic(`${runs} workspaces: ${twoDocuments} root lockfiles of two documents, ${listing} of them listing a member`);
+  assert.ok(listing >= 50, 'the two-document layout is drawn often enough to matter');
+});
+
 test('a nested project with its own lockfile is read; a workspace member and a test fixture are not', () => {
   const nested = using('better-auth', '1.7.15');
   const files = { 'package.json': {}, 'package-lock.json': npmLock({}) };
@@ -146,8 +222,10 @@ test('a declared package with no resolved version could not tell, never safe or 
 });
 
 test('the block prints before the questions, --json carries the same data, and neither a question nor the exit code changes', () => {
+  // The affected version runs in a real process, for its exit code; the fixed one in this process.
   const run = (version, ...args) => {
-    const r = spawnSync(process.execPath, [ENG, 'scan', ...args], { cwd: repo(using('better-auth', version)), encoding: 'utf8', timeout: 60000 });
+    const cwd = repo(using('better-auth', version));
+    const r = version === '1.7.15' ? spawnSync(process.execPath, [ENG, 'scan', ...args], { cwd, encoding: 'utf8', timeout: 60000 }) : engIn(CATALOGUE)(cwd, 'scan', ...args);
     assert.deepEqual([r.status, r.stderr], [0, '']);
     return r.stdout;
   };

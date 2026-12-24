@@ -26,7 +26,10 @@ options:
       guide: >-
         `vp check --help` lists the installed release's flags; `vp migrate --agent <name>` (or `vp create
         --agent`) writes Vite+'s agent template, shipped as `node_modules/vite-plus/AGENTS.template.md`, into the
-        repo; Oxc's `migrate-oxlint` and `migrate-oxfmt` agent skills move a repo from ESLint or Prettier.
+        repo; Oxc's `migrate-oxlint` and `migrate-oxfmt` agent skills move a repo from ESLint or Prettier. For test
+        feedback while editing, use Vitest's own selection before writing any: `vitest run --since-last-run` (Vitest
+        5.1.0 or later) runs the tests whose loaded files changed since their last run, and
+        `vitest run --changed origin/main` those the branch affects.
       contract: >-
         In Vite+, turn on `lint.options.typeAware` and `lint.options.typeCheck` in the root `vite.config.ts` and
         run `vp check --continue-on-error`, so format, lint and type errors report in one run; standalone, run
@@ -42,14 +45,19 @@ options:
         - >-
           Without `--continue-on-error`, `vp check` stops at a format failure before lint and type checks run.
         - >-
+          Vitest's `--changed` and `--since-last-run` are local feedback, never the merge gate: they select by the
+          modules a test imports or loaded, so a test that reads source or inventory files through `fs` is not
+          selected when those files change. Gate the merge on a full run, or on a result cache keyed on every input.
+        - >-
           In `.vue`, `.svelte` and `.astro` files Oxlint checks only the JS/TS sections (`<script>` blocks, and
           Astro frontmatter too), never the template markup.
       verified_on: "2026-12-15"
     signal:
-      source: "tsrs note; Vite+ docs (viteplus.dev)"
+      source: "tsrs note; Vite+ docs (viteplus.dev); live check 23 Dec 2026: Vitest 5.1 affected-tests guide"
     pointers:
       docs:
         - "https://viteplus.dev/guide/check"
+        - "https://vitest.dev/guide/recipes/affected-tests"
         - "https://voidzero.dev/"
         - "https://oxc.rs/docs/guide/usage/typechecker"
         - "https://oxc.rs/docs/guide/usage/formatter/"

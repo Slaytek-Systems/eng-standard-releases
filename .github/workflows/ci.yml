@@ -11,6 +11,7 @@ permissions: {}
 jobs:
   test:
     name: test
+    timeout-minutes: 20                                   # the slowest passing run took under 5
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -43,6 +44,7 @@ jobs:
     # GitHub Release for it. Never moves or deletes a tag. Rules: lib/release.mjs.
     needs: test
     if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    timeout-minutes: 10                                   # the slowest passing run took 1
     # One queue for every release job, so two runs never write a tag or Release at once (two runs on one commit, or a
     # version bump reverted and made again on another commit). The second finds what the first made. queue: max keeps
     # waiting jobs in order instead of letting a newer one replace the waiting one.
