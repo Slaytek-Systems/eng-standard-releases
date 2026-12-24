@@ -27,21 +27,28 @@ options:
       configure.
     how:
       guide: >-
-        `npx fallow agent install --without mcp --without hooks` writes Fallow's agent skills into the project;
+        `npx fallow setup agent install --without mcp --without hooks` writes Fallow's agent skills into the project;
         drop both `--without` flags to add its MCP server and, for Claude Code and Codex only, its commit gate.
       contract: >-
         Gate pull requests with `fallow audit --base origin/main --format json`, which reports the findings the
-        change introduces, in untouched files too, and fails on counted errors; `--fail-on-findings` (or
-        `audit.failOnFindings`; before Fallow 3.59.0, `--fail-on-warnings`) also fails on counted dead-code,
-        complexity and clone-group warnings, while diff-risk findings stay warnings; ratchet the whole project with committed baselines named under
-        `baselines.deadCode`, `baselines.dupes` and `baselines.health` (Fallow 3.53.0 or later),
-        `--fail-on-baseline-growth` and `fallow baselines prune --check`.
+        change introduces, in untouched files too, and fails on those at severity `error`. Fallow 4 reports complexity
+        and clone groups as warnings, so set `complexity` to `error` under `rules`, or pass `--fail-on-findings` (or
+        `audit.failOnFindings`) to fail on dead-code, complexity and clone-group warnings too; diff-risk findings stay
+        warnings. Ratchet the whole project with committed baselines named under `baselines.deadCode`,
+        `baselines.duplication` and `baselines.health`, `--fail-on-baseline-growth` and
+        `fallow config baselines prune --check`.
       traps:
         - >-
-          The commands here are for Fallow 3 (last checked on 3.59.1), so pin that until you migrate. Fallow 4.0.0 (24 Dec
-          2026) renames commands, flags and JSON fields and makes more rules warnings by default, complexity among them, so
-          a gate or a script that failed on Fallow 3 can pass unnoticed. Its release notes say to run `npx fallow migrate
-          v4`, do each step it prints, then check on a branch that must fail that every gate still does.
+          Moving from Fallow 3, a gate can go quiet: a change that only adds complexity exits 1 on 3.59.1 and 0 on 4.0.0,
+          and a script that reads the old JSON fields finds nothing and passes. Run `npx fallow migrate v4`, then again with
+          `--write`, do each required step it prints, and check with both versions, on a branch that must fail, that every
+          gate still does. It does not edit a GitHub Action step pinned to a commit SHA.
+        - >-
+          The pull request that migrates a baseline exits 2 under `--fail-on-baseline-growth`, because its base still has
+          the Fallow 3 file: leave that flag out of that one pull request and put it back after the merge.
+        - >-
+          `fallow dead-code` no longer reports import cycles or boundary violations: `fallow architecture`, bare
+          `fallow` and `fallow audit` do.
         - >-
           `fallow dead-code --changed-since <ref>` keeps only findings in changed files, so an export left unused
           because its last import was removed elsewhere is missed; `fallow audit` reports it.
@@ -55,9 +62,9 @@ options:
           A gate can trip without changing the exit code: read `gate_outcomes` in the JSON output as well as the
           exit status.
         - >-
-          With the default gates, clone findings alone leave `fallow dupes` at exit 0: `--fail-on-issues` fails on
-          any clone group, and a `duplicates.threshold` above the default 0 fails the run on its own when
-          duplication exceeds it.
+          Clone findings alone leave `fallow duplication` at exit 0: `--fail-on-findings` fails on any clone group, and a
+          `duplication.threshold` fails the run on its own when duplication exceeds it. Test files are skipped unless
+          `duplication.tests.ignore` is `false`.
         - >-
           `fallow health --coverage` reads Istanbul `coverage-final.json` or V8 coverage, not LCOV: an `lcov.info`
           file exits 2.
@@ -71,7 +78,7 @@ options:
       source: >-
         Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026);
         Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes
-        3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 release notes, not yet run
+        3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 run beside 3.59.1 on a synthetic repo with one failing branch per gate
     pointers:
       docs:
         - "https://oxc.rs/docs/guide/usage/formatter/"
@@ -82,6 +89,7 @@ options:
         - "https://fallow.tools/docs/integrations/ci/"
         - "https://fallow.tools/docs/configuration/boundaries/"
         - "https://github.com/fallow-rs/fallow/releases/tag/v4.0.0"
+        - "https://github.com/fallow-rs/fallow/blob/v4.0.0/docs/backwards-compatibility.md"
         - "https://viteplus.dev/guide/check"
         - "https://voidzero.dev/"
       llms_txt:

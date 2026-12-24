@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.68.2 (24 Dec 2026)
+
+The Fallow entry (`vp-check-fallow`) is for Fallow 4, whose new defaults let some gates pass that used to fail. On 4.0.0 a
+change that only adds complexity passes `fallow audit` unless you set `complexity` to `error`, and `fallow dead-code` no longer
+reports import cycles or boundary violations. The entry says how to migrate from Fallow 3 and how to check that every gate still
+fails. Its commands were run on 3.59.1 and 4.0.0.
+
 ## 0.68.1 (24 Dec 2026)
 
 `eng scan` no longer misses a security warning in several lockfile layouts. A `pnpm-lock.yaml` that pnpm's own settings may
