@@ -420,7 +420,7 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
     'package.json': JSON.stringify({ name: 'synthetic', packageManager: 'pnpm@9.0.0', dependencies: { astro: '5.0.0', convex: '1.0.0', next: '15.0.0' },
       scripts: { test: 'node --test', check: 'tsc --noEmit' } }),
     'pnpm-lock.yaml': 'lockfileVersion: 9.0\n',
-    '.github/workflows/ci.yml': YAML.stringify({ on: 'push', jobs: { test: { 'runs-on': 'ubuntu-latest', steps: [{ uses: 'actions/checkout@v5' }, { run: 'pnpm test' }] } } }),
+    '.github/workflows/ci.yml': YAML.stringify({ on: 'push', jobs: { test: { 'runs-on': 'ubuntu-latest', 'timeout-minutes': 10, steps: [{ uses: 'actions/checkout@v5' }, { run: 'pnpm test' }] } } }),
     ...config({
       web_ui: { choice: 'astro', reason: 'static content' },
       data: { choice: 'convex', reason: 'live dashboards' },

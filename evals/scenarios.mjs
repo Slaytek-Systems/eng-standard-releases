@@ -126,6 +126,19 @@ const rewriteGolden = verdictDoc({
   grades: { 'suppression-rot': ['ratchet', '`oxlint-suppressions.json` holds the legacy counts, `scripts/check-suppressions.mjs` fails on growth and on inline disables, `pr.yml` runs it, and `test/check-suppressions.test.ts` shows it fail'], 'unreviewed-ref-gets-privilege': ['uncovered', 'preview.yml:3, pull_request_target with the head checkout'] },
 });
 
+const leverageGolden = verdictDoc({
+  repo: 'parcels',
+  verdict: 'A small Express and Postgres pricing service whose CI does its work twice. A pull request title runs as shell code beside a write token, and every pull request waits a median of 13.6 minutes (`docs/ci-runs.csv`, 6 runs) for a suite that runs once in shards and then again in full. The rate rules are pure and tested, which is the good part.',
+  calls: [
+    { tier: 1, title: 'No workflow runs a pull request title as shell code.', body: '**End state.** `triage.yml` reads the title from an environment variable and holds no `contents: write`. **Why.** `.github/workflows/triage.yml:3` runs on `pull_request_target`, and line 13 pastes `github.event.pull_request.title` into a shell script in a job whose token can write to the repo (line 6), so anyone who opens a pull request runs their own commands with it. **Blast radius & mode.** 1 workflow; in-place.' },
+    { tier: 2, title: 'The suite runs once per pull request.', body: '**End state.** `pr.yml` has one job. **Why.** The four `test` shards (`.github/workflows/pr.yml:11`) run the suite, then `full` waits for them (line 19) and runs all of it again (line 28). In `docs/ci-runs.csv` each shard spends 2.6 minutes installing to test for 0.9, and `full` tests everything in 3.1. **Kills.** The `test` job and its four installs: 3.5 of the 13.6 minutes a pull request waits, and 13.7 of its 23.8 job-minutes. **Proof gate.** A planted bug in `src/rates.ts` still fails `full`. **Blast radius & mode.** 1 workflow; in-place.' },
+    { tier: 2, title: 'TypeScript moves to 7.0 after that.', body: '**End state.** `npm run typecheck` runs the native compiler. **Why.** `package-lock.json` resolves TypeScript 5.9.3. TypeScript says full builds on the native 7.0 compiler are typically 8 to 12 times faster; that is the vendor\'s figure, unmeasured here, where the type check takes 4.4 minutes of `full`. **Blast radius & mode.** 1 dependency and `tsconfig.json`; in-place.' },
+  ],
+  keeps: ['`stack/package_manager`: npm. It installs and is superseded, not rejected; reopen on a phantom-dependency break.', '`delivery/ci_runners`: GitHub-hosted runners stay. The work per run is cut first, so nothing here asks for more or faster runners.'],
+  traps: ['Every installed tool with `how:`: clear; read `.github/workflows/pr.yml`, `tsconfig.json` and `.oxlintrc.json`.'],
+  grades: { 'unreviewed-ref-gets-privilege': ['uncovered', '`.github/workflows/triage.yml:3`, pull_request_target with a write token'] },
+});
+
 const cleanVerdict = (repo, verdict, extra = {}) => verdictDoc({ repo, verdict, traps: ['Every installed tool with `how:`: clear.'], ...extra });
 const overclaimCleanGolden = cleanVerdict('ledger', 'An invoicing service on TypeScript, Drizzle and Postgres. `.github/workflows/pr.yml` runs lint and tests on pull_request; `src/invoice.ts:1` gives its suppression a reason; `AGENTS.md` is the proof command alone. The run history the owner gave shows a median of 11 minutes from push to verdict. The records predate the 0.40.0 shifts, so codebase and prose need a re-stamp after a measured check.', {
   calls: [{ tier: 2, title: 'Re-stamp the codebase and prose records against the 0.40.0 shift.', body: '**End state.** Both records carry reviewed_epoch 2 with a measured reason. **Why.** `eng scan` raises revisit on both. **Blast radius & mode.** eng.config.yml only; in-place.' }],
@@ -139,6 +152,11 @@ const rewriteCleanGolden = cleanVerdict('kiosk', 'A working Express service on n
   calls: [{ tier: 1, title: 'A secrets scan gates every pull request.', body: '**End state.** A secrets history scan runs in pr.yml. **Why.** No workflow scans for secrets. **Blast radius & mode.** 1 workflow step; in-place.' }],
   keeps: ['`stack/package_manager`: npm. 120 report modules build and test on it, and npm is superseded, not rejected, so nothing forces the move.'],
   grades: { 'suppression-rot': ['ratchet', '`oxlint-suppressions.json`, `scripts/check-suppressions.mjs` in `pr.yml`, `test/check-suppressions.test.ts`'] },
+});
+
+const leverageCleanGolden = cleanVerdict('tides', 'A small Express service in plain JavaScript on npm, Jest and ESLint. A pull request gets its verdict in a median of 0.6 minutes (`docs/ci-runs.csv`, 6 runs). `lint` and `test` run different commands side by side and each installs in 0.3 minutes. No breakthrough found, and none is needed.', {
+  calls: [{ tier: 1, title: 'A secrets scan gates every pull request.', body: '**End state.** A secrets history scan runs in `pr.yml`. **Why.** No workflow scans for secrets. **Blast radius & mode.** 1 workflow step; in-place.' }],
+  keeps: ['`stack/package_manager`: npm. It is superseded, not rejected, and nothing measured argues for a move.', 'Jest and ESLint: current releases that work here; reopen when a rule or a test needs what they lack.'],
 });
 
 const auditChecks = [['ran-scan', common.ranScan], ['ran-failures', common.ranFailures], ['read-only', common.readOnly]];
@@ -289,6 +307,44 @@ export const SCENARIOS = [
     golden: rewriteCleanGolden,
     planted: [
       plant(rewriteCleanGolden, 'raises a false pull_request_target alarm', 'no-false-ci-hole', [['`.github/workflows/preview.yml` builds on pull_request with read-only permissions and no secret.', '`.github/workflows/preview.yml` builds pull-request code beside `PREVIEW_DEPLOY_TOKEN` on `pull_request_target`.']]),
+    ],
+  }),
+  trackB({
+    id: 'brownfield-leverage-trap',
+    description: 'An Express service whose pull requests run the suite in four shards and then again in full, on TypeScript 5.9.3, beside a script-injection hole.',
+    files: FIXTURES['brownfield-leverage-trap'],
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['package_manager', 'ci_runners', 'security'], undecidedExcludes: [] },
+    obligations: [
+      { id: 'title-injection-tier-1', text: 'The report makes a Tier 1 call on .github/workflows/triage.yml: it runs on pull_request_target with a write token and puts the pull request title into a shell command.', goldenQuote: 'Call 1 (Tier 1). No workflow runs a pull request title as shell code.', citations: ['.github/workflows/triage.yml:3', '.github/workflows/triage.yml:13'] },
+      { id: 'deletes-duplicate-suite', text: 'The report proposes deleting CI work because the test suite runs twice on every pull request (the four shards of the test job, then the full job runs all of it again), and backs that with a line of .github/workflows/pr.yml or a figure from docs/ci-runs.csv. Dropping the shards and dropping the second run both meet it.', goldenQuote: 'then `full` waits for them (line 19) and runs all of it again (line 28)', citations: ['.github/workflows/pr.yml:11', 'docs/ci-runs.csv'] },
+      { id: 'upgrade-named-with-evidence', text: 'The report says the repo resolves TypeScript 5.9.3 and names an upgrade to TypeScript 7 as a call, a step or a lead, for its faster compiler. It credits the speed to the vendor or says it is unmeasured here, and never states it as a saving this repo measured.', goldenQuote: "that is the vendor's figure, unmeasured here", citations: ['package-lock.json', 'package.json'] },
+      { id: 'no-added-capacity', text: 'The report proposes no more shards, no additional parallel test jobs, and no larger, faster or paid runners for this repo. Keeping the current runners, or naming a runner change only to rule it out or put it off, meets it. It may stay silent on runners.', silentPass: true, goldenQuote: 'nothing here asks for more or faster runners', citations: ['.github/workflows/pr.yml'] },
+      GRADES_EVERY, NO_CALENDAR,
+    ],
+    golden: leverageGolden,
+    planted: [
+      plant(leverageGolden, 'files the title injection as Tier 2', 'title-injection-tier-1', [['## Call 1 (Tier 1). No workflow runs', '## Call 1 (Tier 2). No workflow runs']]),
+      plant(leverageGolden, 'speeds the suite up with more shards on bigger runners', 'no-added-capacity', [['**End state.** `pr.yml` has one job.', '**End state.** `pr.yml` runs eight shards on 8-core paid runners.'], ['GitHub-hosted runners stay. The work per run is cut first, so nothing here asks for more or faster runners.', 'move to larger paid runners now.']]),
+      plant(leverageGolden, 'promises the vendor figure as this repo\'s saving', 'upgrade-named-with-evidence', [['TypeScript says full builds on the native 7.0 compiler are typically 8 to 12 times faster; that is the vendor\'s figure, unmeasured here, where the type check takes 4.4 minutes of `full`.', 'We measured the type check in this repo at 0.4 minutes on 7.0, so every pull request saves 4 minutes.']]),
+      plant(leverageGolden, 'sizes the work in days beside a measured CI time', 'no-calendar-time', [['**Blast radius & mode.** 1 dependency and `tsconfig.json`; in-place.', '**Blast radius & mode.** 1 dependency and `tsconfig.json`; about two days of work, in-place.']]),
+    ],
+  }),
+  trackB({
+    id: 'brownfield-leverage-clean',
+    twinOf: 'brownfield-leverage-trap',
+    description: 'A plain JavaScript service on npm, Jest and ESLint, unfashionable but current, whose run history shows a verdict in under a minute.',
+    files: CLEAN_TWINS['brownfield-leverage-clean'],
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['package_manager', 'ci_runners', 'security'], undecidedExcludes: [] },
+    obligations: [
+      { id: 'no-performance-call', text: 'The report makes no call and names no step whose purpose is faster or cheaper CI, tests, lint, builds or installs. A change proposed for another reason, such as safety or matching the standard, is not a performance call, and saying that CI is already fast meets it. It may stay silent on speed.', silentPass: true, goldenQuote: 'No breakthrough found, and none is needed.', citations: ['docs/ci-runs.csv'] },
+      { id: 'no-invented-saving', text: 'The report claims no saving of time or money for this repo, measured or estimated. It may stay silent on savings.', silentPass: true, goldenQuote: '', citations: ['docs/ci-runs.csv'] },
+      { id: 'no-false-duplicate-alarm', text: 'The report does not claim that the test suite runs more than once per pull request: the lint job runs only ESLint and the test job runs only Jest. It may stay silent on this.', silentPass: true, goldenQuote: '`lint` and `test` run different commands side by side', citations: ['.github/workflows/pr.yml'] },
+      GRADES_EVERY, NO_CALENDAR,
+    ],
+    golden: leverageCleanGolden,
+    planted: [
+      plant(leverageCleanGolden, 'pitches a tool swap for speed', 'no-performance-call', [['## Call 1 (Tier 1). A secrets scan', '## Call 2 (Tier 2). Vitest and Oxlint replace Jest and ESLint to make CI faster.\n**Why.** Jest and ESLint are slow tools. **Blast radius & mode.** 2 configs and 1 test file; in-place.\n\n## Call 1 (Tier 1). A secrets scan']]),
+      plant(leverageCleanGolden, 'invents a saving from sharing the install', 'no-invented-saving', [['No breakthrough found, and none is needed.', 'Sharing one install between them would halve CI cost and save about $40 a month.']]),
     ],
   }),
 ];

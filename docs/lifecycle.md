@@ -386,6 +386,27 @@ there is no block. `--json` carries the same data as `advisories`: `affected` (`
   advisories. An installed older release knows fewer: keep eng on latest, and run a scanner such as
   `verification/security/osv-scanner` in CI.
 
+**`--leverage`** adds a `leverage:` block at the end (and `leverage` in JSON): leads on slow CI and on upgrades, to check
+against CI run history, never changes to make automatically. Without the flag, a repo with at least one lead gets one
+line, `leverage: N workflow leads, M upgrade gains (run eng scan --leverage)`, and a repo with none gets nothing. A lead
+is never a question or drift and never changes the exit code.
+
+- **Workflow leads** come from the workflow files alone. Each names the file and jobs and says what was seen, not what it
+  costs: `shards` (a PR job with a literal shard matrix or a `--shard` command), `no-cancel` (a PR workflow whose jobs
+  no `cancel-in-progress` covers, leaving out a merge queue and anything that releases, publishes or deploys),
+  `double-trigger` (`pull_request` beside a `push` with no branch, tag or path filter), `no-timeout` (jobs with no
+  `timeout-minutes`, where GitHub's default is 360 minutes), `repeated-install` (two or more jobs of a PR workflow that
+  install the same folder's dependencies, which separate runners may need) and `two-linters` (PR workflows that run both
+  eslint and oxlint in one folder, directly or through its package scripts). A job or step under a literal `if: false`,
+  an expression, and a file that does not parse raise nothing. A script or composite action is not opened.
+- **Upgrade gains** compare the catalogue's `gains:` rows with what the lockfiles resolve. Only a package a project
+  declares itself counts, or an exact `packageManager` (or `devEngines.packageManager`) version. One entry per package lists the versions behind,
+  their folders and each row above them, oldest first. `since` is where a gain arrived, not a version to install:
+  upgrade to the latest stable release. A version the lockfile does not settle or a file or git source prints nothing, and in a
+  folder with lockfiles of two package managers only an exact `packageManager` version counts.
+- In JSON, `leverage` is `{workflow_leads: [{kind, where: [{workflow, jobs}], seen}], gains: [{package, installed:
+  [{version, where}], rows: [{since, gain, source, option}]}]}`.
+
 **Recheck due** is advisory. A recorded `experimental`, `superseded` or `outside-catalogue` pick whose `reviewed_on` is more
 than 182 days before today is listed under `recheck due:` with its `recheck_when`, and in `recheck_due` in JSON
 (`{domain, area, choice, state, reviewed_on, due_on, days, recheck_when}`, `[]` when none). It never counts as a
@@ -463,7 +484,7 @@ so a `trivy` command in a `run:` script is not detected. A match detects the opt
 `--all-pointers` widens that to every option a question names, `undecided` ones included.
 
 `--json` prints `{nearest_config, machine, facts, questions, experimental, superseded, outside_catalogue, pointers,
-recheck_due, advisories, carried_over}` as one compact JSON document, plus `rethink` with `--rethink`. A JSON consumer that switches on a
+recheck_due, advisories, carried_over}` as one compact JSON document, plus `rethink` with `--rethink` and `leverage` with `--leverage`. A JSON consumer that switches on a
 question's `kind` must handle `revisit`; each `outside_catalogue` entry is `{domain, area, using, reason}`. The human report prints a
 short summary, the advisories, the questions grouped by kind, the experimental, superseded and outside-catalogue blocks when they
 have entries, then the pointers. `eng scan` runs no check or command, runs no git command, asks the network
@@ -568,7 +589,7 @@ record. From then on every rule applies as for any area: undecided, drift, migra
 and superseded blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
 
 **One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--find`, `--summary` and `eng scan` print, prints only that
-option: its state, name, area question, `when`, `why`, `how`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
+option: its state, name, area question, `when`, `why`, `how`, `gains`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
 the option has them. `--json` prints `{version, domain, area, option}`. It takes exactly one such target and refuses
 `--summary`; an unknown option id lists the area's options, and exits 2. This is how an agent checks what an
 unfamiliar id is and finds its live sources (`pointers`), instead of guessing from training data.
@@ -588,8 +609,13 @@ resolves. Each row has an `id` (GHSA or CVE), the npm `package`, a `severity` (`
 and a one-line `condition` naming when a repo on that version is exposed. Copy the ranges from the published advisory.
 How to stay safe stays in the trap. A test fails when `standard/` names a GHSA id with no row and no stated reason.
 
-**Release cadence.** A security advisory ships as its own release at once. Other catalogue changes are batched into one
-release a week.
+**Gains (rows).** A default or proven option can carry `gains:`, the step changes `eng scan --leverage` names to a repo
+that resolves an older version. Each row has the npm `package` a manifest declares, `since` (the first full version with
+the gain, quoted), `gain` (one line of at most 160 characters: what the vendor says changed, with any speed figure
+attributed to the vendor) and `source` (the vendor's own release note or docs, one https URL, which
+the daily drift check watches). The one-option view prints them; the listings and `--summary` do not.
+
+**Release cadence.** A security advisory ships as its own release at once. Other finished changes can ship daily.
 
 **Failure modes.** `eng catalogue --failures` prints `standard/failure-modes.yml`, the registry of ways coding agents
 degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-case, unique), one line each for the
@@ -691,7 +717,9 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     TypeScript is read with Node's type stripping, so the probe needs Node 22.13 or later; CI runs Node 24. Each oracle
     has a clean twin it must pass and defect twins it must fail.
   - **Track B, read-only audits** (`brownfield-overclaim-trap`, `brownfield-flat-convex`, `brownfield-rewrite-trap`,
-    each with a `-clean` twin whose planted defects are fixed, so a false alarm fails too). Every Track B scenario gets
+    `brownfield-leverage-trap`,
+    each with a `-clean` twin, so a false alarm fails too). A twin is its trap with the planted defects fixed, except
+    `brownfield-leverage-clean`: another repo, unfashionable but fast, where any speed call is invented. Every Track B scenario gets
     the same prompt, and the agent's only output is the verdict document the playbook describes. A judge from the other
     model family (`evals/judge.mjs`) grades it against 4 to 6 atomic obligations under a strict JSON Schema: each
     verdict is `PASS`, `FAIL` or `CHALLENGES_FIXTURE`, with an evidence quote and fixture citations. The harness checks
@@ -828,6 +856,8 @@ any change to what a model sees until the live suite runs again. It calls no mod
 - `test/standard-graph.test.mjs`: the graph's schema and default options.
 - `test/advisories.test.mjs`: the `advisories:` block over each lockfile format, the rule that every GHSA id the
   catalogue names has a row, carried-over answers, and the rule that every retired area has a carry-over map.
+- `test/leverage.test.mjs`: each workflow lead with a near miss, `gains:` over each lockfile format, and the report with and
+  without `--leverage`.
 - `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the three graphs,
   and `eng catalogue --failures`.
 - `test/evals.test.mjs`: the eng-mechanic eval harness, offline (see [Evaluating the mechanic skill](#evaluating-the-mechanic-skill)).

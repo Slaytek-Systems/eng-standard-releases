@@ -52,6 +52,11 @@ options:
           In `.vue`, `.svelte` and `.astro` files Oxlint checks only the JS/TS sections (`<script>` blocks, and
           Astro frontmatter too), never the template markup.
       verified_on: "2026-12-15"
+    gains:
+      - package: vitest
+        since: "5.1.0"
+        gain: "New --since-last-run flag (Vitest calls it experimental) runs only tests whose loaded files changed since each test's last run."
+        source: "https://vitest.dev/blog/vitest-5-1.html"
     signal:
       source: "tsrs note; Vite+ docs (viteplus.dev); live check 23 Dec 2026: Vitest 5.1 affected-tests guide"
     pointers:

@@ -122,6 +122,19 @@ options:
         severity: critical
         ranges: [{ introduced: "12.0.0", fixed: "12.10.0" }]
         condition: when enableGlobalVirtualStore is on and the lockfile is missing or stale
+    gains:
+      - package: vite
+        since: "8.0.0"
+        gain: "Rolldown, written in Rust, replaces esbuild and Rollup as the one bundler; Vite says it benchmarks 10-30x faster than Rollup."
+        source: "https://vite.dev/blog/announcing-vite8"
+      - package: pnpm
+        since: "11.0.0"
+        gain: "Supply-chain protection is on by default: a one-day minimum release age, and exotic sources are blocked for transitive dependencies."
+        source: "https://pnpm.io/blog/releases/11.0"
+      - package: pnpm
+        since: "12.0.0"
+        gain: "Rewritten in Rust with pnpm 11's commands and lockfile format; pnpm says workspaces with many cycles resolve peers 2-3x faster."
+        source: "https://pnpm.io/blog/whats-different-in-pnpm-12"
     signal:
       source: "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"
     pointers:
@@ -229,6 +242,15 @@ options:
           Packages that replace built-in methods or hook the module loader do not work under `bun compile`,
           OpenTelemetry auto-instrumentation among them, so a compiled service instruments its spans by hand.
       verified_on: "2026-12-19"
+    gains:
+      - package: bun
+        since: "1.4.0"
+        gain: "Bun says it starts 2x faster on Linux than 1.3 with less than half the memory, and idle CPU drops 5x for a small app."
+        source: "https://bun.com/blog/bun-v1.4"
+      - package: bun
+        since: "1.5.0"
+        gain: "bun compile builds native executables ahead of time; Bun says compiled Express starts 3.5x faster than on its JIT with 39% less memory."
+        source: "https://bun.com/blog/bun-v1.5"
     signal:
       source: "Layer 7 decision (27 Nov 2026); Bun 1.5 release notes (18 Dec 2026); Matt, 19 Dec 2026: proven"
     pointers:

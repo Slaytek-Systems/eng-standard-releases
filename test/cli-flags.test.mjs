@@ -58,7 +58,7 @@ function check(argv) {
 }
 
 test('eng scan: every flag sequence up to three tokens exits 0 or 2 with one stderr line, and --json is JSON', () => {
-  const alphabet = ['--json', '--all-pointers', '--rethink', '--help', '-h', '--bogus', 'extra', '-'];
+  const alphabet = ['--json', '--all-pointers', '--rethink', '--leverage', '--help', '-h', '--bogus', 'extra', '-'];
   let ok = 0;
   for (const seq of sequences(alphabet, 3)) if (check(['scan', ...seq]).code === 0) ok++;
   assert.ok(ok > 30, `${ok} sequences succeeded`);
