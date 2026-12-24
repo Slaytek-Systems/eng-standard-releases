@@ -625,7 +625,9 @@ the gain, quoted), `gain` (one line of at most 160 characters: what the vendor s
 attributed to the vendor) and `source` (the vendor's own release note or docs, one https URL, which
 the daily drift check watches). The one-option view prints them; the listings and `--summary` do not.
 
-**Release cadence.** A security advisory ships as its own release at once. Other finished changes can ship daily.
+**When to release.** Never on a calendar, and not on every merge. A change no user would notice ships no release. An
+urgent fix, such as a security advisory or a bug that hides a warning, ships as soon as its checks are green. Other
+user-visible work ships when it is done, bundled only with work already in flight that shares a real fixed cost.
 
 **Failure modes.** `eng catalogue --failures` prints `standard/failure-modes.yml`, the registry of ways coding agents
 degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-case, unique), one line each for the
