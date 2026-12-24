@@ -323,22 +323,22 @@ test('a receipt from saved batches: one surface, one agent and judge, every scen
   const save = (name, batch) => { const file = path.join(dir, name); fs.writeFileSync(file, JSON.stringify({ version: 1, surface_hash: hash, opts, calibration: [], ...batch })); return file; };
   const a = save('a.json', { results: SCENARIOS.filter(s => s.track === 'A').map(result), calibration: passedCalibration() });
   const b = save('b.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result) });
-  const built = receiptFromBatches([a, b]);
+  const built = receiptFromBatches([a, b], surface());
   assert.deepEqual(built.problems, []);
   assert.equal(built.receipt.surface_hash, hash);
   assert.deepEqual(built.receipt.agent, { runner: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
   // One call shows both counts, each scenario and the calibration by name: Track A twice, Track B never.
-  assert.deepEqual(receiptFromBatches([a, a]).problems, [...SCENARIOS.map(s => `${s.id}: in ${s.track === 'A' ? 2 : 0} batches, not 1`), 'the calibration is in 2 batches, not 1']);
+  assert.deepEqual(receiptFromBatches([a, a], surface()).problems, [...SCENARIOS.map(s => `${s.id}: in ${s.track === 'A' ? 2 : 0} batches, not 1`), 'the calibration is in 2 batches, not 1']);
   const other = save('c.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result), opts: { ...opts, judgeModel: 'gemini-4-carbon-high' } });
   const stale = save('d.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result), surface_hash: 'old' });
   // Each batch is judged on its own, so one call shows both, each naming its file and nothing else about it.
-  assert.deepEqual(receiptFromBatches([a, other, stale]).problems.filter(p => p.startsWith(dir)),
+  assert.deepEqual(receiptFromBatches([a, other, stale], surface()).problems.filter(p => p.startsWith(dir)),
     [`${other}: judgeModel differs from the first batch`, `${stale}: surface old is not ${hash}`]);
   // The options a batch asked for can agree while the models that answered differ: the receipt checks what ran.
   const drifted = save('e.json', { results: SCENARIOS.filter(s => s.track === 'B').map(s => liveResult(s, s.id === 'brownfield-rewrite-clean' ? { model: 'gpt-6-luna' } : {})) });
-  assert.match(receiptFromBatches([a, drifted]).problems.join(), /brownfield-rewrite-clean: a trial ran another agent/);
+  assert.match(receiptFromBatches([a, drifted], surface()).problems.join(), /brownfield-rewrite-clean: a trial ran another agent/);
   const rejudged = save('f.json', { results: SCENARIOS.filter(s => s.track === 'B').map(s => liveResult(s, s.id === 'brownfield-rewrite-clean' ? { judge: { runner: 'agy', model: 'gemini-4-carbon-high' } } : {})) });
-  assert.match(receiptFromBatches([a, rejudged]).problems.join(), /brownfield-rewrite-clean: a trial was judged by another judge/);
+  assert.match(receiptFromBatches([a, rejudged], surface()).problems.join(), /brownfield-rewrite-clean: a trial was judged by another judge/);
   assert.throws(() => parseArgs(['--receipt-from', a, '--scenario', 'greenfield-multi-app']), /runs nothing/);
   assert.throws(() => parseArgs(['--save', path.join(dir, 'x.json'), '--receipt']), /--receipt-from/);
   fs.rmSync(dir, { recursive: true, force: true });

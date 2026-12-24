@@ -147,10 +147,11 @@ const AGREE = ['runner', 'model', 'effort', 'judge', 'judgeModel', 'trials'];
 
 // A receipt from batches saved with --save, run one after another on the same surface (a run past one heavy-lane
 // job's time limit is split this way). Every batch must name the current surface hash and the same agent, judge and
-// trials; each scenario comes from exactly one batch; the calibration from exactly one.
-export function receiptFromBatches(files) {
+// trials; each scenario comes from exactly one batch; the calibration from exactly one. `parts` is the current surface when
+// the caller has already built it.
+export function receiptFromBatches(files, parts) {
   const batches = files.map(file => JSON.parse(fs.readFileSync(file, 'utf8')));
-  const parts = surfaceParts();
+  parts ??= surfaceParts();
   const hash = surfaceHash(parts);
   const problems = [];
   batches.forEach((b, i) => {

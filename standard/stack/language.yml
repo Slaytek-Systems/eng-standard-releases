@@ -125,32 +125,48 @@ options:
       ownership and no garbage collector.
     state: experimental
     when: >-
-      A small internal CLI or service is being piloted now, and the team accepts a pre-alpha language that will
-      change before 1.0.
+      A small offline CLI or agent hook runs often enough that start-up time and memory matter, it needs no
+      cryptography, TLS or secrets, a tested fallback stays in place, and the team accepts a pre-alpha language that
+      will change before 1.0. Not yet for a networked or general service.
     why: >-
       Blood is a systems language with a self-hosting compiler. Its compiler, standard library (`std/`) and
       first-party packages (`pkg/`) are public under the MIT license since v0.0.19 (22 Dec 2026), its first public
       pre-alpha release. Release archives cover macOS 15+ on arm64 and Linux x86-64 and arm64 (glibc 2.27+, Clang
-      16+); Windows x86-64 is experimental, and it also compiles to WebAssembly. `blood check` and `blood test` are
-      incremental: they reuse unchanged definitions and run only the tests an edit can affect. A function declares
-      the services it `needs` and the errors it `fails` with, and a test swaps a service with `provide`, resolved at
-      compile time, so tests need no mocks. Ownership is checked at compile time, with no garbage collector and no
-      lifetime parameters. Tests can generate input and shrink a failure to a small example, and the `verify`
-      package checks a condition in every reachable state of a finite model. `race`, parallel tasks and time limits
-      run inside scopes that wait for every task, and a deterministic scheduler makes them testable. The repository
-      also ships libraries for native UI (`ui`), SQL (`sql`, `bsqlite`, a PostgreSQL client in `pg`) and HTTP, and an
-      agent skill at `skills/blood/SKILL.md`; each compiler archive bundles a copy matched to its version. It stays
-      experimental because its own security policy draws hard limits: it is early pre-alpha with no backward
-      compatibility before 1.0; the ownership checker still accepts some unsafe programs; its cryptography and TLS
-      (`std.crypto`, `pkg/tls`, `pkg/jwt` and others) are unaudited, so terminate TLS in front of Blood or link an
-      audited native library, and never use real secrets in a `--dev` build; a `.blood/` build cache that came with an
-      untrusted repository must be deleted, not reused; untrusted keys belong in `std.SecureMap`, because `std.Map`
-      has a predictable hash; and the archives come from a private CI and are not byte-for-byte reproducible, so
-      check each against the release's `SHA256SUMS.txt`. Of the CLI tools written in Blood, only `bdu` runs in
-      production, for bounded disk sizing: its release binary is pinned by SHA-256, GNU `du` is the fallback, and no
-      shim puts it on a shared `PATH` unless a host opts in.
+      16+); Windows x86-64 is experimental, and it also compiles to WebAssembly. Three internal command-line tools
+      were built or ported in v0.0.19 and timed against Bun, Python or Node versions of the same tool, on a busy
+      machine (medians of alternating runs). A log summary took 2.2 ms and 1.4 MiB against Bun's 20.8 ms and 32.2 MiB.
+      A permission check that runs on every agent tool call took 1.2 ms and 1.9 MiB against 44 ms and 15.6 MiB in
+      Python, most of it start-up, with the same answers on 65,470 real requests. A port of this `eng` CLI scanned a
+      small repo in 6.3 ms against 155 ms for the Node original, and 29 ms for the fastest JavaScript build of it; on
+      a large repo it took 19.6 ms against 317 and 169 ms. It matched the original on 180 of 180 real scans and 8,123
+      of 8,125 made-up cases, in about twice the lines of code. These are short offline programs, so the numbers say
+      nothing about web services or work that mostly waits on a database, and none of the three runs live yet. A
+      function declares the services it `needs` and the errors it `fails` with, so code that may only read the disk
+      cannot compile if it reaches for anything else, and a test swaps a service with `provide`, with no mocks.
+      Ownership is checked at compile time, with no garbage collector and no lifetime parameters. `blood check` and
+      `blood test` are incremental, and tests can generate input and shrink a failure to a small example. The
+      repository also ships libraries for native UI (`ui`), SQL (`sql`, `bsqlite`, a PostgreSQL client in `pg`) and
+      HTTP, and an agent skill at `skills/blood/SKILL.md`; each compiler archive bundles a copy matched to its
+      version. Traps met in v0.0.19: `blood check` can pass where `blood build` fails, so build before calling a
+      change done; there is no formatter yet; a reader that closes the pipe early (`| head -1`) kills the program with
+      SIGPIPE unless it ignores the signal first; `Map.update_or_insert` does not run the update on a value it has
+      just inserted, so use `Map.ensure`, then `Map.with_value_mut`; `trim` strips only ASCII spaces, and a `str`
+      cannot hold half a surrogate pair, which JSON allows; `priv` functions share one namespace across a package's
+      files; a copy inside a loop turns long input into seconds or gigabytes; and recursion overflows the stack at
+      roughly 10,000 levels, so parse nested input with a list. When porting, compare bytes and exit codes with the
+      original, test very long input, and prove the comparison can fail; for a check that guards something, have the
+      port reviewed too, since review found crashes that 65,470 real requests had not. It stays experimental because
+      its own security policy draws hard limits: it is early pre-alpha with no backward compatibility before 1.0; the
+      ownership checker still accepts some unsafe programs; its cryptography and TLS (`std.crypto`, `pkg/tls`,
+      `pkg/jwt` and others) are unaudited, so terminate TLS in front of Blood or link an audited native library, and
+      never use real secrets in a `--dev` build; a `.blood/` build cache that came with an untrusted repository must
+      be deleted, not reused; untrusted keys belong in `std.SecureMap`, because `std.Map` has a predictable hash; and
+      the archives come from a private CI and are not byte-for-byte reproducible, so check each against the release's
+      `SHA256SUMS.txt`. Of the CLI tools written in Blood, only `bdu` runs in production, for bounded disk sizing: its
+      release binary is pinned by SHA-256, GNU `du` is the fallback, and no shim puts it on a shared `PATH` unless a
+      host opts in.
     signal:
-      source: "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026"
+      source: "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026; three internal CLIs built and measured on v0.0.19, 22 and 23 Dec 2026"
     pointers:
       docs:
         - "https://blood-lang.org/"
@@ -161,5 +177,6 @@ options:
         - "https://github.com/anomalyco/blood"
         - "https://github.com/anomalyco/blood/releases/tag/v0.0.19"
     recheck_when: >-
-      A real internal CLI or service is built and measured in Blood, or Blood ships a stable compiler (late 0.x or
-      1.0) with audited cryptography and TLS and no known ownership-checker gaps.
+      One of the measured ports (the agent permission check or the `eng` CLI) replaces its original in daily use, or
+      Blood ships a stable compiler (late 0.x or 1.0) with audited cryptography and TLS and no known
+      ownership-checker gaps.

@@ -1,0 +1,40 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "acme",
+    },
+    "apps/docs": {
+      "name": "docs",
+      "version": "0.0.0",
+      "dependencies": {
+        "kit": "catalog:fork",
+      },
+    },
+    "apps/web": {
+      "name": "web",
+      "version": "0.0.0",
+      "dependencies": {
+        "kit": "catalog:",
+      },
+    },
+  },
+  "catalog": {
+    "kit": "4.1.4",
+  },
+  "catalogs": {
+    "fork": {
+      "kit": "npm:@example/fork@2.0.20",
+    },
+  },
+  "packages": {
+    "docs": ["docs@workspace:apps/docs"],
+
+    "kit": ["@example/fork@2.0.20", "", {}, "sha512-synthetic"],
+
+    "web": ["web@workspace:apps/web"],
+
+    "web/kit": ["kit@4.1.4", "", {}, "sha512-synthetic"],
+  }
+}

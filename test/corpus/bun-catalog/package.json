@@ -1,0 +1,1 @@
+{"name":"acme","private":true,"workspaces":{"packages":["apps/*"],"catalog":{"kit":"4.1.4"},"catalogs":{"fork":{"kit":"npm:@example/fork@2.0.20"}}}}

@@ -176,6 +176,8 @@ test('several projects behind on one package are one gain that lists their folde
   const pkg = name => ({ name, dependencies: { kit: '^1.0.0' } });
   const base = { 'package.json': { workspaces: ['apps/*'] }, 'apps/a/package.json': pkg('a'), 'apps/b/package.json': pkg('b'), 'apps/c/package.json': pkg('c') };
   behind({ ...base, 'package-lock.json': npmLock({ 'node_modules/kit': '1.0.0', 'apps/b/node_modules/kit': '1.5.0', 'apps/c/node_modules/kit': '2.0.0' }) }, 'kit 1.0.0 (apps/a) 1.5.0 (apps/b): 2.0.0');
+  behind({ ...base, 'package-lock.json': npmLock({ 'node_modules/kit': '1.10.0', 'apps/b/node_modules/kit': '1.9.0', 'apps/c/node_modules/kit': '1.0.0' }) },
+    'kit 1.0.0 (apps/c) 1.9.0 (apps/b) 1.10.0 (apps/a): 2.0.0');
   behind({ ...base, 'bun.lock': '{\n  "packages": {\n    "kit": ["kit@1.0.0", "", {}, "sha512-x"],\n    "c/kit": ["kit@2.0.0", "", {}, "sha512-x"],\n  }\n}\n' }, 'kit 1.0.0 (apps/a,apps/b): 2.0.0');
   // A project of its own with its own lockfile.
   behind({ 'package.json': {}, ...Object.fromEntries(Object.entries(using('1.0.0')).map(([name, value]) => [`tools/admin/${name}`, value])) }, 'kit 1.0.0 (tools/admin): 2.0.0');

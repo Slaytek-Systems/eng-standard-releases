@@ -532,6 +532,63 @@ test('an install publishes under the lock, and an install already in place is re
   assert.equal(fs.existsSync(lock), false, 'its own lock is released on failure');
 });
 
+test('when another install publishes first, this one keeps that release and says so', async () => {
+  const t = world({ tags: ['v0.34.0'] });
+  release(t, '0.34.0');
+  const lock = path.join(t.root, '.install.lock'), dest = path.join(t.root, '0.34.0');
+  write(path.join(lock, 'pid'), '1\n');
+  let done = false;
+  const r = await t.run(['0.34.0'], { onErr: err => {
+    if (done || !err.includes('waiting for another')) return;
+    done = true;
+    write(path.join(dest, 'bin/eng.mjs'), 'theirs');
+    fs.rmSync(lock, { recursive: true, force: true });
+  } });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, `eng-standard 0.34.0 already installed at ${dest} (by another run)`);
+  assert.equal(fs.readFileSync(path.join(dest, 'bin/eng.mjs'), 'utf8'), 'theirs');
+  assert.deepEqual(fs.readdirSync(t.root).sort(), ['0.34.0', 'current'], 'no staging folder left, nothing nested');
+  assert.deepEqual(fs.readdirSync(dest), ['bin']);
+});
+
+test('a step that fails after the publish is named, and the steps after it do not run', async () => {
+  const t = world({ tags: ['v0.34.0'] }), bin = path.join(t.w, 'tools');
+  release(t, '0.34.0', { launcher: true });
+  const old = path.join(t.root, '0.33.0'), script = path.join(bin, 'eng-machine-install'), stock = fs.readFileSync(path.join(PKG, 'machine/eng'), 'utf8');
+  write(path.join(old, 'bin/eng.mjs'), 'old');
+  write(script, fs.readFileSync(INSTALLER, 'utf8'));
+  write(path.join(bin, 'eng'), stock);
+  const eng = () => fs.readFileSync(path.join(bin, 'eng'), 'utf8');
+  // A folder where the update's temp link, or the old release's own files, cannot be removed: only root could.
+  const locked = async (dir, args) => { fs.chmodSync(dir, 0o555); try { return await t.run(args, { script }); } finally { fs.chmodSync(dir, 0o755); } };
+  if (process.getuid?.() === 0) return;
+  const prune = await locked(path.join(old, 'bin'), ['latest']);
+  assert.equal(prune.code, 1);
+  assert.match(prune.err, /eng-machine-install: eng-standard 0\.34\.0 is installed, but could not remove the older releases from \S+; retry this install$/);
+  assert.equal(fs.readlinkSync(path.join(t.root, 'current')), '0.34.0', 'current moved before the prune');
+  assert.equal(eng(), stock, 'the launcher step did not run');
+  const launcher = await locked(bin, ['latest']);
+  assert.equal(launcher.code, 1);
+  assert.match(launcher.err, /eng-machine-install: eng-standard 0\.34\.0 is installed, but could not refresh the eng launcher; retry this install$/);
+  assert.equal(fs.existsSync(old), false, 'the prune ran before the launcher');
+  const retry = await t.run(['latest'], { script });
+  assert.equal(retry.code, 0, retry.err);
+  assert.match(eng(), /\n# eng-launcher-installed: 0\.34\.0\n$/);
+});
+
+test('an install starts Node once per stage that needs it: five times, and twice when the release is already there', async () => {
+  const t = world({ tags: ['v0.34.0'] }), starts = path.join(t.w, 'node.log');
+  release(t, '0.34.0');
+  write(path.join(t.bin, 'node'), `#!/bin/sh\necho start >> "${starts}"\nexec "${process.execPath}" "$@"\n`, 0o755);
+  const count = async () => {
+    fs.rmSync(starts, { force: true });
+    const r = await t.run(['latest']);
+    assert.equal(r.code, 0, r.err);
+    return fs.readFileSync(starts, 'utf8').trim().split('\n').length;
+  };
+  assert.deepEqual([await count(), await count()], [5, 2]);
+});
+
 test('a second install waits for the lock another holds, then updates current and prunes', async () => {
   const t = world({ tags: ['v0.34.1'] });
   release(t, '0.34.1');
