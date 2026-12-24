@@ -3,13 +3,21 @@ version: 1
 domain: stack
 area: web_ui
 question: "Which web UI stack should this repo use?"
+epoch: 2
+shifts:
+  - release: "0.67.0"
+    note: >-
+      `sveltekit` is now a default beside `react-vite-tanstack`: an app already on SvelteKit stays on it, and a new embed, small owned app or app with a tight JS budget starts there, so a repo that recorded `react-vite-tanstack` before building on React checks whether `sveltekit` now fits.
+    wakes: [react-vite-tanstack]
 options:
   - id: react-vite-tanstack
     name: >-
       React 19 + Compiler on Vite+ and TanStack (Router, Query, Start 1.0); Tailwind v4 tokens; Base UI behind a repo-owned
-      components/ui; Effect UI is a pilot; SvelteKit is skipped for now.
+      components/ui; Effect UI is a pilot.
     state: default
-    when: "A JS/TS product web app with interactive workflows."
+    when: >-
+      A new JS/TS product web app with interactive workflows that is not an embed, small owned app or tight-JS-budget
+      app; or an app already on React.
     why: >-
       React 19 with the Compiler removes most hand-written memoization, and Base UI gives unstyled,
       accessible primitives the repo owns behind components/ui. Vite+ runs dev, build, test and lint from
@@ -17,9 +25,10 @@ options:
       rendering or server code beside its routes, TanStack Start (stable since 1.0 on 13 Oct 2026) adds them
       through explicit functions, `createServerFn` for code that runs only on the server and
       `createIsomorphicFn` for code with a client and a server form, so where each line runs is visible in the
-      code; its React Server Components support is experimental and opt-in. SvelteKit loses for now
-      because Oxlint lints only the `<script>` block of a `.svelte` file, never its template, and Oxlint's
-      JS plugins, which carry the repo's own lint rules, do not run on Svelte files yet.
+      code; its React Server Components support is experimental and opt-in. New product apps start
+      here rather than on `sveltekit`, the other app default, because Oxlint reads the whole of a React `.tsx` file,
+      while it lints only the `<script>` block of a `.svelte` file, never its template, and Oxlint's JS plugins,
+      which carry the repo's own lint rules, do not run on Svelte files yet.
     how:
       guide: >-
         Base UI ships its docs as Markdown in `node_modules/@base-ui/react/docs/`, and
@@ -54,7 +63,7 @@ options:
           TanStack Query owns the cache, set it to `0` so Query decides freshness.
       verified_on: "2026-12-20"
     signal:
-      source: "Layer 1 decision (27 Nov 2026); 20 Dec 2026: TanStack Start 1.0 docs, plugin-react 6.3.1 README, Oxc React Compiler docs"
+      source: "Layer 1 decision (27 Nov 2026); 20 Dec 2026: TanStack Start 1.0 docs, plugin-react 6.3.1 README, Oxc React Compiler docs. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://react.dev/"
@@ -85,8 +94,7 @@ options:
         - "https://tanstack.com/"
     recheck_when: >-
       Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts, or the
-      web_ui/effect-ui head-to-head picks Effect UI. For embeds, tight
-      JS budgets and small owned apps, Svelte 5 can still be the pick without changing this default.
+      web_ui/effect-ui head-to-head picks Effect UI.
   - id: astro
     name: "Astro, with islands for the interactive pieces."
     state: default
@@ -109,15 +117,18 @@ options:
       applies and Astro keeps only its content pages.
   - id: sveltekit
     name: "SvelteKit"
-    state: proven
-    when: "Embeds, tight JS budgets, or small owned apps."
+    state: default
+    when: >-
+      An app already on SvelteKit that is not being rebuilt, or a new embed, small owned app or app with a tight JS
+      budget.
     why: >-
       Svelte 5 compiles components to small JavaScript with no virtual DOM runtime, which helps embeds,
-      tight JS budgets and small owned apps. It is not the default because Oxlint lints only the `<script>`
-      block of a `.svelte` file, never its template, and Oxlint's JS plugins, which carry the repo's own
-      lint rules, do not run on Svelte files yet.
+      tight JS budgets and small owned apps, and an app that already works on it gains nothing from a port. Its
+      limit is lint coverage: Oxlint lints only the `<script>` block of a `.svelte` file, never its template, and
+      Oxlint's JS plugins, which carry the repo's own lint rules, do not run on Svelte files yet, so a new larger
+      product app starts on `react-vite-tanstack`.
     signal:
-      source: "Layer 1 decision (27 Nov 2026)"
+      source: "Layer 1 decision (27 Nov 2026); Matt, 23 Dec 2026: default; in the code of six Slaytek production repos (checked 23 Dec 2026)"
     pointers:
       docs: "https://svelte.dev/docs/kit"
       skill: "https://github.com/sveltejs/ai-tools/tree/main/tools/skills"

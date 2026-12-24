@@ -20,8 +20,8 @@ options:
     why: >-
       pnpm installs from a content-addressed store, and its strict node_modules stops code from importing
       packages it never declared. Exact pins, catalogs and a minimum release age make installs repeatable
-      and keep a just-published compromised version out. Vite+ runs cached tasks across the workspace, so
-      a monorepo needs no Turborepo.
+      and keep a just-published compromised version out. Vite+ runs the tasks defined in `vite.config.ts` across the
+      workspace and caches them, so a monorepo needs no Turborepo.
     how:
       guide: >-
         Vite+ ships its agent guide and docs in `node_modules/vite-plus/AGENTS.md` and
@@ -52,6 +52,11 @@ options:
         - >-
           Do not set `pmOnFail: ignore`, although the Vite+ env guide suggests it: with pnpm 12 declared in
           `packageManager`, it stops pnpm recording its own version and integrity in `pnpm-lock.yaml`.
+        - >-
+          `vp run` caches the tasks defined in `vite.config.ts` by default, but not `package.json` scripts, so a repo
+          that only has scripts repeats every run in full: move the slow ones to tasks, or set `run.cache.scripts: true`
+          in the root `vite.config.ts`. A cache hit skips the command, so keep a script with side effects, such as a
+          publish or deploy, uncached.
         - >-
           `catalogMode` defaults to `manual`, in which `pnpm add` does not create a new catalog entry by itself; for a registry dependency, use `--save-catalog`, a catalog save setting, or an effective catalog mode of
           `prefer` or `strict`.
@@ -122,6 +127,7 @@ options:
     pointers:
       docs:
         - "https://pnpm.io/"
+        - "https://viteplus.dev/guide/cache"
         - "https://pnpm.io/settings"
         - "https://pnpm.io/settings/cli"
         - "https://pnpm.io/package_json"

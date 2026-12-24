@@ -6,7 +6,7 @@ question: "How should this repo prove the app actually works?"
 # A checklist: in-process proof and end-to-end proof are separate lanes, so a repo records every one it runs as
 # choices: [...], not one choice.
 multi: true
-epoch: 2
+epoch: 3
 shifts:
   - release: "0.56.0"
     note: >-
@@ -14,6 +14,10 @@ shifts:
       whether it now fits that option.
     wakes: [outside-catalogue]
     applies_to: python
+  - release: "0.67.0"
+    note: >-
+      `e2e-runner` now covers only an app its users steer (web, mobile or Electron), not an HTTP API with no such app, so a repo that recorded it for an API alone moves that proof to its in-process lane.
+    wakes: [e2e-runner]
 options:
   - id: effect-vitest-e2e
     name: >-
@@ -29,20 +33,37 @@ options:
       milliseconds instead of real waits. PGlite, recorded HTTP cassettes and fast-check cover the
       database, vendors and input space without live services, and a proof that fails on the base and
       passes on the head shows it tests the change. Formal models cost real effort, so they cover only
-      high-risk flows such as merge gates, billing, auth and sync. A running browser, device or HTTP
-      surface is a separate lane: e2e-runner.
+      high-risk flows such as merge gates, billing, auth and sync. A running browser or device is a
+      separate lane: e2e-runner.
+    how:
+      contract: >-
+        Write a rule that holds for every input as a property law in a `*.laws.test.ts` file, show each law fail on a
+        planted bug, and delete the example tests it replaces in the same pull request.
+      traps:
+        - >-
+          `it.effect` runs on a `TestClock` that starts at 0 and moves only through `TestClock.adjust`, so an
+          `Effect.sleep` nobody advances hangs until the test times out; `it.live` uses the real clock.
+        - >-
+          `it.prop` callbacks must return a boolean or nothing and reject an Effect or a Promise: use
+          `it.effect.prop` for a law that runs an Effect.
+        - >-
+          A failed fast-check property prints its `seed` and `path`: pass both back to `fc.assert` to replay the
+          shrunk counterexample instead of waiting for a random run to find it again.
+      verified_on: "2026-12-23"
     signal:
-      source: "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026)"
+      source: "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026). Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://effect.website/"
         - "https://fast-check.dev/"
+        - "https://fast-check.dev/docs/tutorials/quick-start/read-test-reports/"
+        - "https://github.com/Effect-TS/effect/blob/main/packages/vitest/README.md"
         - "https://pglite.dev/"
         - "https://docs.tlapl.us/"
       skill: "https://github.com/Effect-TS/skills"
     recheck_when: >-
-      Measured escapes point at a flow with no model, or a repo's proof needs a running browser, device or
-      live HTTP surface, which pairs with e2e-runner.
+      Measured escapes point at a flow with no model, or a repo's proof needs a running browser or
+      device, which pairs with e2e-runner.
   - id: e2e-runner
     name: >-
       e2e (e2e.com, Apache-2.0): one TypeScript end-to-end runner for web, mobile, Electron, HTTP APIs and
@@ -50,8 +71,8 @@ options:
       `defineService` and `defineTool`, `e2e mcp` and `e2e explore`.
     state: default
     when: >-
-      Any repo with a UI, HTTP API, mobile or Electron app, or an end-to-end user journey to prove against
-      a running app.
+      A repo whose users steer a running app (web, mobile or Electron), to prove what they see and do in it; an HTTP
+      API with no such app stays in the in-process lane.
     why: >-
       One open-source runner can take over the orchestration that Playwright glue, seed scripts, mock servers,
       mobile drivers and browser MCP wiring each did alone; it needs no hosted service and runs on your own
@@ -80,8 +101,7 @@ options:
         Start an owned app on `127.0.0.1` port 0 with `{port}` in its command; assert the signed-in state in
         `test.setup` before `session.save()`; use `screen` locators, `expect` and the `request` API for exact
         checks and a narrow `agent.act` only where flexible navigation pays, followed by a locator assertion;
-        check locators with `e2e mcp` instead of guessing them; and in CI keep `.e2e/timings.json` between runs
-        and split the selected tests across jobs with `--shard i/n`.
+        check locators with `e2e mcp` instead of guessing them; and in CI keep `.e2e/timings.json` between runs.
       traps:
         - >-
           In `e2e` 0.26.1, `--strict-cache` fails only a stale recording (`REPLAY_STALE`): a step never recorded,

@@ -22,22 +22,30 @@ options:
     why: >-
       Rules that read the syntax tree catch patterns regex rules miss, and skip false hits in strings and
       comments. Fallow finds dead code, import cycles and duplication that the type checker and linter do
-      not. The type checker is tsrs because Vite+ vp runs it, so there is no second checker to configure.
+      not. It is also the boundary engine: zones and the imports each may make go in its config, and an import that
+      crosses one is a finding. The type checker is tsrs because Vite+ vp runs it, so there is no second checker to
+      configure.
     how:
       guide: >-
         `npx fallow agent install --without mcp --without hooks` writes Fallow's agent skills into the project;
         drop both `--without` flags to add its MCP server and, for Claude Code and Codex only, its commit gate.
       contract: >-
         Gate pull requests with `fallow audit --base origin/main --format json`, which reports the findings the
-        change introduces, in untouched files too, and fails on counted errors; `--fail-on-warnings` (or
-        `audit.failOnWarnings`) also fails on counted dead-code, complexity and clone-group warnings, while
-        diff-risk findings stay warnings; ratchet the whole project with committed baselines named under
+        change introduces, in untouched files too, and fails on counted errors; `--fail-on-findings` (or
+        `audit.failOnFindings`; before Fallow 3.59.0, `--fail-on-warnings`) also fails on counted dead-code,
+        complexity and clone-group warnings, while diff-risk findings stay warnings; ratchet the whole project with committed baselines named under
         `baselines.deadCode`, `baselines.dupes` and `baselines.health` (Fallow 3.53.0 or later),
         `--fail-on-baseline-growth` and `fallow baselines prune --check`.
       traps:
         - >-
           `fallow dead-code --changed-since <ref>` keeps only findings in changed files, so an export left unused
           because its last import was removed elsewhere is missed; `fallow audit` reports it.
+        - >-
+          A change can reach green by skipping a test, lowering a threshold or adding a suppression, and a plain
+          audit does not fail on it: `--fail-on-weakening` (Fallow 3.57.0 or later, off by default) exits 1.
+        - >-
+          A new CI runner has no `.fallow/`, so Fallow parses every file on every run: save and restore that folder
+          with the CI cache, keyed on the lockfile.
         - >-
           A gate can trip without changing the exit code: read `gate_outcomes` in the JSON output as well as the
           exit status.
@@ -52,13 +60,17 @@ options:
     signal:
       source: >-
         Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026);
-        Layer 4 decision (27 Nov 2026)
+        Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes
+        3.57.0 and 3.59.0
     pointers:
       docs:
         - "https://oxc.rs/docs/guide/usage/formatter/"
         - "https://oxc.rs/docs/guide/usage/linter/"
         - "https://oxc.rs/docs/guide/usage/typechecker"
         - "https://fallow.tools/"
+        - "https://fallow.tools/docs/cli/audit/"
+        - "https://fallow.tools/docs/integrations/ci/"
+        - "https://fallow.tools/docs/configuration/boundaries/"
         - "https://viteplus.dev/guide/check"
         - "https://voidzero.dev/"
       llms_txt:

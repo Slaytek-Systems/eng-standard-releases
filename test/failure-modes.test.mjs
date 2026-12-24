@@ -5,17 +5,18 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadCatalogue, loadFailureModes, parseFailureModes, findOption } from '../lib/catalogue.mjs';
+import { engIn } from './support/eng-cli.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const ENG = path.join(ROOT, 'bin/eng.mjs');
 const CATALOGUE = loadCatalogue();
-const eng = (...args) => spawnSync(process.execPath, [ENG, ...args], { encoding: 'utf8' });
+const eng = (...args) => engIn(CATALOGUE)(ROOT, ...args);
 
-const SEEDED = ['pattern-copying-debt', 'defensive-slop', 'vacuous-checks', 'test-bloat', 'ambient-authority',
+const SEEDED = ['pattern-copying-debt', 'defensive-slop', 'vacuous-checks', 'test-bloat', 'runner-masking', 'redundant-ci-work', 'ambient-authority',
   'suppression-rot', 'stale-docs', 'unbounded-context', 'unreviewed-ref-gets-privilege', 'poisoned-ci-cache',
   'hidden-agent-instructions', 'compromised-dependency', 'vendor-default-widens-exposure'];
 
-test('the registry loads, seeds the thirteen failure modes, and every covered_by id is a live, unrejected option', () => {
+test('the registry loads, seeds the fifteen failure modes, and every covered_by id is a default or proven option', () => {
   const { version, failure_modes: modes } = loadFailureModes(CATALOGUE);
   assert.equal(version, 1);
   assert.deepEqual(modes.map(m => m.id), SEEDED);
@@ -24,7 +25,7 @@ test('the registry loads, seeds the thirteen failure modes, and every covered_by
     for (const id of mode.covered_by) {
       const found = findOption(CATALOGUE, id);
       assert.ok(found, `${mode.id}: ${id} resolves`);
-      assert.notEqual(found.option.state, 'rejected', `${mode.id}: ${id} is not rejected`);
+      assert.ok(['default', 'proven'].includes(found.option.state), `${mode.id}: ${id} is ${found.option.state}`);
     }
     for (const url of mode.sources) assert.match(url, /^https:\/\//, `${mode.id}: ${url}`);
   }
@@ -35,7 +36,7 @@ const entry = (fields = {}) => ({ id: 'synthetic-mode', failure: 'A synthetic fa
   verified_on: '2026-12-11', ...fields });
 const registry = (...entries) => ({ version: 1, failure_modes: entries });
 
-test('the validator refuses each malformed field, an unknown or rejected option, and a repeat', () => {
+test('the validator refuses each malformed field, an unknown option or one that is not default or proven, and a repeat', () => {
   assert.doesNotThrow(() => parseFailureModes(registry(entry()), CATALOGUE));
   const refuses = (raw, pattern) => assert.throws(() => parseFailureModes(raw, CATALOGUE), pattern);
   refuses({ version: 2, failure_modes: [entry()] }, /version is not 1/);
@@ -50,6 +51,8 @@ test('the validator refuses each malformed field, an unknown or rejected option,
   refuses(registry(entry({ covered_by: ['verification/prose/no-such-option'] })), /no <domain>\/<area>\/<option> in the catalogue/);
   refuses(registry(entry({ covered_by: ['verification/prose'] })), /no <domain>\/<area>\/<option> in the catalogue/);
   refuses(registry(entry({ covered_by: ['verification/codebase/rune-literals'] })), /rune-literals, which is rejected/);
+  refuses(registry(entry({ covered_by: ['verification/verification/tear'] })), /tear, which is experimental, not default or proven/);
+  refuses(registry(entry({ covered_by: ['verification/test_policy/full-coverage-floor'] })), /full-coverage-floor, which is superseded/);
   refuses(registry(entry({ covered_by: ['verification/prose/short-agents-md', 'verification/prose/short-agents-md'] })), /repeats an option/);
   refuses(registry(entry({ sources: [] })), /\.sources is not a non-empty list of https URLs/);
   refuses(registry(entry({ sources: ['http://example.com/'] })), /\.sources is not a non-empty list of https URLs/);
@@ -63,9 +66,9 @@ test('the validator refuses each malformed field, an unknown or rejected option,
 });
 
 test('eng catalogue --failures prints the registry, --json as {version, failure_modes}, and refuses --summary or a target', () => {
-  const text = eng('catalogue', '--failures');
+  const text = spawnSync(process.execPath, [ENG, 'catalogue', '--failures'], { encoding: 'utf8' });
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /^eng catalogue: 13 failure modes\.$/m);
+  assert.match(text.stdout, /^eng catalogue: 15 failure modes\.$/m);
   for (const id of SEEDED) assert.match(text.stdout, new RegExp(`^  ${id}: `, 'm'));
   const testBloat = loadFailureModes(CATALOGUE).failure_modes.find(m => m.id === 'test-bloat');
   assert.ok(text.stdout.includes(['', `  test-bloat: ${testBloat.failure}`, `    sensor: ${testBloat.sensor}`, `    guide: ${testBloat.guide}`,

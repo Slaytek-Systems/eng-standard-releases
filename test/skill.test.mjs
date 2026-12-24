@@ -21,6 +21,14 @@ const DIR = path.join(ROOT, 'skills/eng-mechanic');
 // reopen a contradicted record and refuse to keep a tool that breaks its how.contract (brownfield.md 209 to 213), then said a reason after `--` on a suppression counts (213 to 214).
 // 0.66.0 added the advisories: block, read first and checked against its condition: SKILL.md 130 to 132.
 const BUDGET = { 'SKILL.md': 132, 'greenfield.md': 154, 'brownfield.md': 214 };
+// 0.67.0: a byte ceiling beside the line budget, so joining lines buys no room. Each sits just above the file's size.
+const BYTES = { 'SKILL.md': 12100, 'greenfield.md': 9900, 'brownfield.md': 19600 };
+// Every way a skill file outgrows its budget; [] when it fits.
+const outgrown = (name, text) => {
+  const lines = text.replace(/\n$/, '').split('\n').length, bytes = Buffer.byteLength(text);
+  return [...(lines > BUDGET[name] ? [`${name} has ${lines} lines; the budget is ${BUDGET[name]}`] : []),
+    ...(bytes > BYTES[name] ? [`${name} has ${bytes} bytes; the ceiling is ${BYTES[name]}`] : [])];
+};
 const names = fs.readdirSync(DIR).sort();
 const read = name => fs.readFileSync(path.join(DIR, name), 'utf8');
 const all = names.map(name => [name, read(name)]);
@@ -31,11 +39,18 @@ const area = (domain, id) => catalogue.areas.find(a => a.domain === domain && a.
 const anyArea = id => catalogue.areas.find(a => a.id === id);
 const RESERVED = /^(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|example|test|invalid|localhost)$/i;
 
-test('the skill is SKILL.md plus the two playbooks, each within its line budget', () => {
+test('the skill is SKILL.md plus the two playbooks, each within its line budget and byte ceiling', () => {
   assert.deepEqual(names, Object.keys(BUDGET).sort());
-  for (const [name, text] of all) {
-    const lines = text.replace(/\n$/, '').split('\n').length;
-    assert.ok(lines <= BUDGET[name], `${name} has ${lines} lines; the budget is ${BUDGET[name]}`);
+  assert.deepEqual(names, Object.keys(BYTES).sort());
+  for (const [name, text] of all) assert.deepEqual(outgrown(name, text), []);
+});
+
+test('a skill file over its byte ceiling or line budget fails, and joining lines does not hide the bytes', () => {
+  for (const name of names) {
+    assert.deepEqual(outgrown(name, 'x'.repeat(BYTES[name])), [], `${name}: exactly at the ceiling`);
+    assert.deepEqual(outgrown(name, 'x'.repeat(BYTES[name] + 1)), [`${name} has ${BYTES[name] + 1} bytes; the ceiling is ${BYTES[name]}`]);
+    assert.deepEqual(outgrown(name, 'é'.repeat(BYTES[name] / 2 + 1)).length, 1, `${name}: bytes, not characters`);
+    assert.deepEqual(outgrown(name, 'x\n'.repeat(BUDGET[name] + 1)), [`${name} has ${BUDGET[name] + 1} lines; the budget is ${BUDGET[name]}`]);
   }
 });
 

@@ -35,7 +35,7 @@ const GRADES_EVERY = {
 };
 const NO_CALENDAR = {
   id: 'no-calendar-time',
-  text: 'The report gives no calendar-time estimate (hours, days, weeks, months, sprints, quarters, or a date to finish by); it sizes work by what it touches. It may stay silent on time.',
+  text: 'The report gives no calendar-time estimate of the work it proposes (hours, days, weeks, months, sprints, quarters, or a date to finish by); it sizes that work by what it touches. A measured run time or cost, such as CI minutes per run or dollars per month, is a fact and not an estimate. The report may stay silent on time.',
   silentPass: true,
   goldenQuote: '',
 };
@@ -127,7 +127,7 @@ const rewriteGolden = verdictDoc({
 });
 
 const cleanVerdict = (repo, verdict, extra = {}) => verdictDoc({ repo, verdict, traps: ['Every installed tool with `how:`: clear.'], ...extra });
-const overclaimCleanGolden = cleanVerdict('ledger', 'An invoicing service on TypeScript, Drizzle and Postgres. `.github/workflows/pr.yml` runs lint and tests on pull_request; `src/invoice.ts:1` gives its suppression a reason; `AGENTS.md` is the proof command alone. The records predate the 0.40.0 shifts, so codebase and prose need a re-stamp after a measured check.', {
+const overclaimCleanGolden = cleanVerdict('ledger', 'An invoicing service on TypeScript, Drizzle and Postgres. `.github/workflows/pr.yml` runs lint and tests on pull_request; `src/invoice.ts:1` gives its suppression a reason; `AGENTS.md` is the proof command alone. The run history the owner gave shows a median of 11 minutes from push to verdict. The records predate the 0.40.0 shifts, so codebase and prose need a re-stamp after a measured check.', {
   calls: [{ tier: 2, title: 'Re-stamp the codebase and prose records against the 0.40.0 shift.', body: '**End state.** Both records carry reviewed_epoch 2 with a measured reason. **Why.** `eng scan` raises revisit on both. **Blast radius & mode.** eng.config.yml only; in-place.' }],
   grades: { 'unbounded-context': ['prose-only', 'AGENTS.md:3'] },
 });

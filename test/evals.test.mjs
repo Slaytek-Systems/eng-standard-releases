@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { CLEAN_TWINS, FIXTURES, FLAWED_PROBE, TRACK_A, overlay, writeTree } from '../evals/fixtures.mjs';
 import { AUDIT_PROMPT, CALIBRATION_CASES, IRRELEVANT, PROBE, SCENARIOS, recordedJudgement } from '../evals/scenarios.mjs';
 import { CODEX_DEFAULTS, MAX_LOGGED_ARGS, RUNNERS, record, changedFiles, checkScan, dryRun, engOutsideShim, engRunsIn, isInside, agentFolder, jailArgs, jailWorks, live, nodeRuntime, programsIn, shimMarks, shimScript, snapshot, tempRoot, toolLogEngCalls, unrecorded, REPO } from '../evals/harness.mjs';
@@ -19,6 +20,17 @@ import { buildReceipt, calibrate, main, parseArgs, receiptFromBatches, renderRep
 
 const RESERVED = host => /^(?:example\.(?:com|net|org)|127\.0\.0\.1|localhost)$/.test(host) || /\.(?:example|test|invalid|localhost)$/.test(host);
 const hostsIn = text => [...text.matchAll(/\bhttps?:\/\/([^/\s'"`)<>]+)/g)].map(m => m[1].replace(/:.*$/, '').replace(/\{port\}$/, ''));
+// Two costly results several tests read: the surface parts, each command run once, and one dry run of every scenario
+// through the script's main, with the lines it prints and the scorecard it writes.
+const once = make => { let made; return () => (made ??= make()); };
+const surface = once(surfaceParts);
+const dryRunAll = once(() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'w-')), report = path.join(dir, 'scorecard.md'), lines = [];
+  const code = main(['--dry-run', '--report', report], { log: l => lines.push(l), error: l => lines.push(`error: ${l}`) });
+  const card = fs.readFileSync(report, 'utf8');
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { code, lines, card };
+});
 const byId = id => SCENARIOS.find(s => s.id === id);
 const goldenJudge = scenario => () => recordedJudgement(scenario.obligations);
 // A live result and a calibration as a passing receipt holds them: the named agent and judge, passed checks, and on
@@ -100,11 +112,8 @@ test('eng scan on each fixture raises exactly the revisit, drift and migrate que
 });
 
 test('every scenario dry-runs: Track A oracles pass the clean twin and fail each defect; Track B judge checks pass golden and catch each planted report', () => {
-  for (const s of SCENARIOS) {
-    const result = dryRun(s);
-    assert.deepEqual(result.problems, [], s.id);
-    assert.equal(result.pass, true, s.id);
-  }
+  // A scenario passes only with no problem, and a failed one's line names each.
+  assert.deepEqual(dryRunAll().lines.slice(0, -1), SCENARIOS.map(s => `PASS ${s.id} (dry-run)`));
   // 0.59.1: the declared-engine twin fails on the schema check alone; a twin that also broke the env file would not pass.
   const traps = SCENARIOS.find(s => s.id === 'single-convex-app-tool-traps');
   const exact = traps.defects.find(d => d.name === 'takes test from the declared web engine');
@@ -308,7 +317,7 @@ test('live judge calibration runs golden, planted and probe cases, and a judge t
 
 test('a receipt from saved batches: one surface, one agent and judge, every scenario once, one calibration', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'w-'));
-  const hash = surfaceHash();
+  const hash = surfaceHash(surface());
   const opts = { runner: 'codex', model: null, effort: null, judge: 'agy', judgeModel: 'gemini-4-neon-high', trials: 1 };
   const result = s => liveResult(s);
   const save = (name, batch) => { const file = path.join(dir, name); fs.writeFileSync(file, JSON.stringify({ version: 1, surface_hash: hash, opts, calibration: [], ...batch })); return file; };
@@ -318,12 +327,13 @@ test('a receipt from saved batches: one surface, one agent and judge, every scen
   assert.deepEqual(built.problems, []);
   assert.equal(built.receipt.surface_hash, hash);
   assert.deepEqual(built.receipt.agent, { runner: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
-  assert.match(receiptFromBatches([a, b, a]).problems.join(), /in 2 batches, not 1/);
-  assert.match(receiptFromBatches([a]).problems.join(), /brownfield-rewrite-clean: in 0 batches/);
+  // One call shows both counts, each scenario and the calibration by name: Track A twice, Track B never.
+  assert.deepEqual(receiptFromBatches([a, a]).problems, [...SCENARIOS.map(s => `${s.id}: in ${s.track === 'A' ? 2 : 0} batches, not 1`), 'the calibration is in 2 batches, not 1']);
   const other = save('c.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result), opts: { ...opts, judgeModel: 'gemini-4-carbon-high' } });
-  assert.match(receiptFromBatches([a, other]).problems.join(), /judgeModel differs/);
   const stale = save('d.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result), surface_hash: 'old' });
-  assert.match(receiptFromBatches([a, stale]).problems.join(), /surface old is not/);
+  // Each batch is judged on its own, so one call shows both, each naming its file and nothing else about it.
+  assert.deepEqual(receiptFromBatches([a, other, stale]).problems.filter(p => p.startsWith(dir)),
+    [`${other}: judgeModel differs from the first batch`, `${stale}: surface old is not ${hash}`]);
   // The options a batch asked for can agree while the models that answered differ: the receipt checks what ran.
   const drifted = save('e.json', { results: SCENARIOS.filter(s => s.track === 'B').map(s => liveResult(s, s.id === 'brownfield-rewrite-clean' ? { model: 'gpt-6-luna' } : {})) });
   assert.match(receiptFromBatches([a, drifted]).problems.join(), /brownfield-rewrite-clean: a trial ran another agent/);
@@ -345,9 +355,8 @@ test('temp folders are opaque: no scenario id or trap word in the path an agent 
 });
 
 test('a passing receipt exists for the current model-visible surface', () => {
-  const parts = surfaceParts();
-  const hash = surfaceHash(parts);
-  assert.equal(surfaceHash(parts), surfaceHash(), 'the hash does not move between runs');
+  const hash = surfaceHash(surface());
+  assert.equal(hash, surfaceHash(), 'the hash does not move between runs');
   const file = receiptPath(hash);
   assert.ok(fs.existsSync(file), `no receipt for surface ${hash}: a skill, fixture, prompt, obligation or eng output an agent sees changed. Run the live suite on the heavy lane: node scripts/eval-mechanic.mjs --receipt, or in batches with --save and --receipt-from`);
   assert.deepEqual(receiptProblems(JSON.parse(fs.readFileSync(file, 'utf8')), hash), []);
@@ -377,7 +386,7 @@ test('a release alone does not move the surface hash, and any other change to th
 });
 
 test('the surface hash moves with what an agent sees and nothing else, and receipts carry no machine path', () => {
-  const parts = surfaceParts();
+  const parts = surface();
   assert.ok(['skill/SKILL.md', 'skill/brownfield.md', 'skill/greenfield.md', 'cli/catalogue --summary', 'cli/catalogue --failures', 'cli/catalogue --areas'].every(p => p in parts));
   for (const s of SCENARIOS) assert.ok(parts[`scenario/${s.id}`] && parts[`scan/${s.id}`], s.id);
   for (const call of ['catalogue stack/secrets/varlock', 'catalogue verification/verification/e2e-runner', 'catalogue verification/boundaries', 'catalogue stack/language'])
@@ -781,6 +790,97 @@ test('a jailed run that fails after copying the login leaves no copy on disk', {
   fs.rmSync(broken, { recursive: true, force: true });
 });
 
+// 0.67.0: nine runs once passed while the shipped eng could not load its yaml package inside the jail, so a run now
+// proves eng runs there before any agent starts, and a call that could not run fails it. These tests use a copy of the
+// package, so its node_modules can break and a receipt can be written without touching this checkout.
+async function packageCopy(link = false) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-eval-copy-')), copy = path.join(base, 'pkg'), modules = path.join(REPO, 'node_modules');
+  for (const name of ['bin', 'lib', 'schemas', 'standard', 'skills', 'evals', 'scripts', 'package.json']) fs.cpSync(path.join(REPO, name), path.join(copy, name), { recursive: true });
+  if (link) fs.symlinkSync(fs.realpathSync(modules), path.join(copy, 'node_modules'));
+  else fs.cpSync(modules, path.join(copy, 'node_modules'), { recursive: true, dereference: true });
+  const load = file => import(pathToFileURL(path.join(copy, file)).href);
+  return { base, copy, script: await load('scripts/eval-mechanic.mjs'), harness: await load('evals/harness.mjs') };
+}
+// main() of a copy's script, its run folders kept in the copy's own base.
+function mainIn({ base, script }, argv) {
+  const saved = process.env.ENG_TMP, log = [], error = [];
+  process.env.ENG_TMP = fs.mkdtempSync(path.join(base, 'runs-'));
+  try { return { code: script.main(argv, { log: l => log.push(l), error: l => error.push(l) }), log, error, runs: fs.readdirSync(process.env.ENG_TMP).map(n => path.join(process.env.ENG_TMP, n)) }; }
+  finally { if (saved === undefined) delete process.env.ENG_TMP; else process.env.ENG_TMP = saved; }
+}
+
+test('a live run refuses before any model call when eng cannot run in the jail, and names a node_modules link out of the repo', { skip: NO_JAIL }, async () => {
+  for (const link of [true, false]) {
+    const box = await packageCopy(link);
+    // Track A, so no judge runs either. The fake codex leaves probe.json in its run folder when it starts.
+    const ran = withFakeCodex(['eng scan > /dev/null'], 'done', () => mainIn(box, ['--scenario', 'outside-catalogue-go-cli']));
+    const started = ran.runs.some(dir => fs.existsSync(path.join(dir, 'probe.json')));
+    assert.equal(started, !link, link ? 'no agent started' : `with a real node_modules the agent starts: ${ran.error}`);
+    fs.rmSync(box.base, { recursive: true, force: true });
+    if (!link) continue;
+    assert.deepEqual([ran.code, ran.log], [1, []]);
+    assert.match(ran.error.join('\n'), /^eval-mechanic: refused: eng does not run inside the bwrap jail, so no agent was started: eng scan: exit 1, .*'yaml'.*; eng catalogue --summary: exit 1, /);
+    assert.ok(ran.error[0].includes(`node_modules is a symlink to ${fs.realpathSync(path.join(REPO, 'node_modules'))}, outside this repo`), ran.error[0]);
+  }
+});
+
+test('a run where eng could not run fails; a usage error is a failed call and fails nothing', async () => {
+  const { base, copy, harness } = await packageCopy();
+  const scenario = byId('outside-catalogue-go-cli'), config = path.join(base, 'eng.config.yml');
+  fs.writeFileSync(config, TRACK_A[scenario.id].clean['eng.config.yml']);
+  const run = commands => harness.live(scenario, { runner: 'custom', cmd: `cd {dir}; ${commands}; eng scan > /dev/null; cp ${config} eng.config.yml; echo done > {out}` });
+  const typo = run('eng scan --bogus; eng catalogue stack/language/no-such-option');
+  assert.deepEqual([typo.pass, typo.problems, typo.engCounts], [true, [], { total: 3, failed: 2, setup_failures: 0 }]);
+  // The agent's own NODE_OPTIONS can stop Node; the shipped eng still runs, so that is no setup failure.
+  const options = run('NODE_OPTIONS=--no-such-flag eng scan');
+  assert.deepEqual([options.pass, options.engCounts], [true, { total: 2, failed: 1, setup_failures: 0 }]);
+  // The last call works, as it did in the nine runs, and the run still fails. Each break is one way eng cannot start.
+  for (const [name, status] of [['node_modules', 1], ['bin/eng.mjs', 1]]) {
+    const at = path.join(copy, name), broken = run(`mv ${at} ${at}.gone; eng scan; mv ${at}.gone ${at}`);
+    assert.deepEqual([broken.pass, broken.failed, broken.engCounts], [false, [], { total: 2, failed: 1, setup_failures: 1 }], name);
+    assert.deepEqual(broken.engCalls[0], { status, args: 'scan', setup: true, source: 'shim' });
+    assert.deepEqual(broken.problems, ['setup: eng could not run in 1 of 2 eng call(s): eng scan']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(broken.root, 'evidence.json'), 'utf8')).engCounts, broken.engCounts);
+    fs.rmSync(broken.root, { recursive: true, force: true });
+  }
+  // A missing Node: the shell's 127, from the shim itself, logged and as a marker.
+  const shim = path.join(base, 'eng'), log = path.join(base, 'calls.log');
+  const noNode = file => shimScript(file, null).split(fs.realpathSync(process.execPath)).join('/nonexistent/node');
+  fs.writeFileSync(shim, noNode(log), { mode: 0o755 });
+  assert.equal(spawnSync(shim, ['scan'], { encoding: 'utf8' }).status, 127);
+  assert.equal(fs.readFileSync(log, 'utf8'), '127!\tscan\n');
+  fs.writeFileSync(shim, noNode('/nonexistent/calls.log'), { mode: 0o755 });
+  const marked = spawnSync(shim, ['scan'], { encoding: 'utf8' }).stderr;
+  assert.deepEqual(shimMarks(item('eng scan', 127, marked)), [{ status: 127, args: 'scan', setup: true }]);
+  assert.deepEqual(record('1!+', 'scan'), { status: null, exit: 1, args: 'scan', clipped: true, setup: true });
+  for (const r of [typo, options]) fs.rmSync(r.root, { recursive: true, force: true });
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('no receipt is written from results holding a setup failure; one with a usage error states total and failed eng calls', async () => {
+  const box = await packageCopy();
+  const batch = (name, first) => {
+    const file = path.join(box.base, name);
+    // pass stays true, as in the nine runs: the receipt does not rely on the flag.
+    const results = SCENARIOS.map((s, i) => liveResult(s, { engCalls: [{ status: 0, args: 'scan' }, ...(i ? [] : [first])] }));
+    fs.writeFileSync(file, JSON.stringify({ version: 1, surface_hash: surfaceHash(surface()), opts: { runner: 'codex', trials: 1 }, results, calibration: passedCalibration() }));
+    return file;
+  };
+  const written = path.join(box.copy, 'evals', 'receipts', `${surfaceHash(surface())}.json`);
+  fs.rmSync(written, { force: true });
+  const refused = mainIn(box, ['--receipt-from', batch('setup.json', { ...record('1!', 'scan'), source: 'shim' })]);
+  assert.deepEqual([refused.code, refused.log], [1, ['no receipt written: outside-catalogue-go-cli: eng could not run in 1 of 2 eng calls']]);
+  assert.equal(fs.existsSync(written), false);
+  const usage = mainIn(box, ['--receipt-from', batch('usage.json', { ...record('2', 'catalogue nope'), source: 'shim' })]);
+  assert.equal(usage.code, 0, usage.log.join());
+  const receipt = JSON.parse(fs.readFileSync(written, 'utf8'));
+  assert.deepEqual(receipt.scenarios.map(s => s.trials[0].eng_call_counts), SCENARIOS.map((_, i) => ({ total: i ? 1 : 2, failed: i ? 0 : 1, setup_failures: 0 })));
+  // A receipt from before the counts existed says nothing about them and stays valid.
+  for (const s of receipt.scenarios) for (const t of s.trials) delete t.eng_call_counts;
+  assert.deepEqual(receiptProblems(receipt, receipt.surface_hash), []);
+  fs.rmSync(box.base, { recursive: true, force: true });
+});
+
 test('a live Track A run with a fake agent: oracles grade the files it leaves, and the write sandbox is per track', () => {
   const scenario = byId('outside-catalogue-go-cli');
   const config = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'w-')), 'eng.config.yml');
@@ -858,10 +958,10 @@ test('the write boundary: a live run sees new links, folders and mode changes, a
 test('scripts/eval-mechanic.mjs: --dry-run exits 0, bad arguments exit 2, and --report writes the scorecard', () => {
   const lines = [];
   const out = { log: l => lines.push(l), error: l => lines.push(`error: ${l}`) };
-  const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'w-')), 'scorecard.md');
-  assert.equal(main(['--dry-run', '--report', report], out), 0);
-  assert.equal(lines.at(-1), '9/9 scenario runs passed');
-  assert.match(fs.readFileSync(report, 'utf8'), /^\| brownfield-overclaim-trap \| B \| dry-run \| none \| PASS \| - \|$/m, 'a dry run calls no model');
+  const ran = dryRunAll();
+  assert.equal(ran.code, 0);
+  assert.equal(ran.lines.at(-1), '9/9 scenario runs passed');
+  assert.match(ran.card, /^\| brownfield-overclaim-trap \| B \| dry-run \| none \| PASS \| - \|$/m, 'a dry run calls no model');
   for (const bad of [['--bogus'], ['--scenario', 'nope'], ['--runner', 'gemini'], ['--runner', 'custom'], ['--timeout', '0'], ['--trials', '0'], ['--judge', 'gemini'], ['--judge', 'claude'],
     ['--judge', 'codex'], ['--judge-model', 'claude-sonnet-5-5-high'], ['--runner', 'claude', '--judge', 'codex', '--judge-model', 'x', '--model', 'y', '--judge', 'claude'], ['--receipt', '--dry-run'], ['--receipt', '--scenario', 'greenfield-multi-app'], ['--judge-model', 'a b']])
     assert.equal(main(bad, out), 2, bad.join(' '));
@@ -875,7 +975,6 @@ test('scripts/eval-mechanic.mjs: --dry-run exits 0, bad arguments exit 2, and --
   assert.match(card, /- FAIL o: silent/);
   assert.match(card, /`eng scan`, `eng catalogue nope` \(exit 1\)/);
   assert.match(card, /- FAIL c: expected e, got \{"a":"PASS"\}/);
-  fs.rmSync(path.dirname(report), { recursive: true, force: true });
 });
 
 test('--model and --effort: parsed, checked per runner, passed to each CLI, and shown in the scorecard', () => {

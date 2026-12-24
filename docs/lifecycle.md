@@ -488,7 +488,7 @@ popularity.
 
 The load enforces the shape: `superseded_by` (option ids, each a default or proven option in the same area) on a
 superseded option and on no other, `how` only on a default or proven option, `migrate_when` only on a rejected one, and
-`covered_by` in the failure-mode registry never naming a rejected or superseded option.
+`covered_by` in the failure-mode registry naming only default or proven options.
 
 **Why `--summary` prints default plus concise proven.** The summary is the first hop: what an agent reads before it
 weighs any area. It holds what an agent may pick without a further argument. A default needs its `when` on the line,
@@ -507,6 +507,9 @@ holds real traps or it is left off; boilerplate is never a `how`.
 reach the first hop. Experimental and superseded picks are listed in their own blocks and never counted as questions;
 only a rejected option raises `migrate`. A new experimental option never raises an area's epoch, and a superseded one
 never forces a migration, so a trial or an archive adds no question to a repo that does not run it.
+
+**Direction labels.** A default nobody at Slaytek runs in production yet says so: its `signal.source` ends with a
+sentence that starts `Direction:` and gives the date it was checked. `--json` prints `signal`; the text views do not.
 
 **The Agent-First Scorecard.** An option is scored on four axes, each with evidence named in its `signal`:
 
@@ -593,7 +596,7 @@ degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-ca
 `failure`, the `sensor` that catches it mechanically and the prose `guide` to use until a sensor exists (and how to
 promote it out of prose), `covered_by` (the `<domain>/<area>/<option>` ids that cover it), `sources` (https URLs) and
 `verified_on`. The load fails on an unknown key, a repeated id or URL, a multi-line field, an impossible date, or a
-`covered_by` id that is not in the three graphs or is `rejected` or `superseded`. `--json` prints `{version, failure_modes}`.
+`covered_by` id that is not in the three graphs or is not `default` or `proven`. `--json` prints `{version, failure_modes}`.
 `--failures` refuses `--summary` and any domain, area or option target. The maintainers' drift check reads every
 `sources` URL with the pointers. The mechanic grades each entry for the repo it reads: wall (a repo check catches it
 and was seen to fail), prose-only, or uncovered.
@@ -641,7 +644,9 @@ queue only on organization-owned repos that are public or on Enterprise Cloud; a
 `convex`, when its `how` began requiring `convex` 1.48.0 or later after two local-deployment advisories. 0.60.0
 raises `stack/billing`, `stack/object_storage`, `stack/queues`, `stack/tool_manager`, `delivery/product_analytics` and
 `delivery/upstream_brain` to epoch 2, each waking only `outside-catalogue`, when each gained an option for a tool repos
-record as outside the catalogue. Text output shows ` (epoch N)` and
+record as outside the catalogue. 0.67.0 re-cuts three areas' `when` lines, each shift waking only the pick a repo could
+now have wrong: `delivery/product_analytics` to epoch 3 (`posthog-first-party-proxy`), `stack/web_ui` to epoch 2
+(`react-vite-tanstack`) and `verification/verification` to epoch 3 (`e2e-runner`). Text output shows ` (epoch N)` and
 each shift once an area
 has one; `--json` passes both fields through.
 
@@ -765,6 +770,10 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     `~/.local/lib/eng-standard` are gone and few processes show, while `eng catalogue` still runs, and a jailed fake
     codex run still reaches the shim with a `CODEX_HOME` holding only the login; where bubblewrap cannot start, those
     two tests are skipped and the argument test still runs.
+  - **The preflight (0.67.0).** Before each agent starts, the harness runs `eng scan` and `eng catalogue --summary` as
+    the agent would, inside the jail for codex. If either fails, it refuses, exits 1 and says why, naming a
+    `node_modules` symlink that leaves the repo. Each trial records its total and failed eng calls, and how many failed
+    because eng could not run. One of those fails the trial and blocks the receipt; a usage error (exit 2) does neither.
   - **Writes.** The harness writes inside this repo only a receipt. It refuses a `--report` path or an `ENG_TMP` folder inside this repo, or inside `$HOME` unless
     it is under the system temp folder, and gives a custom command and the codex runner a temp `HOME` and XDG
     folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Outside the

@@ -99,7 +99,8 @@ export function sanitize(value, roots = []) {
 
 // What makes a receipt pass for a hash: it names the hash; every scenario has exactly `trials` trials, each run by the
 // receipt's agent, with every check passed and, on Track B, a PASS from the receipt's judge on every obligation; no
-// verdict challenges a fixture; the calibration holds every case, run by the same judge, all passed; and no string
+// verdict challenges a fixture; no trial had an eng call that could not run (a receipt from before 0.67.0 does not say);
+// the calibration holds every case, run by the same judge, all passed; and no string
 // carries a machine path.
 export function receiptProblems(receipt, hash, scenarios = SCENARIOS) {
   const problems = [];
@@ -115,6 +116,8 @@ export function receiptProblems(receipt, hash, scenarios = SCENARIOS) {
     if (entry.trials.length !== receipt.trials) problems.push(`${s.id}: ${entry.trials.length} trials, not ${receipt.trials}`);
     if (entry.trials.some(t => t.pass !== true)) problems.push(`${s.id}: a trial failed`);
     if (entry.trials.some(t => t.challenges?.length)) problems.push(`${s.id}: a verdict challenges the fixture`);
+    const broken = entry.trials.find(t => t.eng_call_counts && t.eng_call_counts.setup_failures !== 0)?.eng_call_counts;
+    if (broken) problems.push(`${s.id}: eng could not run in ${broken.setup_failures} of ${broken.total} eng calls`);
     // Every check the scenario grades, by id, each passed: a trial that dropped one proves nothing about it.
     const expected = [...(s.track === 'A' ? (ORACLES[s.id] ?? []) : []), ...(s.checks ?? [])].map(([id]) => id).sort();
     if (entry.trials.some(t => !Array.isArray(t.checks) || !same(t.checks.map(c => c?.id).sort(), expected) || t.checks.some(c => c?.pass !== true)))

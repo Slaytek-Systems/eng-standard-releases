@@ -206,7 +206,7 @@ options:
           allows, and name that environment in the trusted publisher.
       verified_on: "2026-12-15"
     signal:
-      source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows)"
+      source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows). Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://docs.github.com/en/actions/concepts/security/openid-connect"

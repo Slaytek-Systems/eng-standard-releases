@@ -2,7 +2,7 @@
 version: 1
 domain: delivery
 area: ci_runners
-question: "Where should this repo's CI checks run?"
+question: "Once the work per run is cut, where should CI run?"
 epoch: 2
 shifts:
   - release: "0.56.0"
@@ -35,6 +35,10 @@ options:
       An organization-owned private JS/TS repo past its included GitHub minutes, up to about 15,000 4-vCPU
       x64 Linux job-minutes a month (other runner shapes: see why).
     why: >-
+      Cut the work per run first: a faster runner hides repeated work and still bills for it. Measure any runner
+      change by the whole run before and after, as summed job-minutes (total CPU-seconds) and peak RAM, never by
+      wall time alone. Splitting one suite into shards that each repeat the setup shortens the wait and multiplies
+      the compute; moving light work off a heavy slot onto a small runner frees the slot without repeating anything.
       Blacksmith runs GitHub Actions jobs on its own hardware behind a runner label, so a repo switches by
       changing `runs-on` and keeps its workflows. A 2-vCPU Ubuntu x64 minute costs $0.004 (4 vCPU $0.008)
       and a 2-vCPU ARM minute $0.0025. The 3,000 free minutes a month are x64 2-vCPU minutes, used at each

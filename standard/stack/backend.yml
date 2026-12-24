@@ -19,7 +19,7 @@ options:
       Effect exactly: 4.x is a long-term support line, but that covers bug and security fixes, and its modules
       tagged unstable or experimental (such as `effect/ai`) can still change in a minor or patch release.
     signal:
-      source: "Layer 3 decision (27 Nov 2026)"
+      source: "Layer 3 decision (27 Nov 2026). Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://effect.website/"

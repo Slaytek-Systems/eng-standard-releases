@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, NPM_NAME, RELEASE_VERSION, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
+import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, NPM_NAME, RELEASE_VERSION, SETTLED, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
 import { RETIRED_AREAS, SHAPES, SPLIT_KEYS } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -176,9 +176,9 @@ function areaSchema() {
 }
 
 // A live option id is any option that is not rejected: a record naming a rejected option is drift. A failure mode is
-// covered only by an option that is neither rejected nor superseded.
+// covered only by a default or proven option.
 const live = area => area.options.filter(option => option.state !== 'rejected').map(option => option.id);
-const covering = area => area.options.filter(option => !['rejected', 'superseded'].includes(option.state)).map(option => option.id);
+const covering = area => area.options.filter(option => SETTLED.has(option.state)).map(option => option.id);
 
 function failureModesSchema(catalogue) {
   return {

@@ -101,9 +101,10 @@ and show evidence that it fails when the distinction disappears.
 
 ## What we actually run
 
-Here’s what I run in production at Slaytek Systems. TypeScript with Effect, React, Vite and TanStack for web apps.
-Postgres with Drizzle for reporting and complex joins. Convex when people need to see each other’s edits
-immediately. Railway for hosting.
+Here’s what I run in production at Slaytek Systems. TypeScript everywhere, with Effect in some services. SvelteKit
+for most web apps. Convex when people need to see each other’s edits immediately, and Postgres with Drizzle for
+relational data. Railway for hosting. New product web apps go on React, Vite and TanStack with Effect; the first one is
+on staging.
 
 I built [The Core](https://core-edge.slayteksystems.com/) so my agents and I can find the decision behind a PR.
 If your team already keeps that history in Linear, GitHub Projects or Notion, keep it there.
@@ -112,6 +113,8 @@ without making me approve every ordinary command. You can use eng-standard witho
 
 [Blood](https://blood-lang.org/) is `experimental` for me. I’m interested in typed effects in a systems language.
 I reserve `default` for tools we ship with, and `proven` for ones that have shipped and stay a valid pick.
+Some defaults are still a direction, not something we run in production yet. Their `signal` says “Direction:”, and
+`eng catalogue <domain>/<area>/<option> --json` prints it.
 
 Use what fits. Record your choices and reasons in [`eng.config.yml`](docs/lifecycle.md#the-decisions-record).
 For a tool the catalogue doesn’t cover, set `choice: outside-catalogue` and say what you use (`using`) and why (`reason`).

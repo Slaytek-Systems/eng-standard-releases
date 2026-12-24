@@ -40,7 +40,7 @@ failure_modes:
     guide: "Record in the PR how each new or inherited check was seen to fail, until a planted-bug or mutation run does it."
     covered_by:
       - verification/codebase/repo-walls-ratchets
-      - verification/verification/tear
+      - verification/verification/effect-vitest-e2e
     sources:
       - "https://github.com/anomalyco/tear/blob/dev/PRINCIPLES.md"
       - "https://martinfowler.com/articles/sensors-for-coding-agents.html"
@@ -48,13 +48,33 @@ failure_modes:
   - id: test-bloat
     failure: "Agents add tests by reflex, so the suite grows with cases that mirror the code, cost CI time and catch nothing the types do not."
     sensor: "A CI count of the test declarations each pull request adds and removes, reported on the pull request at 8 net cases or 150 net lines, or when a new test or browser-test file appears, a renamed conversion to a browser test included."
-    guide: "Commit a test only when both hold: it catches a realistic regression that types, schemas, lint and existing tests miss; and either normal users would hit it and the team would drop work to hotfix it, or it guards a high-consequence area. Extend an existing case first."
+    guide: "Commit a test only when both hold: it catches a realistic regression that types, schemas, lint and existing tests miss; and either normal users would hit it and the team would drop work to hotfix it, or it guards a high-consequence area. Extend an existing case first. When a property law replaces example tests, delete them in the same pull request."
     covered_by:
       - verification/test_policy/keep-bar-test-delta
     sources:
       - "https://github.com/pingdotgg/t3code/blob/main/docs/internals/15_testing.md"
       - "https://github.com/pingdotgg/t3code/blob/main/.github/scripts/test-delta.cjs"
     verified_on: "2026-12-11"
+  - id: runner-masking
+    failure: "An agent answers slow CI with more shards or a bigger runner, so the wait shrinks while repeated setup multiplies the compute."
+    sensor: "A committed budget of summed job-minutes per pull request that fails when a workflow change exceeds it."
+    guide: "Before keeping a shard or runner change, compare summed job-minutes as well as wall time. PostHog's 4 Playwright shards took 8.5 minutes of wall time and 34 of compute, where one job took 11.5 of each, so it went back to one."
+    covered_by:
+      - verification/codebase/t3-json-budget
+    sources:
+      - "https://github.com/PostHog/posthog/pull/46853"
+    verified_on: "2026-12-23"
+  - id: redundant-ci-work
+    failure: "CI repeats work nobody reads: a superseded run keeps going, or one push to a pull request branch starts the same checks for both `push` and `pull_request`."
+    sensor: "zizmor's `concurrency-limits` audit, which reports only with the pedantic persona, plus a repo check that fails a workflow that runs on `pull_request` and on `push` with no branch filter."
+    guide: "Cancel superseded pull request runs with a `concurrency` group and `cancel-in-progress`, and limit `push` to the default branch. Never cancel a run that publishes or deploys."
+    covered_by:
+      - delivery/ci_gate/sha-pinned-zizmor
+    sources:
+      - "https://docs.zizmor.sh/audits/"
+      - "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency"
+      - "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow"
+    verified_on: "2026-12-23"
   - id: ambient-authority
     failure: "Code reads the process environment, the wall clock or the host platform directly, so tests and proof runs cannot control it."
     sensor: "Lint rules that ban the ambient call and name, in the message, the injected service to use instead."
@@ -140,7 +160,6 @@ failure_modes:
     guide: "Give an agent that reads outside text only the access its task needs, through tool permissions set outside the model, and list the inputs each CI agent reads. Install a skill only from the vendor's package, its own CLI or a catalogue `skill` pointer, never a lookalike or a search result, and read it for hidden characters, credential reads, commands that fetch and run code or act beyond the vendor's own tool, and MCP or hook installs before an agent loads it."
     covered_by:
       - verification/security/agent-trust-boundary
-      - verification/security/agent-skill-integrity
     sources:
       - "https://invariantlabs.ai/blog/mcp-github-vulnerability"
       - "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/"
@@ -152,7 +171,6 @@ failure_modes:
     guide: "Pin CI tools to reviewed versions, and record which installs bypass the package manager's own policy."
     covered_by:
       - verification/security/pnpm-supply-chain-defaults
-      - verification/security/install-firewall
       - verification/security/osv-scanner
       - delivery/ci_gate/sha-pinned-zizmor
     sources:

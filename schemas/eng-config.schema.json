@@ -315,7 +315,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2189,7 +2189,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 2
+          "maximum": 3
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2829,7 +2829,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 2
+          "maximum": 3
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"

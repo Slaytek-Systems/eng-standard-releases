@@ -39,7 +39,7 @@ options:
       each job must be idempotent by its job id. In Postgres, workers claim rows with `SELECT ... FOR UPDATE SKIP
       LOCKED`, so many of them drain one table without taking the same job twice or waiting on each other's locks.
     signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics (outbox in an Effect worker; Workflows with Postgres leases)"
+      source: "Research 8 Dec 2026: 5-org frontier forensics (outbox in an Effect worker; Workflows with Postgres leases). Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://www.postgresql.org/docs/current/sql-select.html"

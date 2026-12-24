@@ -27,36 +27,47 @@ function world({ tags = ['v0.24.6', 'v0.24.10', 'v0.24.9', 'v0.3.0', 'v0.25.0-rc
   const i = n++, w = path.join(tmp, `w${i}`), bin = path.join(w, 'bin'), rel = path.join(w, 'rel'), log = path.join(w, 'calls.log');
   fs.mkdirSync(path.join(w, 'home'), { recursive: true }); fs.mkdirSync(rel);
   worlds[i] = w;
-  write(path.join(w, 'gh.json'), JSON.stringify({ tags, auth: ghAuth }));
-  // The fake gh answers the five calls the scripts make and logs each one.
-  write(path.join(bin, 'gh'), `#!${process.execPath}
-const fs = require('fs'), path = require('path'), a = process.argv.slice(2), cfg = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(w, 'gh.json'))}, 'utf8'));
-fs.appendFileSync(${JSON.stringify(log)}, 'gh ' + a.join(' ') + '\\n');
-const rel = ${JSON.stringify(rel)}, opt = f => a[a.indexOf(f) + 1];
-if (a[0] === 'auth') process.exit(cfg.auth);
-if (a[0] === 'api') {
-  const p = a.find(x => x.startsWith('repos/')), m = /releases\\/tags\\/(v[^/]+)$/.exec(p), c = /contents\\/(machine\\/[^?]+)/.exec(p);
-  if (p.endsWith('/tags')) { process.stdout.write(cfg.tags.map(t => t + '\\n').join('')); process.exit(cfg.tagsExit ?? 0); }
-  if (m) {
-    if (!fs.existsSync(path.join(rel, m[1]))) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
-    fs.readdirSync(path.join(rel, m[1])).forEach((f, i) => console.log([f, 100 + i, (cfg.states || {})[f] || 'uploaded'].join('\\t')));
-    process.exit(0);
-  }
-  if (c) { process.stdout.write(fs.readFileSync(path.join(${JSON.stringify(PKG)}, c[1]))); process.exit(0); }
-}
-if (a[0] === 'release' && a[1] === 'download') {
-  const d = opt('-D'); fs.mkdirSync(d, { recursive: true });
-  for (let i = 0; i < a.length; i++) if (a[i] === '-p') fs.copyFileSync(path.join(rel, a[2], a[i + 1]), path.join(d, a[i + 1]));
-  process.exit(0);
-}
-if (a[0] === 'repo' && a[1] === 'clone') {
-  const d = a[3], v = opt('--branch').slice(1);
-  fs.mkdirSync(path.join(d, 'bin'), { recursive: true });
-  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ version: v }));
-  fs.writeFileSync(path.join(d, 'bin/eng.mjs'), 'console.log("cloned")');
-  process.exit(0);
-}
-process.exit(9);
+  // What the fake gh answers: gh.json holds the tags (the fake API reads them there too), and one file each the login
+  // exit code, the tags a line each, and the assets in a failed state, `<name><tab><state>`.
+  const gh = ({ states = {} } = {}) => {
+    write(path.join(w, 'gh.json'), JSON.stringify({ tags }));
+    write(path.join(w, 'gh/auth'), String(ghAuth));
+    write(path.join(w, 'gh/tags'), tags.map(tag => `${tag}\n`).join(''));
+    write(path.join(w, 'gh/states'), Object.entries(states).map(entry => `${entry.join('\t')}\n`).join(''));
+  };
+  gh();
+  // The fake gh answers the five calls the scripts make and logs each one. Plain sh, as the installer calls it up to four
+  // times an install.
+  write(path.join(bin, 'gh'), `#!/bin/sh
+set -eu
+rel="${rel}"
+printf 'gh %s\\n' "$*" >> "${log}"
+case "$1 \${2:-}" in
+  "auth "*) exit "$(cat "${w}/gh/auth")" ;;
+  "api "*)
+    for p in "$@"; do case $p in repos/*) break ;; esac; done
+    case $p in
+      */tags) exec cat "${w}/gh/tags" ;;
+      */releases/tags/v*)
+        dir="$rel/\${p##*/}"; i=100
+        [ -d "$dir" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+        for f in "$dir"/*; do
+          [ -e "$f" ] || continue
+          name=\${f##*/}; state=$(awk -F '\\t' -v n="$name" '$1 == n { print $2 }' "${w}/gh/states")
+          printf '%s\\t%s\\t%s\\n' "$name" "$i" "\${state:-uploaded}"; i=$((i + 1))
+        done; exit 0 ;;
+      */contents/machine/*) p=\${p#*/contents/}; exec cat "${PKG}/\${p%%\\?*}" ;;
+    esac ;;
+  "release download")
+    tag=$3; shift 3; names=
+    while [ $# -gt 0 ]; do case $1 in -p) names="$names $2"; shift 2 ;; -D) into=$2; shift 2 ;; *) shift ;; esac; done
+    mkdir -p "$into"; for name in $names; do cp "$rel/$tag/$name" "$into/$name"; done; exit 0 ;;
+  "repo clone")
+    into=$4; while [ "$1" != --branch ]; do shift; done
+    mkdir -p "$into/bin"; printf '{"version":"%s"}' "\${2#v}" > "$into/package.json"
+    echo 'console.log("cloned")' > "$into/bin/eng.mjs"; exit 0 ;;
+esac
+exit 9
 `, 0o755);
   write(path.join(bin, 'npm'), `#!/bin/sh\necho "npm $* in $(basename "$PWD")" >> "${log}"\n`, 0o755);
   const env = { HOME: path.join(w, 'home'), ENG_MACHINE_ROOT: path.join(w, 'root'), ENG_GITHUB_API_URL: `${api}/w${i}`, PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` };
@@ -69,7 +80,6 @@ process.exit(9);
     c.on('close', code => resolve({ code, out: out.trim(), err: err.trim() }));
   });
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '');
-  const gh = cfg => write(path.join(w, 'gh.json'), JSON.stringify({ tags, auth: ghAuth, ...cfg }));
   return { w, api: `${api}/w${i}`, bin, rel, root: env.ENG_MACHINE_ROOT, run, calls, gh };
 }
 
@@ -223,7 +233,7 @@ test('latest refreshes a stock sibling, prunes every other 0.x release, and the 
 // Review r1 of #289: prune works on the physical root, never removes the kept release or a newer one, and keeps a
 // release a running process still uses.
 test('latest prunes only older real folders in the physical root: never through a symlinked path, the kept release, a newer one, or one in use', async () => {
-  const t = world({ tags: ['v0.34.1'], ghAuth: 1 });        // the token route: the fake gh would normalise the root
+  const t = world({ tags: ['v0.34.1'], ghAuth: 1 });        // the token route
   release(t, '0.34.1');
   const real = path.join(t.w, 'real'), cache = path.join(real, 'cache'), lexical = path.join(t.w, 'x/cache');
   fs.mkdirSync(path.join(real, 'deep'), { recursive: true }); fs.mkdirSync(path.join(t.w, 'x'));
@@ -847,6 +857,11 @@ test('install.sh on its own, without gh or a token: scripts from the checked rel
       assert.equal(fs.existsSync(dest), false, 'nothing written');
     }
   }
+});
+
+// Named apart from "install.sh on its own", which the public export reruns with the repo renamed: nothing here depends
+// on the name beyond the API paths that test already checks.
+test('a lone install.sh without credentials takes an exact pin, keeps one release on latest, and refuses a malformed or 1.x version', async () => {
   const t = world({ ghAuth: 1 });
   write(path.join(t.w, 'public'), '');
   release(t, '0.24.9', { machine: true });
