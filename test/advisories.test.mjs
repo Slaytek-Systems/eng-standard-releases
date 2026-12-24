@@ -123,8 +123,9 @@ test('a workspace member is read from the lockfile that installs it: the root on
 
 // The same rule over generated pnpm workspaces. A model says which projects the root lockfile lists, which members hold a
 // lockfile of their own and the version each one resolves; the layout says only how the lockfiles are written, so the
-// expected answer never reads it. Left out, with no documented answer: a pnpm version an advisory affects in pnpm's own
-// document, and a member inside another member's folder.
+// expected answer never reads it. studio is a workspace of its own outside the root's patterns, with projects inside it, one
+// inside another. Left out, with no documented answer: a pnpm version an advisory affects in pnpm's own document, and a
+// member of the root inside another member's folder.
 const [AFFECTED, FIXED] = ['1.7.15', '1.7.16'];
 const workspaces = {
   draw(r) {
@@ -132,18 +133,24 @@ const workspaces = {
     return {
       root: r.int(0, 4) ? version() : null, // null: the root has no lockfile
       members: ['apps/api', 'apps/docs', 'apps/web'].slice(0, r.int(0, 3)).map(dir => ({ dir, listed: maybe(), own: maybe() })),
+      studio: maybe(), // null: studio has no lockfile
+      inside: ['api', 'web', 'web/kit'].slice(0, r.int(0, 3)).map(dir => ({ dir, listed: maybe(), own: maybe() })),
       layout: { pnpmDocument: flag(), crlf: flag(), reversed: flag(), quote: r.pick(['', "'", '"']) },
     };
   },
   *shrink(model) {
-    const { members, layout } = model;
-    for (let i = 0; i < members.length; i++) yield { ...model, members: members.filter((_, at) => at !== i) };
+    const { layout } = model;
+    for (const group of ['members', 'inside'])
+      for (let i = 0; i < model[group].length; i++) yield { ...model, [group]: model[group].filter((_, at) => at !== i) };
     for (const [key, value] of Object.entries(layout)) if (value) yield { ...model, layout: { ...layout, [key]: key === 'quote' ? '' : false } };
+    const simpler = version => ({ [AFFECTED]: [null, FIXED], [FIXED]: [null] }[version] ?? []);
     if (model.root === AFFECTED) yield { ...model, root: FIXED };
-    for (let i = 0; i < members.length; i++)
-      for (const key of ['listed', 'own'])
-        for (const simpler of { [AFFECTED]: [null, FIXED], [FIXED]: [null] }[members[i][key]] ?? [])
-          yield { ...model, members: members.map((m, at) => (at === i ? { ...m, [key]: simpler } : m)) };
+    for (const studio of simpler(model.studio)) yield { ...model, studio };
+    for (const group of ['members', 'inside'])
+      for (let i = 0; i < model[group].length; i++)
+        for (const key of ['listed', 'own'])
+          for (const version of simpler(model[group][i][key]))
+            yield { ...model, [group]: model[group].map((m, at) => (at === i ? { ...m, [key]: version } : m)) };
   },
 };
 function pnpmLock(importers, { pnpmDocument, crlf, reversed, quote }) {
@@ -155,21 +162,34 @@ function pnpmLock(importers, { pnpmDocument, crlf, reversed, quote }) {
   return [...(pnpmDocument ? ['---', ...document('packageManagerDependencies', 'pnpm', [['.', '12.10.0']]), '---'] : []),
     ...document('dependencies', 'better-auth', importers)].join(crlf ? '\r\n' : '\n');
 }
-function rendered({ root, members, layout }) {
-  const pkg = JSON.stringify({ dependencies: { 'better-auth': '^1.7.0' } });
-  const files = { '/r/package.json': pkg, '/r/pnpm-workspace.yaml': "packages:\n  - 'apps/*'\n" };
-  if (root) files['/r/pnpm-lock.yaml'] = pnpmLock([['.', root], ...members.filter(m => m.listed).map(m => [m.dir, m.listed])], layout);
-  for (const { dir, own } of members) {
-    files[`/r/${dir}/package.json`] = pkg;
-    if (own) files[`/r/${dir}/pnpm-lock.yaml`] = pnpmLock([['.', own]], layout);
-  }
+function rendered({ root, members, studio, inside, layout }) {
+  const pkg = JSON.stringify({ dependencies: { 'better-auth': '^1.7.0' } }), files = {};
+  const workspace = (at, patterns, version, projects) => {
+    files[`${at}/package.json`] = pkg;
+    files[`${at}/pnpm-workspace.yaml`] = `packages:\n  - '${patterns}'\n`;
+    if (version) files[`${at}/pnpm-lock.yaml`] = pnpmLock([['.', version], ...projects.filter(m => m.listed).map(m => [m.dir, m.listed])], layout);
+    for (const { dir, own } of projects) {
+      files[`${at}/${dir}/package.json`] = pkg;
+      if (own) files[`${at}/${dir}/pnpm-lock.yaml`] = pnpmLock([['.', own]], layout);
+    }
+  };
+  workspace('/r', 'apps/*', root, members);
+  workspace('/r/studio', '**', studio, inside);
   return files;
 }
 // Each project installs from one lockfile, named by its folder, or from none. A lockfile is reported once, whichever of
-// its projects brings the affected version.
-function expected({ root, members }) {
+// its projects brings the affected version. A project inside studio is looked at only for a lockfile of its own: one that
+// studio's lockfile lists installs from there, and one inside another project with a lockfile that does not list it could
+// not tell.
+function expected({ root, members, studio, inside }) {
   const projects = [{ where: '.', from: root && '.', version: root }, ...members.map(({ dir, listed, own }) =>
     (root && listed ? { where: dir, from: '.', version: listed } : { where: dir, from: own && dir, version: own }))];
+  if (studio) projects.push({ where: 'studio', from: 'studio', version: studio });
+  for (const { dir, listed, own } of inside) {
+    const where = `studio/${dir}`;
+    if (studio && listed) projects.push({ where, from: 'studio', version: listed });
+    else if (own) projects.push(studio || (dir === 'web/kit' && inside.some(m => m.dir === 'web' && m.own)) ? { where, from: null } : { where, from: where, version: own });
+  }
   return {
     affected: [...new Set(projects.filter(p => p.version === AFFECTED).map(p => p.from))].map(where =>
       `${where} pnpm-lock.yaml better-auth ${AFFECTED} GHSA-q747-mqgr-4gh7 ${FIXED}`).sort(),
@@ -177,21 +197,24 @@ function expected({ root, members }) {
   };
 }
 test('in any pnpm workspace, each project is read from the lockfile that installs it, however pnpm lays the file out', t => {
-  let runs = 0, twoDocuments = 0, listing = 0;
+  let runs = 0, twoDocuments = 0, listing = 0, nested = 0, unlisted = 0;
   forAll(workspaces, model => {
     runs++;
     if (model.root && model.layout.pnpmDocument) {
       twoDocuments++;
       if (model.members.some(m => m.listed)) listing++;
     }
+    if (model.studio && model.inside.some(m => m.listed && m.own)) nested++;
+    if (model.studio && model.inside.some(m => !m.listed && m.own)) unlisted++;
     const { affected, could_not_tell } = scan('/r', CATALOGUE, memfs(rendered(model))).advisories;
     assert.deepEqual({
-      affected: affected.map(a => `${a.where} ${a.source} ${a.package} ${a.version} ${a.id} ${a.fixed}`).sort(),
-      could_not_tell: could_not_tell.map(c => `${c.where} ${c.package}`).sort(),
+      affected: affected.map(a => `${a.where} ${a.source} ${a.package} ${a.version} ${a.id} ${a.fixed}`),
+      could_not_tell: could_not_tell.map(c => `${c.where} ${c.package}`),
     }, expected(model));
   }, { seed: 7, runs: 300 });
-  t.diagnostic(`${runs} workspaces: ${twoDocuments} root lockfiles of two documents, ${listing} of them listing a member`);
+  t.diagnostic(`${runs} workspaces: ${twoDocuments} root lockfiles of two documents, ${listing} of them listing a member; ${nested} nested workspaces listing a project with a lockfile of its own, ${unlisted} not listing one`);
   assert.ok(listing >= 50, 'the two-document layout is drawn often enough to matter');
+  assert.ok(nested >= 40 && unlisted >= 40, 'nested workspaces are drawn often enough to matter');
 });
 
 test('a nested project with its own lockfile is read; a workspace member and a test fixture are not', () => {
@@ -199,7 +222,7 @@ test('a nested project with its own lockfile is read; a workspace member and a t
   const files = { 'package.json': {}, 'package-lock.json': npmLock({}) };
   for (const [name, text] of Object.entries(nested)) for (const at of ['tools/admin', 'test/fixtures/old', '.cache/x']) files[`${at}/${name}`] = text;
   assert.deepEqual(short(found(files)), ['tools/admin better-auth 1.7.15 GHSA-q747-mqgr-4gh7 1.7.16']);
-  const member = { 'package.json': { workspaces: ['apps/*'] }, 'package-lock.json': npmLock({ 'better-auth': '1.7.16' }),
+  const member = { 'package.json': { workspaces: ['apps/*'] }, 'package-lock.json': { lockfileVersion: 3, packages: { ...npmLock({ 'better-auth': '1.7.16' }).packages, 'apps/web': {} } },
     'apps/web/package.json': nested['package.json'], 'apps/web/package-lock.json': nested['package-lock.json'] };
   assert.deepEqual(found(member), NONE, 'a member installs from the root lockfile; its leftover one is not read');
 });
@@ -245,6 +268,16 @@ test('affected versions print worst first', () => {
   assert.deepEqual(result.affected.map(a => a.severity), ['critical', 'high']);
 });
 
+test('several versions of one package print in one order, by lockfile then version as text, however the lockfiles list them', () => {
+  const versions = ['1.7.9', '1.7.15', '1.7.10'], sorted = ['1.7.10', '1.7.15', '1.7.9'];
+  for (const list of [versions, [...versions].reverse()]) {
+    const result = found({ 'package.json': {},
+      'yarn.lock': list.map(version => `better-auth@${version}:\n  version "${version}"\n`).join('\n'),
+      'package-lock.json': npmLock(Object.fromEntries(list.map((version, i) => [`other-${i}/node_modules/better-auth`, version]))) });
+    assert.deepEqual(result.affected.map(a => `${a.source} ${a.version}`), ['package-lock.json', 'yarn.lock'].flatMap(file => sorted.map(version => `${file} ${version}`)));
+  }
+});
+
 test('compareVersions follows SemVer precedence and refuses anything that is not a full version', () => {
   const order = ['1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-alpha.beta', '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.11', '1.0.0-rc.1', '1.0.0', '1.0.1', '1.2.0', '1.10.0', '2.0.0'];
   order.forEach((a, i) => order.forEach((b, j) => assert.equal(Math.sign(compareVersions(a, b)), Math.sign(i - j), `${a} vs ${b}`)));
@@ -273,6 +306,7 @@ const NO_ROW = {
   'GHSA-69fq-xp46-6x23': 'a Go module and GitHub Actions, reported as the rejected option trivy',
   'GHSA-g7cv-rxg3-hmpx': 'malware in about 80 exact package versions, since removed from npm; cited as a source in failure-modes.yml',
   'GHSA-v428-q8gr-cfpg': 'an editor, not a package a repo installs',
+  'GHSA-48ww-rqpp-2mgm': 'Firecracker, a host binary, not a package a repo installs; the upstream watch follows its advisories',
 };
 test('every GHSA id standard/ names has a row or a stated reason', () => {
   const rows = new Set(ROWS.map(row => row.id)), named = new Set();

@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { loadCatalogue } from '../lib/catalogue.mjs';
 import { main } from '../lib/cli.mjs';
 import { assertWritable, REPO } from './paths.mjs';
 import { writeTree } from './fixtures.mjs';
@@ -29,17 +30,18 @@ export const maskRelease = text => text
   .replace(/\b\d+ minor releases behind eng \d+\.\d+\.\d+(?=: drop it;)/g, '<n> minor releases behind eng <version>')
   .replace(/\ba major release behind eng \d+\.\d+\.\d+(?=: drop it;)/g, 'a major release behind eng <version>');
 
-// What an eng command prints, as it is hashed.
-export function cli(argv, cwd) {
+// What an eng command prints, as it is hashed. `catalogue` is a loadCatalogue() result, which no command changes; without
+// one the command loads its own.
+export function cli(argv, cwd, catalogue) {
   const lines = [];
-  const code = main(argv, { cwd, home: HOME, now: NOW, out: t => lines.push(t), err: t => lines.push(`stderr: ${t}`) });
+  const code = main(argv, { cwd, home: HOME, now: NOW, catalogue, out: t => lines.push(t), err: t => lines.push(`stderr: ${t}`) });
   // The scan report names the mechanic skill by the package's own folder, which differs per checkout and in the export.
   return maskRelease(`${lines.join('\n')}\nexit ${code}\n`.split(cwd).join('<repo>').split(REPO).join('<eng>'));
 }
 
 // Every part of the surface by name, each as the sha256 of its text.
 export function surfaceParts() {
-  const parts = {};
+  const parts = {}, catalogue = loadCatalogue();
   const skillDir = path.join(REPO, 'skills', 'eng-mechanic');
   for (const name of fs.readdirSync(skillDir).sort()) parts[`skill/${name}`] = sha(fs.readFileSync(path.join(skillDir, name)));
   const base = process.env.ENG_TMP ?? os.tmpdir();
@@ -49,7 +51,7 @@ export function surfaceParts() {
     // The catalogue views every run can read, and each drill-down a scenario's golden run looks up.
     const lookups = new Set(['catalogue --summary', 'catalogue --areas', 'catalogue --failures',
       ...SCENARIOS.flatMap(s => s.goldenCalls ?? s.golden?.engCalls ?? []).filter(c => c.startsWith('catalogue '))]);
-    for (const call of [...lookups].sort()) parts[`cli/${call}`] = sha(cli(call.split(' '), root));
+    for (const call of [...lookups].sort()) parts[`cli/${call}`] = sha(cli(call.split(' '), root, catalogue));
     for (const s of SCENARIOS) {
       const dir = path.join(root, s.id);
       fs.mkdirSync(dir);
@@ -57,8 +59,8 @@ export function surfaceParts() {
       const files = Object.fromEntries(Object.keys(s.files).sort().map(name => [name, sha(s.files[name])]));
       const obligations = (s.obligations ?? []).map(o => [o.id, o.text]);
       parts[`scenario/${s.id}`] = sha(JSON.stringify({ id: s.id, track: s.track, prompt: agentPrompt('<repo>', '<skill>/SKILL.md', s.prompt), files, obligations }));
-      parts[`scan/${s.id}`] = sha(cli(['scan'], dir));
-      parts[`leverage/${s.id}`] = sha(cli(['scan', '--leverage'], dir));
+      parts[`scan/${s.id}`] = sha(cli(['scan'], dir, catalogue));
+      parts[`leverage/${s.id}`] = sha(cli(['scan', '--leverage'], dir, catalogue));
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

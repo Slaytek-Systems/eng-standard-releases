@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import YAML from 'yaml';
-import { scan, PSTACK_SKILLS } from '../lib/scan.mjs';
+import { scan, summary, PSTACK_SKILLS } from '../lib/scan.mjs';
 import { loadCatalogue } from '../lib/catalogue.mjs';
 import { memfs, audited } from './support/memfs.mjs';
 import { FIXTURE, ROOT, HOME, ENV_CANARIES } from './support/fixture-repo.mjs';
@@ -73,6 +73,20 @@ test('scan only reads: allowlisted files in the repo, PStack skill stats under H
   for (const canary of [...ENV_CANARIES, 'canary-etc-value', 'canary-elsewhere-value']) assert.ok(!text.includes(canary), canary);
   // The env files are named, never read: names prove they exist, contents stay on disk.
   assert.ok(result.facts.stack.env_files.includes('.env'));
+});
+
+test('.npmrc is opened only for pnpm\'s lockfile settings, beside a pnpm-lock.yaml, and nothing in it is printed', () => {
+  const rc = '//registry.example.com/:_authToken=canary-npm-token\n_auth = "canary-npm-auth"\nlockfile-dir=canary-npm-dir\n';
+  const scanned = files => {
+    const { io, log } = audited(memfs(Object.fromEntries(Object.entries(files).map(([name, text]) => [`${ROOT}/${name}`, text]))));
+    const result = run(null, { io });
+    return { text: JSON.stringify(result) + summary(result, ROOT), opened: log.filter(([method, p]) => method === 'readFileSync' && p.endsWith('.npmrc')).map(([, p]) => path.posix.relative(ROOT, p)) };
+  };
+  const manifest = '{"name":"solo","dependencies":{"vite":"^7.0.0"}}', lock = "lockfileVersion: '9.0'\n";
+  const beside = scanned({ 'package.json': manifest, '.npmrc': rc, 'pnpm-lock.yaml': lock, 'apps/web/.npmrc': rc });
+  assert.deepEqual(beside.opened, ['.npmrc'], 'read once, and not in a folder with no pnpm lockfile');
+  assert.ok(!beside.text.includes('canary-'), 'no .npmrc value reaches the output');
+  assert.deepEqual(scanned({ 'package.json': manifest, '.npmrc': rc, 'package-lock.json': '{}' }).opened, []);
 });
 
 test('a convex.json functions path that leaves the repo, directly or through a link, is named and never probed', () => {

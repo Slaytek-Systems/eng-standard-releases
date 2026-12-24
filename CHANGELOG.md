@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.68.1 (24 Dec 2026)
+
+`eng scan` no longer misses a security warning in several lockfile layouts. A `pnpm-lock.yaml` that pnpm's own settings may
+pass over (`lockfile: false`, a `lockfileDir` elsewhere, a git branch lockfile) does not settle a version: the scan says
+`could not tell`, with `why: pnpm-settings` in `--json`. To know this it opens `.npmrc` beside such a lockfile, reads four
+lockfile settings and prints no value. An `npm-shrinkwrap.json` that lists no package or does not parse no longer hides
+`package-lock.json`. A workspace member's own lockfile is read where the root's lockfiles do not show that they install the
+member, and a folder named `null` no longer answers for a project without a lockfile. `microvm-sandboxes` stays the default
+and names two published Firecracker escapes, CVE-2026-122192 and CVE-2026-99999, with their fixes. `blood` stays
+experimental, with measured results from three command-line tools, the traps they met, and a narrower use: small offline
+tools and agent hooks. The Fallow commands are for Fallow 3: stay on 3.59.1 until you migrate, since 4.0.0 renames commands and
+turns some failures into warnings. Installing is a little faster.
+
 ## 0.68.0 (24 Dec 2026)
 
 `eng scan --leverage` lists leads on slow CI and on upgrades. Workflow leads name sharded pull-request jobs,

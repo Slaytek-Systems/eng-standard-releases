@@ -1,0 +1,46 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    kit:
+      specifier: 4.1.4
+      version: 4.1.4
+  fork:
+    kit:
+      specifier: npm:@example/fork@2.0.20
+      version: 2.0.20
+
+importers:
+
+  .: {}
+
+  apps/docs:
+    dependencies:
+      kit:
+        specifier: catalog:fork
+        version: '@example/fork@2.0.20'
+
+  apps/web:
+    dependencies:
+      kit:
+        specifier: 'catalog:'
+        version: 4.1.4
+
+packages:
+
+  '@example/fork@2.0.20':
+    resolution: {integrity: sha512-synthetic}
+
+  kit@4.1.4:
+    resolution: {integrity: sha512-synthetic}
+    engines: {node: '>=6'}
+
+snapshots:
+
+  '@example/fork@2.0.20': {}
+
+  kit@4.1.4: {}

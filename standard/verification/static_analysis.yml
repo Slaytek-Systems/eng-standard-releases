@@ -38,6 +38,11 @@ options:
         `--fail-on-baseline-growth` and `fallow baselines prune --check`.
       traps:
         - >-
+          The commands here are for Fallow 3 (last checked on 3.59.1), so pin that until you migrate. Fallow 4.0.0 (24 Dec
+          2026) renames commands, flags and JSON fields and makes more rules warnings by default, complexity among them, so
+          a gate or a script that failed on Fallow 3 can pass unnoticed. Its release notes say to run `npx fallow migrate
+          v4`, do each step it prints, then check on a branch that must fail that every gate still does.
+        - >-
           `fallow dead-code --changed-since <ref>` keeps only findings in changed files, so an export left unused
           because its last import was removed elsewhere is missed; `fallow audit` reports it.
         - >-
@@ -66,7 +71,7 @@ options:
       source: >-
         Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026);
         Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes
-        3.57.0 and 3.59.0
+        3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 release notes, not yet run
     pointers:
       docs:
         - "https://oxc.rs/docs/guide/usage/formatter/"
@@ -76,6 +81,7 @@ options:
         - "https://fallow.tools/docs/cli/audit/"
         - "https://fallow.tools/docs/integrations/ci/"
         - "https://fallow.tools/docs/configuration/boundaries/"
+        - "https://github.com/fallow-rs/fallow/releases/tag/v4.0.0"
         - "https://viteplus.dev/guide/check"
         - "https://voidzero.dev/"
       llms_txt:

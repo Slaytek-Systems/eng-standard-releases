@@ -13,14 +13,16 @@ options:
       a shell.
     why: >-
       A process or a container shares the host kernel, so one kernel bug lets the code out; a virtual machine
-      gives each sandbox its own kernel. Firecracker micro-VMs start in under 125 ms with under 5 MiB of
-      overhead, which makes a VM per task affordable. AWS Lambda MicroVMs (22 Jun 2026) run code a user or a
-      model wrote in stateful Firecracker VMs, and AWS names a customer that launches several hundred thousand a
-      month. Boat gives each sandbox its own VM, kernel, disk and IP address, with network policy enforced
-      outside the VM, though its docs do not name the hypervisor. Gondolin runs local micro-VMs with
-      programmable network and file system control, and calls itself experimental.
+      gives each sandbox its own kernel. That boundary still needs patching: two Firecracker guest-to-host escapes
+      were published in late 2026. If you run Firecracker yourself, use v1.16.2, v1.17.0 or later (CVE-2026-122192)
+      and a host kernel with the CVE-2026-99999 fix; AWS says Lambda is not affected by either. Firecracker
+      micro-VMs start in under 125 ms with under 5 MiB of overhead, which makes a VM per task affordable. AWS Lambda
+      MicroVMs (22 Jun 2026) run code a user or a model wrote in stateful Firecracker VMs, and AWS names a customer
+      that launches several hundred thousand a month. Boat gives each sandbox its own VM, kernel, disk and IP
+      address, with network policy enforced outside the VM, though its docs do not name the hypervisor. Gondolin runs
+      local micro-VMs with programmable network and file system control, and calls itself experimental.
     signal:
-      source: "Research 20 Dec 2026: Firecracker site, AWS Lambda MicroVMs launch post and regions note, Boat isolation docs, Gondolin 0.15.0 README. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
+      source: "Research 20 Dec 2026: Firecracker site, AWS Lambda MicroVMs launch post and regions note, Boat isolation docs, Gondolin 0.15.0 README; 24 Dec 2026: AWS bulletins 2026-137 and 2026-169, GHSA-48ww-rqpp-2mgm. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://firecracker-microvm.github.io/"
@@ -28,8 +30,10 @@ options:
         - "https://aws.amazon.com/blogs/aws/run-isolated-sandboxes-with-full-lifecycle-control-aws-lambda-introduces-microvms/"
         - "https://docs.boat.dev/security/isolation.md"
         - "https://github.com/earendil-works/gondolin"
+        - "https://aws.amazon.com/security/security-bulletins/2026-137-aws/"
+        - "https://aws.amazon.com/security/security-bulletins/2026-169-aws/"
       llms_txt: "https://docs.boat.dev/llms.txt"
-    recheck_when: "A V8 isolate covers the workload's needs at lower cost, or a sandbox escape is published for the VM in use."
+    recheck_when: "A V8 isolate covers the workload's needs at lower cost, or a sandbox escape newer than CVE-2026-122192 (4 Nov 2026) is published for the VM in use."
   - id: cloudflare-codemode-dynamic-workers
     name: "Cloudflare Code Mode (`@cloudflare/codemode`) on Dynamic Workers: model-written TypeScript run in a fresh V8 isolate."
     state: experimental

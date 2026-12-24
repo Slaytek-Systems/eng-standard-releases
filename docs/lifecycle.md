@@ -370,18 +370,28 @@ lockfile that says so (with its project folder), the advisory id, its severity, 
 condition under which a repo is exposed. Read the condition before acting: an affected version is not always an exposed
 repo. It is not a question, it is not counted in `questions:`, and it never changes the exit code; with nothing to say
 there is no block. `--json` carries the same data as `advisories`: `affected` (`package`, `version`, `where`, `source`,
-`fixed`, `id`, `severity`, `condition`, `option`) and `could_not_tell` (`package`, `where`).
+`fixed`, `id`, `severity`, `condition`, `option`) and `could_not_tell` (`package`, `where`, and `why: pnpm-settings` where
+pnpm's settings are the reason).
 
 - It reads the root lockfile and that of any project up to three folders down that has one of its own, direct and
   indirect installs alike. Dotfolders and dependency, build, test, fixture and example folders are skipped, and a
-  workspace member installs from the root lockfile, so a leftover one in its folder is not read. pnpm itself is read
+  workspace member installs from the root lockfile, so a leftover one in its folder is not read. Where the root's
+  lockfile does not show that it installs the member (an empty `yarn.lock`, a binary `bun.lockb`, a `package-lock.json`
+  that does not list it), the member's own is read too, and its affected versions are listed. pnpm itself is read
   from an exact `packageManager` or `devEngines.packageManager` version.
 - An alias counts as the package it installs. A workspace member is read from the lockfile that installs it: the root
   one, or its own where the root has none or is a pnpm lockfile that does not list the member. A lockfile inside another
   nested project is not read.
+- npm reads `npm-shrinkwrap.json` in place of `package-lock.json`. One that lists no package, or does not parse, makes npm
+  resolve afresh, so `package-lock.json` then settles nothing, though an affected version in it is still listed.
 - `could not tell` means no lockfile settles which published version a project installs: it has none, a binary
-  `bun.lockb`, a file, git or direct tarball source (which may hold patched code under the same version), or a lockfile
-  that does not list the project. The scan never guesses from the declared range, and never prints that spec.
+  `bun.lockb`, a file, git or direct tarball source (which may hold patched code under the same version), a lockfile
+  that does not list the project, or a `pnpm-lock.yaml` pnpm may not install from: `lockfile: false`, a `lockfileDir`
+  elsewhere, or `gitBranchLockfile` with a branch lockfile beside it, set in `pnpm-workspace.yaml` or `.npmrc` (which also
+  counts `package-lock=false`). An affected version such a lockfile gives is still listed. An `.npmrc` is opened only for
+  these settings, where a `pnpm-lock.yaml` is in the folder or in one under the scanned root, and nothing in it is
+  printed. pnpm 11 and later ignore them in `.npmrc`; the scan does not tell pnpm releases apart, so it still says it
+  cannot tell. The scan never guesses from the declared range, and never prints that spec.
 - It is offline and knows only the advisories in the catalogue it shipped with, so no block does not mean no
   advisories. An installed older release knows fewer: keep eng on latest, and run a scanner such as
   `verification/security/osv-scanner` in CI.
