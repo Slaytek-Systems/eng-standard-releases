@@ -123,7 +123,7 @@ For a tool the catalogue doesn’t cover, set `choice: outside-catalogue` and sa
 
 | Command | What it tells you |
 |---|---|
-| `eng scan [--json] [--all-pointers] [--rethink]` | [Which decisions need attention](docs/lifecycle.md#scanning-a-repo-eng-scan) and what raised each question. |
+| `eng scan [--json] [--all-pointers] [--rethink] [--leverage]` | [Which decisions need attention](docs/lifecycle.md#scanning-a-repo-eng-scan) and what raised each question. |
 | `eng catalogue` | [When to use each option](docs/lifecycle.md#reading-the-graph-eng-catalogue), why, and where to check upstream guidance. Try `eng catalogue stack/data/convex`. |
 
 Browse the catalogue by [stack](standard/stack/), [verification](standard/verification/) or [delivery](standard/delivery/), one file per area.

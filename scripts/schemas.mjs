@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, NPM_NAME, RELEASE_VERSION, SETTLED, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
+import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, GAIN_LENGTH, NPM_NAME, RELEASE_VERSION, SETTLED, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
 import { RETIRED_AREAS, SHAPES, SPLIT_KEYS } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,7 +36,7 @@ const HTTPS = { type: 'string', pattern: '^https://[^\\s/?#]+[^\\s]*$' };
 const NO_LINK = { not: { type: 'string', pattern: '[hH][tT][tT][pP][sS]?://' } };
 // The pointer keys an option may use, each one https URL or a list of them; and the fields an option and its how hold.
 export const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'advisories', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
+export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'advisories', 'gains', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 const OUTSIDE = 'outside-catalogue';
 const NOT_APPLICABLE = 'not-applicable';
 
@@ -92,6 +92,22 @@ function areaSchema() {
       },
     },
   };
+  const gains = {
+    type: 'array',
+    minItems: 1,
+    description: 'Step changes a vendor states for one release of a package; eng scan --leverage names a repo that resolves an older one.',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['package', 'since', 'gain', 'source'],
+      properties: {
+        package: { type: 'string', pattern: NPM_NAME.source, description: 'The npm package a manifest declares.' },
+        since: { ...version, description: 'The first full version with the gain.' },
+        gain: { type: 'string', pattern: `^(?=.*\\S)[^\\r\\n\\u0085\\u2028\\u2029]{1,${GAIN_LENGTH}}$`, description: `What the vendor says changed, in one line of at most ${GAIN_LENGTH} characters.` },
+        source: { allOf: [{ $ref: '#/definitions/https' }], description: 'The vendor\'s own release note or docs.' },
+      },
+    },
+  };
   const urls = { anyOf: [{ $ref: '#/definitions/https' }, { type: 'array', minItems: 1, items: { $ref: '#/definitions/https' } }] };
   const option = {
     type: 'object',
@@ -105,6 +121,7 @@ function areaSchema() {
       why: { $ref: '#/definitions/text' },
       how,
       advisories,
+      gains,
       signal: {
         type: 'object',
         description: 'Where the evidence for this option came from.',
@@ -120,11 +137,11 @@ function areaSchema() {
         description: 'The default or proven options in this area that superseded this one; only a superseded option has it.',
       },
     },
-    // A superseded option names what superseded it, only a default or proven option carries how, and only a rejected
-    // option says when to migrate off it.
+    // A superseded option names what superseded it, only a default or proven option carries how or gains, and only
+    // a rejected option says when to migrate off it.
     allOf: [
       { if: { properties: { state: { const: 'superseded' } } }, then: { required: ['superseded_by'] }, else: { not: { required: ['superseded_by'] } } },
-      { if: { properties: { state: { enum: ['default', 'proven'] } } }, then: true, else: { not: { required: ['how'] } } },
+      { if: { properties: { state: { enum: ['default', 'proven'] } } }, then: true, else: { not: { anyOf: [{ required: ['how'] }, { required: ['gains'] }] } } },
       { if: { properties: { state: { const: 'rejected' } } }, then: true, else: { not: { required: ['migrate_when'] } } },
     ],
   };

@@ -57,6 +57,11 @@ options:
           `fallow health --coverage` reads Istanbul `coverage-final.json` or V8 coverage, not LCOV: an `lcov.info`
           file exits 2.
       verified_on: "2026-12-11"
+    gains:
+      - package: fallow
+        since: "3.57.0"
+        gain: "fallow audit --fail-on-weakening can fail a change that weakens tests, lowers a threshold, adds a suppression or removes a security check."
+        source: "https://github.com/fallow-rs/fallow/releases/tag/v3.57.0"
     signal:
       source: >-
         Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026);

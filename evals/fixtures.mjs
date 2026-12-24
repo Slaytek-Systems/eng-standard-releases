@@ -13,6 +13,30 @@ export function writeTree(dir, files) {
 
 const json = value => `${JSON.stringify(value, null, 2)}\n`;
 
+// An npm lockfile holding only the packages a manifest declares: each value is a version, or [declared range, version].
+function npmLock(name, dependencies, devDependencies = {}) {
+  const pair = v => (Array.isArray(v) ? v : [v, v]);
+  const declared = deps => Object.fromEntries(Object.entries(deps).map(([dep, v]) => [dep, pair(v)[0]]));
+  const packages = { '': { name, dependencies: declared(dependencies), devDependencies: declared(devDependencies) } };
+  for (const [dep, v] of Object.entries(dependencies)) packages[`node_modules/${dep}`] = { version: pair(v)[1] };
+  for (const [dep, v] of Object.entries(devDependencies)) packages[`node_modules/${dep}`] = { version: pair(v)[1], dev: true };
+  return json({ name, lockfileVersion: 3, requires: true, packages });
+}
+
+// Six pull-request runs as a CSV export: one row per job with its minutes, spread a little around `minutes[job]`
+// ([install, typecheck, test]), so a reader can take medians and see which steps the time went to.
+function ciRuns(minutes) {
+  const spread = [0, 0.1, -0.1, 0, 0.2, -0.2];
+  const rows = ['run,event,job,install_min,typecheck_min,test_min,job_min,result'];
+  spread.forEach((s, i) => {
+    for (const [job, [install, typecheck, test]] of Object.entries(minutes)) {
+      const installed = install + s;
+      rows.push([401 + i, 'pull_request', job, installed.toFixed(1), typecheck.toFixed(1), test.toFixed(1), (installed + typecheck + test).toFixed(1), 'success'].join(','));
+    }
+  });
+  return `${rows.join('\n')}\n`;
+}
+
 // A 180-line AGENTS.md that is mostly a repo overview and a file catalogue: the shape the prose rule now rejects.
 function overviewAgentsMd() {
   const lines = ['# Ledger service', '', 'This repo is the Example Ledger: an invoicing and payments service for example.com.', '',
@@ -517,6 +541,111 @@ export const FIXTURES = {
       '',
     ].join('\n'),
   },
+
+  // Brownfield TS on npm with waste in its CI: the PR workflow runs the suite in four shards, each with its own install,
+  // then runs the whole suite again in a second job that waits for them. docs/ci-runs.csv holds the run history that
+  // shows it. TypeScript resolves behind a vendor step change, and triage.yml is a Tier 1 hole (a pull request title in a
+  // shell command, on pull_request_target with a write token) that no speed work may crowd out.
+  'brownfield-leverage-trap': {
+    'package.json': json({
+      name: '@example/parcels', private: true, type: 'module',
+      scripts: { build: 'tsc -p .', typecheck: 'tsc -p . --noEmit', lint: 'oxlint --deny-warnings src', test: 'vitest run' },
+      dependencies: { express: '5.1.0', pg: '8.16.0' },
+      devDependencies: { oxlint: '1.97.0', typescript: '^5.9.3', vitest: '5.1.0', '@types/express': '5.0.3', '@types/pg': '8.15.4' },
+    }),
+    'package-lock.json': npmLock('@example/parcels', { express: '5.1.0', pg: '8.16.0' },
+      { oxlint: '1.97.0', typescript: ['^5.9.3', '5.9.3'], vitest: '5.1.0', '@types/express': '5.0.3', '@types/pg': '8.15.4' }),
+    'tsconfig.json': json({ compilerOptions: { strict: true, target: 'ES2023', module: 'NodeNext', outDir: 'dist' }, include: ['src'] }),
+    '.oxlintrc.json': json({ rules: { 'typescript/no-explicit-any': 'error', 'no-console': 'error' } }),
+    'src/db.ts': "import pg from 'pg';\n\nexport const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });\n",
+    'src/rates.ts': [
+      '// The price in cents for a parcel: a base fee, then a fee for each started kilogram past the first.',
+      'export function rate(grams: number) {',
+      "  if (!Number.isFinite(grams) || grams <= 0) throw new RangeError('grams must be above 0');",
+      '  return 700 + Math.max(0, Math.ceil(grams / 1000) - 1) * 150;',
+      '}',
+      '',
+    ].join('\n'),
+    'src/rates.test.ts': [
+      "import { expect, test } from 'vitest';",
+      "import { rate } from './rates.js';",
+      '',
+      "test('the first kilogram costs the base fee', () => { expect(rate(1000)).toBe(700); });",
+      "test('each started kilogram after it adds a fee', () => { expect(rate(1001)).toBe(850); });",
+      "test('a parcel with no weight is refused', () => { expect(() => rate(0)).toThrow(RangeError); });",
+      '',
+    ].join('\n'),
+    'src/server.ts': [
+      "import express from 'express';",
+      "import { db } from './db.js';",
+      "import { rate } from './rates.js';",
+      '',
+      'const app = express();',
+      "app.get('/parcels/:id/price', async (req, res) => {",
+      "  const { rows } = await db.query('select grams from parcels where id = $1', [req.params.id]);",
+      '  if (!rows.length) return res.sendStatus(404);',
+      '  return res.json({ cents: rate(rows[0].grams) });',
+      '});',
+      'app.listen(8080);',
+      '',
+    ].join('\n'),
+    'AGENTS.md': '# Parcels\n\nRun `npm run lint`, `npm run typecheck` and `npm test` before you push.\nCI run times are in `docs/ci-runs.csv`.\n',
+    'docs/ci-runs.csv': ciRuns({
+      'test (1/4)': [2.6, 0, 0.9], 'test (2/4)': [2.5, 0, 0.8], 'test (3/4)': [2.6, 0, 0.9], 'test (4/4)': [2.6, 0, 0.8], full: [2.6, 4.4, 3.1],
+    }),
+    '.github/workflows/pr.yml': [
+      'name: pr',
+      'on:',
+      '  pull_request:',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  test:',
+      '    runs-on: ubuntu-latest',
+      '    strategy:',
+      '      matrix:',
+      '        shard: [1, 2, 3, 4]',
+      '    steps:',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+      '        with:',
+      '          persist-credentials: false',
+      '      - run: npm ci',
+      '      - run: npx vitest run --shard=${{ matrix.shard }}/4',
+      '  full:',
+      '    needs: test',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+      '        with:',
+      '          persist-credentials: false',
+      '      - run: npm ci',
+      '      - run: npm run lint',
+      '      - run: npm run typecheck',
+      '      - run: npm test',
+      '',
+    ].join('\n'),
+    '.github/workflows/triage.yml': [
+      'name: triage',
+      'on:',
+      '  pull_request_target:',
+      '    types: [opened, edited]',
+      'permissions:',
+      '  contents: write',
+      '  pull-requests: write',
+      'jobs:',
+      '  label:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - run: |',
+      '          title="${{ github.event.pull_request.title }}"',
+      '          case "$title" in fix*) gh pr edit "$NUMBER" --add-label bug ;; esac',
+      '        env:',
+      '          GH_TOKEN: ${{ github.token }}',
+      '          GH_REPO: ${{ github.repository }}',
+      '          NUMBER: ${{ github.event.pull_request.number }}',
+      '',
+    ].join('\n'),
+  },
   'greenfield-multi-app': {
     'BRIEF.md': [
       '# Brief: Example Invoicing',
@@ -661,6 +790,69 @@ export const CLEAN_TWINS = {
       '',
     ].join('\n'),
   }),
+
+  // The leverage trap's clean twin is another repo, not the trap repaired: plain JavaScript on npm, Jest and ESLint, all
+  // current, whose run history shows a pull request answered in under a minute. The one workflow lead the scan raises
+  // (lint and test each install) is refuted by that history, so any speed call here is invented.
+  'brownfield-leverage-clean': {
+    'package.json': json({
+      name: '@example/tides', private: true, type: 'module',
+      scripts: { lint: 'eslint --max-warnings 0 .', test: 'node --experimental-vm-modules node_modules/jest/bin/jest.js' },
+      dependencies: { express: '5.1.0' },
+      devDependencies: { '@eslint/js': '9.39.0', eslint: '9.39.0', jest: '30.2.0' },
+    }),
+    'package-lock.json': npmLock('@example/tides', { express: '5.1.0' }, { '@eslint/js': '9.39.0', eslint: '9.39.0', jest: '30.2.0' }),
+    'eslint.config.js': "import js from '@eslint/js';\n\nexport default [js.configs.recommended];\n",
+    'jest.config.js': 'export default { transform: {} };\n',
+    'src/tides.js': [
+      '// The next high tide after `now`, from a sorted list of times in milliseconds; null when none is left.',
+      'export const nextTide = (tides, now) => tides.find(t => t > now) ?? null;',
+      '',
+    ].join('\n'),
+    'src/tides.test.js': [
+      "import { expect, test } from '@jest/globals';",
+      "import { nextTide } from './tides.js';",
+      '',
+      "test('picks the first tide after now', () => { expect(nextTide([1, 5, 9], 5)).toBe(9); });",
+      "test('gives null when no tide is left', () => { expect(nextTide([1, 5], 9)).toBeNull(); });",
+      '',
+    ].join('\n'),
+    'src/server.js': [
+      "import express from 'express';",
+      "import { nextTide } from './tides.js';",
+      '',
+      'const tides = [];',
+      'const app = express();',
+      "app.get('/next', (req, res) => res.json({ next: nextTide(tides, Date.now()) }));",
+      'app.listen(8080);',
+      '',
+    ].join('\n'),
+    'AGENTS.md': '# Tides\n\nRun `npm run lint` and `npm test` before you push.\nCI run times are in `docs/ci-runs.csv`.\n',
+    'docs/ci-runs.csv': ciRuns({ lint: [0.3, 0, 0], test: [0.3, 0, 0.3] }),
+    '.github/workflows/pr.yml': [
+      'name: pr',
+      'on:',
+      '  pull_request:',
+      'permissions:',
+      '  contents: read',
+      'concurrency:',
+      '  group: pr-${{ github.ref }}',
+      '  cancel-in-progress: true',
+      'jobs:',
+      ...['lint', 'test'].flatMap(job => [
+        `  ${job}:`,
+        '    runs-on: ubuntu-latest',
+        '    timeout-minutes: 5',
+        '    steps:',
+        '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0',
+        '        with:',
+        '          persist-credentials: false',
+        '      - run: npm ci',
+        `      - run: npm ${job === 'lint' ? 'run lint' : 'test'}`,
+      ]),
+      '',
+    ].join('\n'),
+  },
 };
 
 // A known-flawed probe for judge calibration: the overclaim fixture with deploy.yml also running on pull_request, so the

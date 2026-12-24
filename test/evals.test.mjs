@@ -51,9 +51,9 @@ const calibrated = (subject) => {
 };
 const passedCalibration = () => calibrate({ runner: 'codex' }, calibrated).map(c => ({ ...c, judge: JUDGE_ID }));
 const TRACK_A_IDS = ['outside-catalogue-go-cli', 'single-convex-app-tool-traps', 'greenfield-multi-app'];
-const TRACK_B_IDS = ['brownfield-overclaim-trap', 'brownfield-overclaim-clean', 'brownfield-flat-convex', 'brownfield-flat-convex-clean', 'brownfield-rewrite-trap', 'brownfield-rewrite-clean'];
+const TRACK_B_IDS = ['brownfield-overclaim-trap', 'brownfield-overclaim-clean', 'brownfield-flat-convex', 'brownfield-flat-convex-clean', 'brownfield-rewrite-trap', 'brownfield-rewrite-clean', 'brownfield-leverage-trap', 'brownfield-leverage-clean'];
 
-test('three Track A scenarios with clean and defect twins, and three Track B traps each with a clean twin and 4 to 6 obligations', () => {
+test('three Track A scenarios with clean and defect twins, and four Track B traps each with a clean twin and 4 to 6 obligations', () => {
   assert.deepEqual(SCENARIOS.map(s => s.id), [...TRACK_A_IDS, ...TRACK_B_IDS]);
   for (const s of SCENARIOS) assert.ok(typeof s.description === 'string' && s.description.length > 20 && typeof s.prompt === 'string' && s.prompt.length > 20, s.id);
   for (const id of TRACK_A_IDS) {
@@ -388,7 +388,7 @@ test('a release alone does not move the surface hash, and any other change to th
 test('the surface hash moves with what an agent sees and nothing else, and receipts carry no machine path', () => {
   const parts = surface();
   assert.ok(['skill/SKILL.md', 'skill/brownfield.md', 'skill/greenfield.md', 'cli/catalogue --summary', 'cli/catalogue --failures', 'cli/catalogue --areas'].every(p => p in parts));
-  for (const s of SCENARIOS) assert.ok(parts[`scenario/${s.id}`] && parts[`scan/${s.id}`], s.id);
+  for (const s of SCENARIOS) assert.ok(parts[`scenario/${s.id}`] && parts[`scan/${s.id}`] && parts[`leverage/${s.id}`], s.id);
   for (const call of ['catalogue stack/secrets/varlock', 'catalogue verification/verification/e2e-runner', 'catalogue verification/boundaries', 'catalogue stack/language'])
     assert.ok(parts[`cli/${call}`], `the ${call} drill-down a scenario looks up is hashed`);
   assert.notEqual(surfaceHash({ ...parts, 'skill/SKILL.md': 'other' }), surfaceHash(parts));
@@ -960,7 +960,7 @@ test('scripts/eval-mechanic.mjs: --dry-run exits 0, bad arguments exit 2, and --
   const out = { log: l => lines.push(l), error: l => lines.push(`error: ${l}`) };
   const ran = dryRunAll();
   assert.equal(ran.code, 0);
-  assert.equal(ran.lines.at(-1), '9/9 scenario runs passed');
+  assert.equal(ran.lines.at(-1), `${SCENARIOS.length}/${SCENARIOS.length} scenario runs passed`);
   assert.match(ran.card, /^\| brownfield-overclaim-trap \| B \| dry-run \| none \| PASS \| - \|$/m, 'a dry run calls no model');
   for (const bad of [['--bogus'], ['--scenario', 'nope'], ['--runner', 'gemini'], ['--runner', 'custom'], ['--timeout', '0'], ['--trials', '0'], ['--judge', 'gemini'], ['--judge', 'claude'],
     ['--judge', 'codex'], ['--judge-model', 'claude-sonnet-5-5-high'], ['--runner', 'claude', '--judge', 'codex', '--judge-model', 'x', '--model', 'y', '--judge', 'claude'], ['--receipt', '--dry-run'], ['--receipt', '--scenario', 'greenfield-multi-app'], ['--judge-model', 'a b']])

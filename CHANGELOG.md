@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.68.0 (24 Dec 2026)
+
+`eng scan --leverage` lists leads on slow CI and on upgrades. Workflow leads name sharded pull-request jobs,
+pull-request workflows a newer push does not cancel, double push and pull-request triggers, jobs with no timeout, repeated
+installs, and ESLint beside Oxlint. Each says what the workflow file shows, not what it costs, so check it against your CI
+run history. Upgrade gains name a package you declare, or your exact `packageManager`, that resolves below a release its
+vendor calls a step change, with the vendor's claim and source; upgrade to the latest stable release, not to the one the
+gain arrived in. Without the flag, a repo with leads gets one line at the end of the report, and questions, drift, exit
+codes and plain `--json` do not change. The mechanic treats these leads as optional work that needs proof, never as a
+safety fix.
+
 ## 0.67.0 (24 Dec 2026)
 
 SvelteKit is now a default, for an app already on it and for a new embed, small owned app or app with a tight
