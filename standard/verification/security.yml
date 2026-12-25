@@ -47,9 +47,26 @@ options:
         - >-
           `pmOnFail: ignore` stops pnpm enforcing the pinned pnpm version, so it no longer records that version
           and its integrity in `pnpm-lock.yaml`.
+        - >-
+          pnpm before 12.31.0 turns `minimumReleaseAge` off for a whole package when the registry leaves the publish
+          date of even one of its versions out, as some mirrors do, so a release minutes old installs with no
+          warning. 12.31.0 (25 Dec 2026) checks every dated version, and skips the check, with a warning, only when
+          it picks an undated one; set `minimumReleaseAgeIgnoreMissingTime: false` to fail there instead. It also
+          stops a package's bin shebang from running shell commands through its `node_modules/.bin` shim. On 25 Dec
+          2026 npm has 12.31.0 under `next-12` and `latest` is still 12.30.1, so pin 12.31.0 by its exact version.
+        - >-
+          A dependency's agent skill awaiting approval never fails an install, only an unreviewed build script does
+          (`strictDepBuilds`, on by default), so an update PR can bring one in unseen. `pnpm permissions check`
+          (12.31.0 or later) exits non-zero while any request awaits a decision; run it in CI after the install.
+        - >-
+          An approval stays in `pnpm-workspace.yaml` after its package is gone, and applies again if that name is
+          ever installed again. From 12.31.0, `permissions: { unused: prune, rules: {} }` makes an install drop
+          `permissions` and `allowBuilds` entries whose package has left the lockfile, and
+          `patchedDependencies.unused: prune` does the same for a patch and deletes its patch file. The default for
+          permissions, `warn`, only reports them.
       verified_on: "2026-12-12"
     signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo)"
+      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo); pnpm 12.31.0 release notes and settings docs read 25 Dec 2026"
     pointers:
       docs:
         - "https://pnpm.io/settings/dependency-resolution"
@@ -59,6 +76,7 @@ options:
         - "https://pnpm.io/cli/permissions"
         - "https://pnpm.io/cli/install"
         - "https://pnpm.io/lockfile"
+        - "https://github.com/pnpm/pnpm/releases/tag/v12.31.0"
       muse: "https://github.com/pingdotgg/t3code"
     recheck_when: "pnpm renames a default, or a legitimate upgrade needs the release-age rule raised."
   - id: secrets-history-scan

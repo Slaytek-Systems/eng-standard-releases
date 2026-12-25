@@ -33,10 +33,11 @@ options:
       the `ios/` and `android/` folders are checked into git, and building needs Xcode 27 (iOS 16 or newer)
       or Android SDK 36 with NDK 29 (API 26 or newer).
       It is not a default yet: its packages first reached npm on 1 Dec 2026 and are still 0.x with frequent
-      releases, Expo and React Native plugins do not drop in (a native capability outside its own packages
-      means writing a Nitro module in Swift and Kotlin), and no Slaytek app has shipped on it.
+      releases, 0.8.0 pins an alpha nightly of Nitro v1 (`nitro-core`), Expo and React Native plugins do not
+      drop in (a native capability outside its own packages means writing a Nitro module in Swift and Kotlin),
+      and no Slaytek app has shipped on it.
     signal:
-      source: "Research 22 Dec 2026: nitro-ui.com docs and llms.txt; npm nitro-ui-renderer 0.7.0 (MIT, first published 1 Dec 2026); margelo/nitro-ui"
+      source: "Research 22 Dec 2026, rechecked 25 Dec 2026: nitro-ui.com docs and llms.txt; npm nitro-ui-renderer 0.8.0 (MIT, 24 Dec 2026; first published 1 Dec 2026); margelo/nitro-ui"
     pointers:
       docs: "https://nitro-ui.com/docs"
       llms_txt: "https://nitro-ui.com/llms.txt"
