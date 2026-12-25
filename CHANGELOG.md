@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.68.6 (25 Dec 2026)
+
+Sharper verification guidance, each claim run on the current release, and one `eng scan` fix. `vp-check`:
+`oxlint --threads` does not cap `oxlint-tsgolint`, so set `GOMAXPROCS` too, and `--type-check` checks a file under one
+`tsconfig.json`, so plant an error for each program before you drop `tsc --noEmit`. `vp-check-fallow`: pass
+`--fail-on-weakening` on the command line, since a change can delete the config key and turn its own gate off; ban replaced packages
+with `bannedDependencies`, and have a person review a change that only removes a ban, because it passes. `effect-vitest-e2e`: pure
+decision kernels, three law shapes (stateful model, seeded grammar fuzzer, parity of old and new), permission tables proved by types
+and a law, and `isolate: false` for pure laws. `tear` stays experimental, with the traps one trial of 0.4.0 measured. `eng scan`: a
+`pnpm-lock.yaml` that pnpm's settings may pass over no longer settles a catalogue shift alone, so a repo with such a setting can get
+one new `revisit` question. `blood` stays experimental and needs 0.0.23 or later, which fixes three high advisories. No option is added or changes state.
+
 ## 0.68.5 (25 Dec 2026)
 
 New traps on three defaults. `pnpm-supply-chain-defaults`: pnpm before 12.31.0 turns `minimumReleaseAge` off for a whole

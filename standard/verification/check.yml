@@ -41,7 +41,15 @@ options:
           `options.typeAware: true` in the root config, never a nested one, or pass `--type-aware`.
         - >-
           Oxlint's `--tsconfig` overrides only the config used for import resolution, and `--type-check` reports
-          type errors only in files Oxlint lints; run `tsc --noEmit` to cover ignored files too.
+          type errors only in files Oxlint lints, each checked under the one `tsconfig.json` Oxlint picks for it. A
+          file two programs share passes when only the other program rejects it (a browser global in code the
+          backend also compiles), and an ignored generated file is never checked. Before you drop a `tsc --noEmit`
+          gate, plant a type error for each `tsconfig` program, in a shared file and in a generated one, and keep
+          `tsc -p` for every program whose error Oxlint misses.
+        - >-
+          `oxlint --threads=N` caps only Oxlint's own threads. `oxlint-tsgolint`, the Go process behind type-aware
+          rules, starts one worker per CPU it sees (20 on a 20-CPU host under `--threads=1`), so on a shared or
+          memory-limited host set `GOMAXPROCS=N` as well.
         - >-
           Without `--continue-on-error`, `vp check` stops at a format failure before lint and type checks run.
         - >-
@@ -58,7 +66,7 @@ options:
         gain: "New --since-last-run flag (Vitest calls it experimental) runs only tests whose loaded files changed since each test's last run."
         source: "https://vitest.dev/blog/vitest-5-1.html"
     signal:
-      source: "tsrs note; Vite+ docs (viteplus.dev); live check 23 Dec 2026: Vitest 5.1 affected-tests guide"
+      source: "tsrs note; Vite+ docs (viteplus.dev); live check 23 Dec 2026: Vitest 5.1 affected-tests guide; 25 Dec 2026: oxlint 1.99.0 with oxlint-tsgolint 7.1.2000 beside tsc 7.1.2 on a synthetic repo of two tsconfig programs"
     pointers:
       docs:
         - "https://viteplus.dev/guide/check"
@@ -67,6 +75,7 @@ options:
         - "https://oxc.rs/docs/guide/usage/typechecker"
         - "https://oxc.rs/docs/guide/usage/formatter/"
         - "https://oxc.rs/docs/guide/usage/linter/"
+        - "https://oxc.rs/docs/guide/usage/linter/type-aware"
       llms_txt:
         - "https://viteplus.dev/llms.txt"
         - "https://oxc.rs/llms.txt"

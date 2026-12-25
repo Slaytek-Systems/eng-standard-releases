@@ -269,7 +269,8 @@ when one of them prints file hints; with none, it prints one `undecided:` block 
   only a project outside the workspace reads its own. Members are the folders the
   root lockfile's package manager names (`pnpm-workspace.yaml` for `pnpm-lock.yaml`, else `workspaces`; with no
   such lockfile, a folder both name), by `apps/*` or `apps/**`, less any `!` exclusion. Where a pattern it cannot
-  read leaves membership open, both the root lockfile and the folder's own specs must settle. An `npm:` alias (`npm:@example/fork@2`) is another package and never settles; Yarn
+  read leaves membership open, both the root lockfile and the folder's own specs must settle; the same holds where
+  pnpm's own settings (`lockfile`, `lockfileDir`, `gitBranchLockfile`) may pass over the `pnpm-lock.yaml`. An `npm:` alias (`npm:@example/fork@2`) is another package and never settles; Yarn
   Berry's `convex@npm:^1.48.0` is convex, read by its `resolution`. An npm v1 lockfile is walked through its nested
   copies. `stack.versions.<package>.projects` lists each project folder read; its specs and resolved versions are never printed, since a spec may be a URL, a path or a tarball and carry a token.
 - Python shows from a manifest, `uv.lock`, a PEP 723 `# /// script` header, or `.py` files up to three folders deep

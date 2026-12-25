@@ -36,7 +36,8 @@ options:
         `audit.failOnFindings`) to fail on dead-code, complexity and clone-group warnings too; diff-risk findings stay
         warnings. Ratchet the whole project with committed baselines named under `baselines.deadCode`,
         `baselines.duplication` and `baselines.health`, `--fail-on-baseline-growth` and
-        `fallow config baselines prune --check`.
+        `fallow config baselines prune --check`. Ban a package the repo has replaced under `bannedDependencies`, as a
+        map from the package to a `reason` and a `replacement`, and pass `--fail-on-weakening` to the audit.
       traps:
         - >-
           Moving from Fallow 3, a gate can go quiet: a change that only adds complexity exits 1 on 3.59.1 and 0 on 4.0.0,
@@ -54,7 +55,15 @@ options:
           because its last import was removed elsewhere is missed; `fallow audit` reports it.
         - >-
           A change can reach green by skipping a test, lowering a threshold or adding a suppression, and a plain
-          audit does not fail on it: `--fail-on-weakening` (Fallow 3.57.0 or later, off by default) exits 1.
+          audit does not fail on it: `--fail-on-weakening` (Fallow 3.57.0 or later, off by default) exits 1. Pass it
+          on the command line of a CI step the change cannot edit, not only as `audit.failOnWeakening`: a change that
+          deletes that key turns its own gate off and exits 0. On Fallow 4, `--fail-on-weakening=policy-relaxed` fails
+          that change, and `all` covers every kind.
+        - >-
+          `bannedDependencies` bans a package in `package.json` and in source imports, type-only ones too, at severity
+          `error`, but its entry can be deleted: `policy-relaxed` fails that only when the same change also uses the
+          package. A change that only removes the ban exits 0 with an `edited` record under `policy_changes`, and the
+          next one can then import the package, so have a person review every `edited` record for `bannedDependencies`.
         - >-
           A new CI runner has no `.fallow/`, so Fallow parses every file on every run: save and restore that folder
           with the CI cache, keyed on the lockfile.
@@ -78,7 +87,8 @@ options:
       source: >-
         Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026);
         Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes
-        3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 run beside 3.59.1 on a synthetic repo with one failing branch per gate
+        3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 run beside 3.59.1 on a synthetic repo with one failing branch per gate;
+        25 Dec 2026: `--fail-on-weakening` and `bannedDependencies` run on Fallow 4.0.0 and 4.0.1, with the same results
     pointers:
       docs:
         - "https://oxc.rs/docs/guide/usage/formatter/"
@@ -88,6 +98,8 @@ options:
         - "https://fallow.tools/docs/cli/audit/"
         - "https://fallow.tools/docs/integrations/ci/"
         - "https://fallow.tools/docs/configuration/boundaries/"
+        - "https://fallow.tools/docs/reference/config-architecture/"
+        - "https://fallow.tools/docs/reference/config-gates/"
         - "https://github.com/fallow-rs/fallow/releases/tag/v4.0.0"
         - "https://github.com/fallow-rs/fallow/blob/v4.0.0/docs/backwards-compatibility.md"
         - "https://viteplus.dev/guide/check"

@@ -122,3 +122,21 @@ export const CORPUS = [
 // warning away.
 export const MESS = { '.yarnrc.yml': 'nodeLinker: node-modules\n', '.yarnrc': '', 'bunfig.toml': '', '.npmrc': 'lockfile=false\n', 'bun.lockb': 'binary', 'pnpm-lock.other.yaml': pnpm('4.1.5'),
   'package-lock.json': '{ broken', 'npm-shrinkwrap.json': '{}', 'yarn.lock': '', 'pnpm-lock.yaml': '', 'pnpm-workspace.yaml': 'packages: [\n  "', '.github/workflows/bad.yml': 'on: [push\n' };
+
+// pnpm's lockfile settings, for the epoch shifts a version settles (settled_by): the files each needs in the project's
+// folder or at the root above it, and whether pnpm may then pass over the pnpm-lock.yaml there. What each pnpm does with
+// them is under "pnpm settings" above. Such a lockfile can be stale, so it never settles a shift on its own; what the
+// project declares is still a floor under all of them: with lockfile off pnpm resolves the spec afresh, and the lockfile
+// in lockfileDir or of the branch has to satisfy it too.
+export const PNPM_LOCK_SETTINGS = [
+  { name: 'none', files: {}, passes_over: false },
+  { name: 'lockfile: false', files: { 'pnpm-workspace.yaml': 'lockfile: false\n' }, passes_over: true },
+  { name: 'lockfile=false in .npmrc', files: { '.npmrc': 'lockfile=false\n' }, passes_over: true },
+  { name: 'npm\'s package-lock=false', files: { '.npmrc': 'package-lock=false\n' }, passes_over: true },
+  { name: 'lockfileDir', files: { 'pnpm-workspace.yaml': 'lockfileDir: .locks\n' }, passes_over: true },
+  { name: 'lockfile-dir in .npmrc', files: { '.npmrc': 'lockfile-dir=../locks\n' }, passes_over: true },
+  { name: 'lockfileDir that names the folder itself', files: { 'pnpm-workspace.yaml': 'lockfileDir: ./\n' }, passes_over: false },
+  { name: 'gitBranchLockfile with a branch lockfile', files: { 'pnpm-workspace.yaml': 'gitBranchLockfile: true\n', 'pnpm-lock.update-kit.yaml': '' }, passes_over: true },
+  { name: 'git-branch-lockfile in .npmrc with a branch lockfile', files: { '.npmrc': 'git-branch-lockfile=true\n', 'pnpm-lock.update-kit.yaml': '' }, passes_over: true },
+  { name: 'gitBranchLockfile, no branch lockfile yet', files: { 'pnpm-workspace.yaml': 'gitBranchLockfile: true\n' }, passes_over: false },
+];
