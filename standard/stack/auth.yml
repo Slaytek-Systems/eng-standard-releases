@@ -100,7 +100,7 @@ options:
         secrets set by `npx convex env set`.
       traps:
         - >-
-          With `baseURL` omitted, Better Auth 1.7.30 falls back to environment variables such as
+          With `baseURL` omitted, Better Auth 1.7.32 falls back to environment variables such as
           `BETTER_AUTH_URL`, then trusts `x-forwarded-host` and `x-forwarded-proto` only when
           `advanced.trustedProxyHeaders` is on (off by default), then uses the request origin, so behind a proxy
           set the base URL explicitly.
@@ -126,6 +126,17 @@ options:
           account (GHSA-q747-mqgr-4gh7, high, 22 Dec 2026). Require `better-auth` 1.7.16 or later, or 1.8.0-beta.5 on
           the beta line. 1.7.16 stops new unverified numbers but keeps old ones, so also clear every saved number
           whose `phoneNumberVerified` is not true; those users add their number again.
+        - >-
+          With the Email OTP plugin, `better-auth` before 1.7.32 lets `/email-otp/verify-email` sign in to an account
+          whose email is already verified: with `autoSignInAfterVerification` on, any live verification code gives a
+          session with no password and no second factor, even where `/sign-in/email-otp` is disabled. Require 1.7.32
+          or later (23 Dec 2026; 1.8.0-beta.13 lacks the fix). There `verifyEmail` returns no session for a verified
+          account, so an app that signs users in with it moves to `signIn.emailOtp`.
+        - >-
+          In your own plugin, hook or script, `adapter.delete` with an empty `where` deletes every row through
+          Drizzle, Kysely or Prisma before 1.7.32 (and in 1.8.0-beta.13), while the memory adapter deletes nothing,
+          so a unit test on it passes. From 1.7.32 the call deletes nothing on any adapter; `deleteMany` with an
+          empty `where` still deletes every row.
       verified_on: "2026-12-22"
     advisories:
       - id: GHSA-q747-mqgr-4gh7
@@ -136,7 +147,7 @@ options:
           - { introduced: "1.8.0-beta.0", fixed: "1.8.0-beta.5" }
         condition: only with the phone-number plugin; also clear saved numbers nobody verified
     signal:
-      source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026); GHSA-q747-mqgr-4gh7 read 22 Dec 2026"
+      source: "Research 8 Dec 2026: auth, CI, security and billing (better-auth 1.7.30 on npm, 7 Dec 2026); GHSA-q747-mqgr-4gh7 read 22 Dec 2026; 1.7.32 release notes and source read 25 Dec 2026"
     pointers:
       docs:
         - "https://better-auth.com/docs/introduction"
@@ -147,6 +158,7 @@ options:
         - "https://better-auth.com/docs/integrations/effect"
         - "https://better-auth.com/docs/integrations/convex"
         - "https://labs.convex.dev/better-auth"
+        - "https://github.com/better-auth/better-auth/releases/tag/v1.7.32"
       llms_txt: "https://better-auth.com/llms.txt"
       skill: "https://better-auth.com/docs/ai-resources/skills"
     recheck_when: "Convex Auth covers organizations and two-factor, or the Effect integration changes shape."

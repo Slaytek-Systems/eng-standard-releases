@@ -204,6 +204,14 @@ options:
           (GHSA-997x-r2vh-w8r5). Let a tag ruleset block creating or moving every tag the publish workflow
           accepts, except by the release automation; give its environment required reviewers where the plan
           allows, and name that environment in the trusted publisher.
+        - >-
+          A bot account that can push and create releases can publish alone: on 22 Dec 2026 an attacker using
+          PyMilvus's `sre-ci-robot` pushed a credential stealer straight to `master`, created the `v3.0.6` release,
+          and the trusted publishing workflow uploaded it to PyPI with no separate approval; a bug in the payload is
+          all that stopped it sending anything. Require a human reviewer on the publish environment, not a bot, and
+          turn off "Allow administrators to bypass configured protection rules", which GitHub leaves on by default.
+          Let a tag ruleset restrict who creates, moves or deletes release tags, and keep bots off its bypass list
+          unless that reviewer still has to approve the publish.
       verified_on: "2026-12-15"
     signal:
       source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows). Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
@@ -218,6 +226,7 @@ options:
         - "https://github.com/advisories/GHSA-997x-r2vh-w8r5"
         - "https://redis.io/blog/security-incident-redis-development-systems-122026/"
         - "https://www.stepsecurity.io/blog/redis-ci-account-compromise-timeline"
+        - "https://github.com/milvus-io/pymilvus/releases/tag/v3.0.7"
       llms_txt: "https://docs.github.com/llms.txt"
       muse:
         - "https://github.com/Effect-TS/effect"

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.68.5 (25 Dec 2026)
+
+New traps on three defaults. `pnpm-supply-chain-defaults`: pnpm before 12.31.0 turns `minimumReleaseAge` off for a whole
+package when the registry leaves out one version's date; 12.31.0 also adds `pnpm permissions check` for CI and `unused: prune` for
+stale approvals, and npm still has it under `next-12`. `better-auth`: before 1.7.32 an Email OTP verification code can sign in to an
+already verified account with no password or second factor, and `adapter.delete` with an empty `where` deletes every row; neither has
+a published advisory, so `eng scan` does not warn on them. `split-build-oidc-publish`: the PyMilvus 3.0.6 incident, and why the
+publish environment needs a human reviewer that administrators cannot bypass. `nitro-ui` is checked against 0.8.0. No option is
+added or changes state.
+
 ## 0.68.4 (25 Dec 2026)
 
 Security: `vite-plus` needs 1.12.0 or later, in the lockfile and for the global `vp` CLI. The `pnpm-viteplus` entry, the
