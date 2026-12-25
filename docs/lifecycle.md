@@ -819,7 +819,8 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
     folders. The claude runner keeps the real `HOME`, where its login lives, and may update its own state there. Outside the
     jail neither CLI is a clean sandbox for reads, and the claude runner's `--allowedTools` list (read tools and a few read-only shell commands,
     with `Edit` and `Write` refused on Track B) is a permission list, not a sandbox. On Track B the fixture snapshot is what catches a write.
-  - Each temp folder is kept for inspection, with the report (`last-message.md`) and `evidence.json` (every `eng` call
+  - A run that passes removes its temp folder; `--keep-temp` keeps it. A run that fails always keeps its folder, and the
+    output names it, with the report (`last-message.md`) and `evidence.json` (every `eng` call
     with its source, every command the runner reported, the fixture files that changed, the fixture's path, the model and effort, and for Track B the judge and its verdicts), enough to re-grade the run. The scorecard shows the model and effort for each scenario (`none` for a dry run). `--scenario <id>` (repeatable), `--timeout <minutes>` (20), `--json` and
     `--report <file.md>` shape the run and its scorecard.
 

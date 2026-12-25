@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.68.3 (25 Dec 2026)
+
+Security: an app on Convex Auth v1 needs `@convex-dev/auth` 0.0.100 or later. The `convex-auth` entry said 0.0.99, which is
+still open to account takeover. `eng scan` now warns on six more published advisories for the package, three of them critical, so an
+app on 0.0.99 that passed the last scan is warned now. v2 is outside every affected range. For Svelte, Convex's docs now point to a
+community adapter, `@mmailaender/convex-auth-svelte`: its v2 support is an alpha, and its stable release accepts only 0.0.87 of v1,
+which is affected. `effect-tsgo` is checked against 0.80.0.
+
 ## 0.68.2 (24 Dec 2026)
 
 The Fallow entry (`vp-check-fallow`) is for Fallow 4, whose new defaults let some gates pass that used to fail. On 4.0.0 a

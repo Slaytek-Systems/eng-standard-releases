@@ -773,7 +773,8 @@ test('a jailed run that fails after copying the login leaves no copy on disk', {
   fs.writeFileSync(path.join(login, 'auth.json'), '{"synthetic":"not a real token"}', { mode: 0o600 });
   const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-eval-broken-mkfifo-'));
   fs.writeFileSync(path.join(broken, 'mkfifo'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const base = path.dirname(tempRoot());
+  // The failed run keeps its folder, so the test owns the ENG_TMP it lands in.
+  const savedTmp = process.env.ENG_TMP, base = process.env.ENG_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'eng-jail-fail-'));
   const logins = () => fs.readdirSync(base).filter(n => n.startsWith('eng-eval-login-'));
   const before = logins();
   const saved = { PATH: process.env.PATH, ENG_EVAL_CODEX_HOME: process.env.ENG_EVAL_CODEX_HOME };
@@ -784,8 +785,10 @@ test('a jailed run that fails after copying the login leaves no copy on disk', {
   } finally {
     process.env.PATH = saved.PATH;
     if (saved.ENG_EVAL_CODEX_HOME === undefined) delete process.env.ENG_EVAL_CODEX_HOME; else process.env.ENG_EVAL_CODEX_HOME = saved.ENG_EVAL_CODEX_HOME;
+    if (savedTmp === undefined) delete process.env.ENG_TMP; else process.env.ENG_TMP = savedTmp;
   }
   assert.deepEqual(logins().filter(n => !before.includes(n)), [], 'the login copy was removed');
+  fs.rmSync(base, { recursive: true, force: true });
   fs.rmSync(login, { recursive: true, force: true });
   fs.rmSync(broken, { recursive: true, force: true });
 });
@@ -821,6 +824,28 @@ test('a live run refuses before any model call when eng cannot run in the jail, 
     assert.deepEqual([ran.code, ran.log], [1, []]);
     assert.match(ran.error.join('\n'), /^eval-mechanic: refused: eng does not run inside the bwrap jail, so no agent was started: eng scan: exit 1, .*'yaml'.*; eng catalogue --summary: exit 1, /);
     assert.ok(ran.error[0].includes(`node_modules is a symlink to ${fs.realpathSync(path.join(REPO, 'node_modules'))}, outside this repo`), ran.error[0]);
+  }
+});
+
+test('a live run that passes removes its temp folder; a failed one and --keep-temp keep theirs and say where', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'w-')), config = path.join(base, 'eng.config.yml'), report = path.join(base, 'scorecard.md');
+  try {
+    const id = 'outside-catalogue-go-cli';
+    fs.writeFileSync(config, TRACK_A[id].clean['eng.config.yml']);
+    const go = (work, ...flags) => mainIn({ base, script: { main } }, ['--scenario', id, '--runner', 'custom', '--report', report, ...flags,
+      '--cmd', `cd {dir} && eng scan > /dev/null${work ? ` && cp ${config} eng.config.yml` : ''} && echo done > {out}`]);
+    const passed = go(true);
+    assert.deepEqual([passed.code, passed.runs, passed.error], [0, [], []], passed.log.join('\n'));
+    assert.match(fs.readFileSync(report, 'utf8'), /^- temp folder: removed after the pass$/m, 'the scorecard names no folder that is gone');
+    const kept = go(true, '--keep-temp');
+    assert.deepEqual([kept.code, kept.runs.length], [0, 1]);
+    const failed = go(false);
+    assert.deepEqual([failed.code, failed.runs.length], [1, 1]);
+    assert.ok(fs.existsSync(path.join(failed.runs[0], 'evidence.json')), 'a failed run keeps its evidence');
+    for (const r of [kept, failed]) assert.ok(r.log.includes(`  temp folder kept: ${r.runs[0]}`), r.log.join('\n'));
+    assert.ok(fs.readFileSync(report, 'utf8').includes(`- temp folder: ${failed.runs[0]}`));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });
 

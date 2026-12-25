@@ -6,12 +6,13 @@
 // from the other model family. `--calibrate` also runs that judge on the golden and planted reports and the flawed
 // probe, and `--receipt` writes evals/receipts/<surface hash>.json when a full live run and its calibration pass, the
 // receipt npm test requires. No dependency beyond the package's own. It writes inside this repo only that receipt, and
-// never in $HOME (a --report or ENG_TMP path there is refused); each live run keeps its temp folder for inspection.
+// never in $HOME (a --report or ENG_TMP path there is refused). A live run that passes removes its temp folder; one that
+// fails keeps it for inspection, and --keep-temp keeps them all.
 //
 // Usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id>]... [--runner codex|claude|custom]
 //          [--model <id>] [--effort <level>] [--cmd "<template with {dir} {skill} {prompt_file} {out}>"]
 //          [--judge agy|codex] [--judge-model <id>] [--trials <n>] [--calibrate] [--receipt]
-//          [--timeout <minutes>] [--json] [--report <file.md>]
+//          [--timeout <minutes>] [--json] [--report <file.md>] [--keep-temp]
 // The codex runner defaults to gpt-6.3-astra at medium effort (gpt-6-luna is an opt-in stress run with --model); the claude runner passes `--model` and `--effort` only when
 // given. The judge is never the tested runner's family: agy (gemini-4-neon-low) by default, or codex for a claude run.
 import { spawnSync } from 'node:child_process';
@@ -23,7 +24,7 @@ import { JUDGE_DEFAULTS, JUDGE_FOR, judge } from '../evals/judge.mjs';
 import { CALIBRATION, SCENARIOS } from '../evals/scenarios.mjs';
 import { RECEIPTS, receiptPath, receiptProblems, sanitize, surfaceHash, surfaceParts } from '../evals/surface.mjs';
 
-const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id>]... [--runner codex|claude|custom] [--model <id>] [--effort <level>] [--cmd <template>] [--judge agy|codex] [--judge-model <id>] [--trials <n>] [--calibrate] [--receipt] [--save <file.json>] [--receipt-from <file.json>]... [--timeout <minutes>] [--json] [--report <file.md>]
+const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id>]... [--runner codex|claude|custom] [--model <id>] [--effort <level>] [--cmd <template>] [--judge agy|codex] [--judge-model <id>] [--trials <n>] [--calibrate] [--receipt] [--save <file.json>] [--receipt-from <file.json>]... [--timeout <minutes>] [--json] [--report <file.md>] [--keep-temp]
   --model        codex (default ${CODEX_DEFAULTS.model}) or claude model id; not for --runner custom
   --effort       codex: a lowercase word the model supports, such as low, high or max (default ${CODEX_DEFAULTS.effort}; Codex
                  rejects one the model lacks); claude: ${EFFORTS.claude.join('|')}; not for --runner custom
@@ -33,17 +34,19 @@ const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id
   --calibrate    also run the judge on each golden and planted report and the flawed probe
   --receipt      write evals/receipts/<surface hash>.json when every scenario and the calibration pass (implies --calibrate)
   --save         keep this live batch's results in a file, for --receipt-from (a run split across time-limited jobs)
-  --receipt-from build the receipt from saved batches of the same surface, agent and judge (repeatable; runs nothing)`;
+  --receipt-from build the receipt from saved batches of the same surface, agent and judge (repeatable; runs nothing)
+  --keep-temp    keep a passing live run's temp folder too (a failed run's is always kept)`;
 
 export function parseArgs(argv) {
   const opts = { dryRun: false, scenarios: [], runner: 'codex', cmd: undefined, model: undefined, effort: undefined, judge: undefined, judgeModel: undefined,
-    trials: 1, calibrate: false, receipt: false, timeout: 20, json: false, report: undefined, save: undefined, receiptFrom: [] };
+    trials: 1, calibrate: false, receipt: false, timeout: 20, json: false, report: undefined, save: undefined, receiptFrom: [], keepTemp: false };
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
     const value = () => { if (i + 1 >= argv.length) throw new Error(`${word} needs a value`); return argv[++i]; };
     if (word === '--dry-run') opts.dryRun = true;
     else if (word === '--json') opts.json = true;
     else if (word === '--calibrate') opts.calibrate = true;
+    else if (word === '--keep-temp') opts.keepTemp = true;
     else if (word === '--receipt') opts.receipt = opts.calibrate = true;
     else if (word === '--scenario') opts.scenarios.push(value());
     else if (word === '--runner') opts.runner = value();
@@ -113,7 +116,7 @@ export function renderReport(results, calibration = []) {
     lines.push(`- eng calls: ${r.engCalls.length ? r.engCalls.map(c => `${engCall(c)}${callNote(c) ? ` (${callNote(c)})` : ''}`).join(', ') : 'none'}`);
     if (r.recoveredEngCalls?.length) lines.push(`- eng calls in the tool log (not graded): ${r.recoveredEngCalls.map(engCall).join(', ')}`);
     for (const note of r.notes ?? []) lines.push(`- note: ${note}`);
-    lines.push(`- files changed: ${r.changedFiles.length ? r.changedFiles.join(', ') : 'none'}`, `- temp folder: ${r.root}`);
+    lines.push(`- files changed: ${r.changedFiles.length ? r.changedFiles.join(', ') : 'none'}`, `- temp folder: ${r.removed ? 'removed after the pass' : r.root}`);
   }
   if (calibration.length) {
     lines.push('', '## Judge calibration', '');
@@ -187,6 +190,15 @@ function writeReceipt(receipt, hash) {
   return file;
 }
 
+// Removes a passed live run's temp folder and says whether it is gone. An agent can leave a folder that cannot be
+// deleted; that is reported, never thrown, so it cannot lose the results of the runs already paid for.
+function removeRoot(root, out) {
+  try { fs.rmSync(root, { recursive: true, force: true }); return true; } catch (e) {
+    out.error(`eval-mechanic: could not remove ${root}: ${e.message}`);
+    return false;
+  }
+}
+
 export function main(argv = process.argv.slice(2), out = console) {
   let opts;
   try { opts = parseArgs(argv); } catch (e) { out.error(`eval-mechanic: ${e.message}\n${USAGE}`); return 2; }
@@ -214,11 +226,13 @@ export function main(argv = process.argv.slice(2), out = console) {
         out.error(`eval-mechanic: refused: ${e.message}`);
         return 1;
       }
+      if (result.mode === 'live' && result.pass && !opts.keepTemp) result.removed = removeRoot(result.root, out);
       results.push(result);
       if (!opts.json) {
         const tag = result.pass ? 'PASS' : result.challenges?.length ? 'ADJUDICATE' : 'FAIL';
         out.log(`${tag} ${scenario.id} (${result.mode}${opts.trials > 1 && !opts.dryRun ? `, trial ${trial + 1}` : ''})${result.pass ? '' : `: ${[...(result.failed ?? []), ...(result.challenges ?? []).map(c => `${c} CHALLENGES_FIXTURE`), ...result.problems].join('; ')}`}`);
         for (const note of result.notes ?? []) out.log(`  note: ${note}`);
+        if (result.mode === 'live' && !result.removed) out.log(`  temp folder kept: ${result.root}`);
       }
     }
   const calibration = opts.calibrate && !opts.dryRun ? calibrate({ runner: opts.runner, judge: opts.judge, judgeModel: opts.judgeModel }) : [];

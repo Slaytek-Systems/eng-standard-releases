@@ -163,12 +163,12 @@ options:
       `diagnostics: false` in the Effect tsconfig, so `oxlint-disable` replaces `@effect-diagnostics` comments
       and Oxlint's unused-directive report, and any rule that requires a reason, cover Effect suppressions too.
     signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics; npm `latest` 0.78.0 (13 Dec 2026), then 0.79.0 (19 Dec 2026: two new suggestion-level style diagnostics, still no musl build); pingdotgg/t3code configures all 156 Effect diagnostics as `effecttsgo/*` Oxlint rules, 122 errors and 34 off (PRs 53461 and 53486, 11 Dec 2026); recheck met 15 Dec 2026: t3code pins 0.76.2 exactly and runs them in its PR gate, so promotion is Matt's call"
+      source: "Research 8 Dec 2026: 5-org frontier forensics; npm `latest` 0.78.0 (13 Dec 2026), then 0.79.0 (19 Dec 2026: two new suggestion-level style diagnostics, still no musl build), then 0.80.0 (24 Dec 2026: piping-flow rules see more data-first calls, still no musl build); pingdotgg/t3code configures all 156 Effect diagnostics as `effecttsgo/*` Oxlint rules, 122 errors and 34 off (PRs 53461 and 53486, 11 Dec 2026); recheck met 15 Dec 2026: t3code pins 0.76.2 exactly and runs them in its PR gate, so promotion is Matt's call"
     pointers:
       docs:
         - "https://github.com/Effect-TS/tsgo"
         - "https://www.npmjs.com/package/@effect/tsgo"
-        - "https://github.com/Effect-TS/tsgo/releases/tag/@effect/tsgo@0.79.0"
+        - "https://github.com/Effect-TS/tsgo/releases/tag/@effect/tsgo@0.80.0"
       muse:
         - "https://github.com/pingdotgg/t3code/pull/53461"
         - "https://github.com/pingdotgg/t3code/pull/53486"
