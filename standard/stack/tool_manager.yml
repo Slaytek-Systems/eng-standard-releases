@@ -40,11 +40,17 @@ options:
         - >-
           An npm or PyPI tool (`npm:prettier`, `pypi:black`) locks its dependency graph in a sidecar under
           `.mise/locks/`, and `mise install --locked` fails in a fresh checkout when that sidecar is not committed.
+        - >-
+          mise 2026.12.16 or earlier lets an untrusted `mise.toml` run an unpublished commit, such as a pull request's,
+          of an `npm:`, `pypi:` or `pipx:` tool already installed from Git: a plain Git ref skips the trust prompt that
+          `ref:` and `rev:` get (GHSA-88vw-p7pp-r9v8, high, 24 Dec 2026). Update mise to 2026.12.17 or later.
       verified_on: "2026-12-19"
     signal:
       source: "Matt, 19 Dec 2026: default; live check 19 Dec 2026: mise.jdx.dev"
     pointers:
-      docs: "https://mise.jdx.dev/"
+      docs:
+        - "https://mise.jdx.dev/"
+        - "https://github.com/jdx/mise/security/advisories/GHSA-88vw-p7pp-r9v8"
       llms_txt: "https://mise.jdx.dev/llms.txt"
       skill: "https://github.com/jdx/mise/blob/main/skills/mise/SKILL.md"
     recheck_when: "mise changes its lockfile or trust model, or Thorn becomes a candidate."

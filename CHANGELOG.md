@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.68.4 (25 Dec 2026)
+
+Security: `vite-plus` needs 1.12.0 or later, in the lockfile and for the global `vp` CLI. The `pnpm-viteplus` entry, the
+default, said 1.11.1, which can still run an untrusted repository's code (GHSA-wjh6-3hx9-jchm). From 1.12.0 a registry mirror set in
+`NPM_CONFIG_REGISTRY` does not reach Vite+'s package-manager downloads; use `VP_PM_REGISTRY` or `~/.npmrc`. `eng scan` warns on
+that advisory, and on two for repos still on pnpm 10 or 11, fixed in 10.34.10 and 11.28.5. The `mise` entry asks for 2026.12.17 or
+later (GHSA-88vw-p7pp-r9v8). No option is added or changes state.
+
 ## 0.68.3 (25 Dec 2026)
 
 Security: an app on Convex Auth v1 needs `@convex-dev/auth` 0.0.100 or later. The `convex-auth` entry said 0.0.99, which is

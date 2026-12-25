@@ -307,6 +307,7 @@ const NO_ROW = {
   'GHSA-g7cv-rxg3-hmpx': 'malware in about 80 exact package versions, since removed from npm; cited as a source in failure-modes.yml',
   'GHSA-v428-q8gr-cfpg': 'an editor, not a package a repo installs',
   'GHSA-48ww-rqpp-2mgm': 'Firecracker, a host binary, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-88vw-p7pp-r9v8': 'mise, a tool installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
 };
 test('every GHSA id standard/ names has a row or a stated reason', () => {
   const rows = new Set(ROWS.map(row => row.id)), named = new Set();
