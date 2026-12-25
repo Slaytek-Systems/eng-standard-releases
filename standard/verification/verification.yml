@@ -37,8 +37,13 @@ options:
       separate lane: e2e-runner.
     how:
       contract: >-
-        Write a rule that holds for every input as a property law in a `*.laws.test.ts` file, show each law fail on a
-        planted bug, and delete the example tests it replaces in the same pull request.
+        Keep the decision in a pure kernel, apart from the thin shell that does its IO, and write a rule that holds
+        for every input as a property law on that kernel in a `*.laws.test.ts` file. Where one call and one answer is
+        not enough, pick the law by shape: a stateful model law (fast-check `fc.commands` with `fc.modelRun`, or
+        `fc.scheduler` with `fc.scheduledModelRun` for races) for a state machine; a seeded grammar fuzzer, which
+        builds nested valid and nearly valid input, for a parser, validator or policy engine; and a parity law, the
+        old and new implementation on the same generated inputs, for a rewrite. Show each law fail on a planted bug,
+        and delete the example tests it replaces in the same pull request.
       traps:
         - >-
           `it.effect` runs on a `TestClock` that starts at 0 and moves only through `TestClock.adjust`, so an
@@ -49,14 +54,29 @@ options:
         - >-
           A failed fast-check property prints its `seed` and `path`: pass both back to `fc.assert` to replay the
           shrunk counterexample instead of waiting for a random run to find it again.
+        - >-
+          A rewrite can drop a rule and stay green when nobody wrote a test for that rule: the parity law fails on
+          any difference that is not on a written list of intended ones, each with its reason.
+        - >-
+          Clicking every role through every page in a browser or jsdom is a slow proof of a permission table. Prove
+          the table with types, one write gate per protected table and a law on the pure access function, and keep
+          `e2e-runner` for a few outer journeys, one real sign-in among them.
+        - >-
+          Vitest starts a new worker for every test file by default, which can cost more than the laws themselves. Put
+          pure laws in a Vitest project of their own with `isolate: false`, only where no test there changes a global,
+          a mock or module state, because files in one worker then share them; `vitest doctor` reports the time
+          saved and whether the tests still pass.
       verified_on: "2026-12-23"
     signal:
-      source: "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026). Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
+      source: "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026); live check 25 Dec 2026: fast-check 5.0.1 model and scheduler API, Vitest 5.1 performance guide. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://effect.website/"
         - "https://fast-check.dev/"
-        - "https://fast-check.dev/docs/tutorials/quick-start/read-test-reports/"
+        - "https://fast-check.dev/docs/get-started/quick-start/read-test-reports/"
+        - "https://fast-check.dev/docs/guides/model-based-testing/"
+        - "https://fast-check.dev/docs/guides/race-conditions/"
+        - "https://vitest.dev/guide/improving-performance"
         - "https://github.com/Effect-TS/effect/blob/main/packages/vitest/README.md"
         - "https://pglite.dev/"
         - "https://docs.tlapl.us/"
@@ -265,9 +285,15 @@ options:
       release. Not enough evidence yet to make it a default: it is pre-1.0 and changes APIs without
       compatibility shims, so pin exact versions; TypeScript model tests need Bun on PATH even in a Node
       project; its database proxy host is MySQL, with no Postgres one yet; and the sources reviewed document no
-      external production use.
+      external production use. It earns its place only where fibers, Durable Objects or browser tasks really
+      interleave: on a harness that runs one transaction at a time and starts its own Effect runtime inside each
+      mutation, such as `convex-test`, it reorders whole transactions and nothing inside them, so a stateful
+      fast-check model of the same rules gets most of the value. Three traps measured on 0.4.0: it runs TypeScript
+      tests in Bun, not Vite, so `import.meta.glob` and a Vite test setup need a separate host; a fiber that
+      finishes one `localIo` call can start the next with no scheduling choice between them unless the test adds a
+      yield; and an error in the first `observe` is reported as an `open` error with no stack trace.
     signal:
-      source: "Research 20 Dec 2026: GitHub release and npm v0.4.0 (16 Dec 2026), README and DETERMINISM.md at the tag, dev branch commits"
+      source: "Research 20 Dec 2026: GitHub release and npm v0.4.0 (16 Dec 2026), README and DETERMINISM.md at the tag, dev branch commits. Trial 24 Dec 2026 on Effect 4.2.1 and Bun 1.4.5: four planted faults, one seed per tool; `--schedule pct` found four, `random` three and fast-check with the same model three, and all four shrunk `tpbt1_` tokens replayed the same cold and warm, too small a sample to show the warm replay bug is gone"
     pointers:
       docs:
         - "https://github.com/anomalyco/tear"
