@@ -66,20 +66,26 @@ options:
           on its line (the advisory names 8.2.5, which npm never published), with `vite-plus` at the floor below,
           and keep the dev server on loopback.
         - >-
-          `vite-plus` 1.11.0 or earlier can run an untrusted repository's code (four advisories, high, 18 Dec 2026):
-          it downloads the package manager from a registry the repository's `.npmrc` names (GHSA-9hp4-wvx6-pwcw)
+          `vite-plus` 1.11.1 or earlier can run an untrusted repository's code (five advisories, high, 18 and 24 Dec
+          2026): it downloads the package manager from a registry the repository's `.npmrc` names, read directly
+          (GHSA-9hp4-wvx6-pwcw) or passed on by npm (GHSA-wjh6-3hx9-jchm),
           and shares an unpinned download with the global `pnpm` shim and other projects (GHSA-ff83-cvp9-h5h3);
           Tab completion after `vp run` or `vpr` runs the repository's `node_modules/vite-plus`
           (GHSA-h9gv-f842-2hfx); and `vp migrate` or a project-local `vp --version` loads its `.pnp.cjs`
-          (GHSA-w3fr-4c3g-xhw3). Require `vite-plus` 1.11.1 or later, in the lockfile and for the global `vp` CLI.
-          From 1.11.1 that download ignores the project's `.npmrc`, so a registry mirror set only there moves to
-          `~/.npmrc` or `NPM_CONFIG_REGISTRY`.
+          (GHSA-w3fr-4c3g-xhw3). Require `vite-plus` 1.12.0 or later, in the lockfile and for the global `vp` CLI.
+          From 1.12.0 that download ignores the project's `.npmrc` and `NPM_CONFIG_REGISTRY`, so a registry mirror
+          set only there moves to `VP_PM_REGISTRY` or `~/.npmrc`.
         - >-
           pnpm 12.0.0 to 12.9.x lets a tarball or git dependency write files anywhere the install can, through a
           path in its `version`, when `enableGlobalVirtualStore` is on and the lockfile is missing or stale
           (GHSA-jg5c-8mvg-5wph, critical, CVE-2026-145650). The setting is off by default, but pnpm turns it on for
           its own package-manager installs, so do not rely on the default: pin pnpm 12.10.0 or later in
           `packageManager`, and update any global pnpm 12 too.
+        - >-
+          A repo still on pnpm 10 or 11 has two more: an untrusted `pnpm-workspace.yaml` can send an environment
+          secret to a registry it names (GHSA-288g-9q44-phgg, high, before 10.34.10 and 11.28.0), and an untrusted
+          `pnpm-lock.yaml` can swap an approved package's tarball and run its scripts (GHSA-vhr2-359g-qgjm, high,
+          11.5.3 to 11.28.4). Move to the pnpm 12 pin above, or to 10.34.10 or 11.28.5 until then.
       verified_on: "2026-12-22"
     advisories:
       - id: GHSA-p4f5-76q4-ffq7
@@ -117,11 +123,28 @@ options:
         severity: high
         ranges: [{ introduced: "0.2.2", fixed: "1.11.1" }]
         condition: when vp migrate or a project-local vp --version runs in an untrusted repository
+      - id: GHSA-wjh6-3hx9-jchm
+        package: vite-plus
+        severity: high
+        ranges: [{ introduced: "0.1.0", fixed: "1.12.0" }]
+        condition: when npm starts vp in an untrusted repository whose npm settings name a registry
       - id: GHSA-jg5c-8mvg-5wph
         package: pnpm
         severity: critical
         ranges: [{ introduced: "12.0.0", fixed: "12.10.0" }]
         condition: when enableGlobalVirtualStore is on and the lockfile is missing or stale
+      - id: GHSA-288g-9q44-phgg
+        package: pnpm
+        severity: high
+        ranges:
+          - { introduced: "10.7.0", fixed: "10.34.10" }
+          - { introduced: "11.0.0", fixed: "11.28.0" }
+        condition: when pnpm runs in an untrusted repository whose pnpm-workspace.yaml sets userAgent
+      - id: GHSA-vhr2-359g-qgjm
+        package: pnpm
+        severity: high
+        ranges: [{ introduced: "11.5.3", fixed: "11.28.5" }]
+        condition: when pnpm installs from an untrusted pnpm-lock.yaml
     gains:
       - package: vite
         since: "8.0.0"
