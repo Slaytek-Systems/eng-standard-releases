@@ -328,7 +328,7 @@ test('a receipt from saved batches: one surface, one agent and judge, every scen
   assert.equal(built.receipt.surface_hash, hash);
   assert.deepEqual(built.receipt.agent, { runner: 'codex', model: 'gpt-6.3-astra', effort: 'medium' });
   // One call shows both counts, each scenario and the calibration by name: Track A twice, Track B never.
-  assert.deepEqual(receiptFromBatches([a, a], surface()).problems, [...SCENARIOS.map(s => `${s.id}: in ${s.track === 'A' ? 2 : 0} batches, not 1`), 'the calibration is in 2 batches, not 1']);
+  assert.deepEqual(receiptFromBatches([a, a], surface()).problems, [...SCENARIOS.map(s => `${s.id}: in ${s.track === 'A' ? 2 : 0} batches, not 1`), ...CALIBRATION_CASES.map(c => `calibration ${c}: in 2 batches, not 1`)]);
   const other = save('c.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result), opts: { ...opts, judgeModel: 'gemini-4-carbon-high' } });
   const stale = save('d.json', { results: SCENARIOS.filter(s => s.track === 'B').map(result), surface_hash: 'old' });
   // Each batch is judged on its own, so one call shows both, each naming its file and nothing else about it.
@@ -341,6 +341,17 @@ test('a receipt from saved batches: one surface, one agent and judge, every scen
   assert.match(receiptFromBatches([a, rejudged], surface()).problems.join(), /brownfield-rewrite-clean: a trial was judged by another judge/);
   assert.throws(() => parseArgs(['--receipt-from', a, '--scenario', 'greenfield-multi-app']), /runs nothing/);
   assert.throws(() => parseArgs(['--save', path.join(dir, 'x.json'), '--receipt']), /--receipt-from/);
+  // A calibration split into parts, given in any order, is the whole one; a missing part names its cases.
+  const [p1, p2, p3] = [1, 2, 3].map(n => save(`part${n}.json`, { results: [], calibration: calibrate({ runner: 'codex', calibratePart: [n, 3] }, calibrated).map(c => ({ ...c, judge: JUDGE_ID })) }));
+  const bare = save('bare.json', { results: SCENARIOS.filter(s => s.track === 'A').map(result) });
+  const split = receiptFromBatches([p3, bare, p1, b, p2], surface());
+  assert.deepEqual(split.problems, []);
+  assert.deepEqual(split.receipt.calibration, built.receipt.calibration);
+  assert.deepEqual(receiptFromBatches([bare, b, p1, p3], surface()).problems, CALIBRATION_CASES.filter((_, i) => i % 3 === 1).map(c => `calibration ${c}: in 0 batches, not 1`));
+  const failedPart = save('part2-failed.json', { results: [], calibration: JSON.parse(fs.readFileSync(p2, 'utf8')).calibration.map((c, i) => (i ? c : { ...c, pass: false })) });
+  assert.match(receiptFromBatches([bare, b, p1, failedPart, p3], surface()).problems.join(), /the judge calibration did not pass/);
+  for (const bad of ['0/3', '4/3', '1', '1/33']) assert.throws(() => parseArgs(['--save', path.join(dir, 'x.json'), '--calibrate-part', bad]), /takes n\/m/, bad);
+  assert.throws(() => parseArgs(['--calibrate-part', '1/3']), /needs --save/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

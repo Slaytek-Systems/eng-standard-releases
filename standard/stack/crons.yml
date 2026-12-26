@@ -37,15 +37,18 @@ options:
       Convex runs cron jobs declared in `convex/crons.ts` and functions scheduled from a mutation, and a
       function scheduled from a mutation is scheduled only if that mutation commits, so a rolled-back write
       never leaves a stray job. The Crons component registers schedules at runtime, so a per-user schedule
-      needs no deploy. No extra service is needed beside the store.
+      needs no deploy. Cap the length of a cron string a user supplies before registering it, or offer intervals
+      only: `@convex-dev/crons` 0.2.4 uses cron-parser 4.x, which expands an oversized string without limit
+      (GHSA-r9w7-75q6-r884), and no fixed release of it exists yet. No extra service is needed beside the store.
     signal:
-      source: "Research 10 Dec 2026: Convex scheduling docs and @convex-dev/crons 0.2.4"
+      source: "Research 10 Dec 2026: Convex scheduling docs and @convex-dev/crons 0.2.4; 26 Dec 2026: the cron-parser advisory and the npm dependency of 0.2.4"
     pointers:
       docs:
         - "https://docs.convex.dev/scheduling/cron-jobs"
         - "https://www.convex.dev/components/crons"
+        - "https://github.com/advisories/GHSA-r9w7-75q6-r884"
       skill: "https://github.com/convex/agent-skills/tree/main/skills/convex-crons"
-    recheck_when: "A Convex app measures a missed or doubled scheduled run."
+    recheck_when: "A Convex app measures a missed or doubled scheduled run, or @convex-dev/crons ships cron-parser 5.10.1 or later."
   - id: systemd-user-timers
     name: "systemd user timers: one `.timer` and one oneshot `.service` per job, run by the service user's own manager."
     state: default

@@ -845,10 +845,11 @@ avoid. It runs from a clone of this repo after `npm ci`, adds no dependency, and
   the scenario grades present by id and passed, every Track B trial has a PASS from the receipt's judge on every
   obligation, and the calibration holds every case, run by the same judge, with recorded verdicts that are what a
   calibrated judge answers. It carries no machine path, in a value or a key.
-  A run longer than one time-limited job splits into batches: each runs with `--save <file>` (some `--scenario`s, one
-  with `--calibrate`), then `--receipt-from <file>...` runs nothing and writes the receipt only when every batch names
-  the current surface hash and the same requested agent, judge and trials, each scenario comes from one batch and the
-  calibration from one; the receipt checks then compare the models that actually answered.
+  A run longer than one time-limited job splits into batches: each runs with `--save <file>` (some `--scenario`s, and the
+  calibration in one batch with `--calibrate` or in parts with `--calibrate-part <n/m>`), then `--receipt-from <file>...`
+  runs nothing and writes the receipt only when every batch names
+  the current surface hash and the same requested agent, judge and trials, and each scenario and calibration case comes
+  from exactly one; the receipt checks then compare the models that actually answered.
 
 `npm test` runs `test/evals.test.mjs`: the fixtures stay synthetic, each scans as expected, every Track A oracle passes
 its clean twin and fails each defect, the Track B judge checks pass the golden and catch each planted report, the codex

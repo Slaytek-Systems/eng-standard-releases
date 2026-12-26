@@ -173,6 +173,45 @@ options:
         - "https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/"
         - "https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/"
     recheck_when: "A new boundary, role or tenant scope has no denial test."
+  - id: unknown-path-shield
+    name: "Unknown paths are refused from one generated route list, before any session, database, limiter or render."
+    state: experimental
+    when: "Any repo that serves HTTP to the public internet."
+    why: >-
+      A flood of random unknown paths misses every cache, because each URL is new, so each request reaches the app.
+      If the app renders a page, opens a session or writes a rate-limit row before it finds that no route matches,
+      the caller sets the bill and the load. Read the Docs met this in June 2026: nearly ten days of traffic, 5.5
+      million requests a minute at its peak, much of it aimed at missing pages with unique paths and at uncached
+      redirects. An app knows its own routes, so it can refuse everything else. Generate one route allowlist from the
+      build and feed it to both the edge rule and the app's very first check, before the body read, session,
+      database, limiter or render. Answer a miss with a small constant 404 that never echoes the path and leaves no
+      row, map entry or log line per request. Give every catch-all or prefix route, auth above all, its own endpoint
+      allowlist ahead of its rate limiter. Lock the origin so traffic cannot go around the edge: a tunnel, a client
+      certificate only your zone holds, or a rotated secret header. Cloudflare's IP ranges and its global origin-pull
+      certificate are shared by all its customers, so neither proves a request passed your rules. Traps: caching 404s
+      helps only when paths repeat; Better Auth (1.6.33 and 1.7.32) runs its rate limiter before route lookup and keys
+      it on IP plus path, so with database storage every random path under the auth prefix writes a row; axum's
+      `Router::layer` also wraps the 404 fallback, while `route_layer` runs only on a matched route; a Vercel firewall
+      rule that matches Route runs after middleware, which can still be billed, so match Request Path; and Cloudflare's
+      single-page-app fallback answers unknown paths with 200. Prove it in-process with stand-ins that fail if called,
+      never with real traffic. It does not cover floods of real routes, or of made-up ids under one, which need caching
+      and normal limits. Not enough evidence yet to make it a default: no production repo here runs it. Once one proves
+      the generated list, the refusal before any handler, the catch-all checks and the origin lock in CI and in
+      production, it can become the default with a full contract.
+    signal:
+      source: "Owner decision 26 Dec 2026; live check 26 Dec 2026: Read the Docs post-mortem (8 Sep 2026), Cloudflare, Vercel and axum docs, and the published better-auth 1.6.33 and 1.7.32 packages; no production run yet"
+    pointers:
+      docs:
+        - "https://about.readthedocs.com/blog/2026/09/2026-ddos-attack"
+        - "https://developers.cloudflare.com/waf/custom-rules/"
+        - "https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/"
+        - "https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/"
+        - "https://vercel.com/docs/vercel-firewall/vercel-waf/rule-configuration"
+        - "https://docs.rs/axum/latest/axum/routing/struct.Router.html"
+    recheck_when: >-
+      A Slaytek public web/API repo proves the build-generated route allowlist, pre-handler constant-404 refusal, and
+      origin lock in CI and production (ready to promote to default with a how contract), or frameworks ship built-in
+      pre-render unknown-route refusal.
   - id: agent-skill-integrity
     name: "Hash-pinned agent skills, a SARIF skill scan in CI, and the OWASP Agentic Skills Top 10 as the checklist."
     state: experimental
