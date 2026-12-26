@@ -41,8 +41,10 @@ options:
         for every input as a property law on that kernel in a `*.laws.test.ts` file. Where one call and one answer is
         not enough, pick the law by shape: a stateful model law (fast-check `fc.commands` with `fc.modelRun`, or
         `fc.scheduler` with `fc.scheduledModelRun` for races) for a state machine; a seeded grammar fuzzer, which
-        builds nested valid and nearly valid input, for a parser, validator or policy engine; and a parity law, the
-        old and new implementation on the same generated inputs, for a rewrite. Show each law fail on a planted bug,
+        builds nested valid and nearly valid input, for a parser, validator or policy engine; a parity law, the
+        old and new implementation on the same generated inputs, for a rewrite; and an exhaustive check, a small
+        TypeScript breadth-first search that calls the shipped functions on every reachable state, for high-risk
+        rules that are already pure and have a bounded state space. Show each law fail on a planted bug,
         and delete the example tests it replaces in the same pull request.
       traps:
         - >-
@@ -58,6 +60,15 @@ options:
           A rewrite can drop a rule and stay green when nobody wrote a test for that rule: the parity law fails on
           any difference that is not on a written list of intended ones, each with its reason.
         - >-
+          An exhaustive TypeScript check cannot drift from the rules it calls, as a TLA+ copy of them can, and one
+          trial searched 1.9 million states in about a second. It proves only the bounds you set, and the steps around the
+          rules (webhooks, an outbox, database leases, retries) are still modelled by hand. A flow that is mostly those
+          steps gets a faster check but keeps the drift, so it can stay on TLA+ and TLC.
+        - >-
+          You own the search code of an exhaustive check, and a bug in it can hide a broken rule. Prove it on
+          planted breaks, and before you retire a TLC gate run both side by side until they agree on the state counts and
+          on every break.
+        - >-
           Clicking every role through every page in a browser or jsdom is a slow proof of a permission table. Prove
           the table with types, one write gate per protected table and a law on the pure access function, and keep
           `e2e-runner` for a few outer journeys, one real sign-in among them.
@@ -68,7 +79,7 @@ options:
           saved and whether the tests still pass.
       verified_on: "2026-12-23"
     signal:
-      source: "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026); live check 25 Dec 2026: fast-check 5.0.1 model and scheduler API, Vitest 5.1 performance guide. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
+      source: "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026); live check 25 Dec 2026: fast-check 5.0.1 model and scheduler API, Vitest 5.1 performance guide; one research trial, 24 Dec 2026: an exhaustive TypeScript check matched TLC on 1,894,564 states and all 7 planted breaks, not yet a merge gate. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://effect.website/"
