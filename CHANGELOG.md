@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.7 (26 Dec 2026)
+
+Two refinements to defaults. `effect-vitest-e2e`: a fourth law shape, an exhaustive TypeScript search that calls the
+shipped pure rules on every reachable state of a bounded model, with its limits: steps around the rules are still modelled by hand, and
+the search must agree with TLC before it replaces a TLC gate. `pnpm-supply-chain-defaults`: let a security fix through
+`minimumReleaseAge` early only for a high or critical advisory the repo is really exposed to, after checking the release and its diff,
+and only as an exact version; `pnpm audit --fix` adds such exemptions by itself unless you pass
+`--no-add-release-age-exclusions` (pnpm 12.23.0 or later). No option is added or changes state.
+
 ## 0.68.6 (25 Dec 2026)
 
 Sharper verification guidance, each claim run on the current release, and one `eng scan` fix. `vp-check`:

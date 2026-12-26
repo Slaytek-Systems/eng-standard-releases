@@ -32,6 +32,16 @@ options:
           A bare name in `minimumReleaseAgeExclude` or `trustPolicyExclude` exempts every version of that package;
           exempt one release with a versioned entry such as `webpack@5.98.0`.
         - >-
+          A security fix is also a fresh release, so the window holds it back. Keep `minimumReleaseAge` on (`4320` is
+          3 days, in minutes) and exempt a fix early only when a high or critical advisory reaches code this repo
+          really runs: check the upstream release, tag and provenance, read the patch diff, pass the version
+          through the repo's install firewall or advisory scanner, then add that exact version (`pkg@x.y.z`, never the
+          bare name). An advisory with no exposure, such as one in an unused feature of a dev tool, waits out the window.
+        - >-
+          `pnpm audit --fix` adds each patched version the window would block to `minimumReleaseAgeExclude` by itself,
+          reviewed or not. Pass `--no-add-release-age-exclusions` (12.23.0 or later) and add the reviewed ones by hand;
+          `minimumReleaseAgeExcludePrune: true` later drops entries the lockfile no longer uses.
+        - >-
           pnpm 11 removed `onlyBuiltDependencies`, `neverBuiltDependencies` and `ignoredBuiltDependencies` in
           favour of `allowBuilds`, and pnpm 12 ignores them, so a build list written from memory of pnpm 10
           approves nothing.
@@ -66,12 +76,13 @@ options:
           permissions, `warn`, only reports them.
       verified_on: "2026-12-12"
     signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo); pnpm 12.31.0 release notes and settings docs read 25 Dec 2026"
+      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo); pnpm 12.31.0 release notes and settings docs read 25 Dec 2026; owner decision 26 Dec 2026 on early security fixes, with the pnpm audit docs and 12.23.0 release notes"
     pointers:
       docs:
         - "https://pnpm.io/settings/dependency-resolution"
         - "https://pnpm.io/settings/build"
         - "https://pnpm.io/agent-skills"
+        - "https://pnpm.io/cli/audit"
         - "https://pnpm.io/cli/approve-builds"
         - "https://pnpm.io/cli/permissions"
         - "https://pnpm.io/cli/install"
