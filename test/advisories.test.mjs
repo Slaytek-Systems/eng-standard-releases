@@ -311,6 +311,7 @@ const NO_ROW = {
   'GHSA-jg86-mxm3-g2xj': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-6hgx-547f-566m': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-hx98-jqvw-jc2w': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-r9w7-75q6-r884': 'cron-parser inside @convex-dev/crons, which has no fixed release to upgrade to; the upstream watch follows that package',
 };
 test('every GHSA id standard/ names has a row or a stated reason', () => {
   const rows = new Set(ROWS.map(row => row.id)), named = new Set();

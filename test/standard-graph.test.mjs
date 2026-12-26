@@ -332,6 +332,7 @@ const FRONTIER = {
   'verification/security/pnpm-supply-chain-defaults': 'default',
   'verification/security/secrets-history-scan': 'default',
   'verification/security/authz-boundary-tests': 'default',
+  'verification/security/unknown-path-shield': 'experimental',
   'verification/security/agent-skill-integrity': 'experimental',
   'verification/security/zizmor-workflow-scan': 'proven',
   'delivery/ci_runners/vite-plus-remote-cache': 'experimental',

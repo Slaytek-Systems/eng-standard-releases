@@ -21,10 +21,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CODEX_DEFAULTS, CODEX_EFFORT, EFFORTS, SetupError, assertWritable, dryRun, engCallCounts, live, tempRoot, REPO } from '../evals/harness.mjs';
 import { JUDGE_DEFAULTS, JUDGE_FOR, judge } from '../evals/judge.mjs';
-import { CALIBRATION, SCENARIOS } from '../evals/scenarios.mjs';
+import { CALIBRATION, CALIBRATION_CASES, SCENARIOS } from '../evals/scenarios.mjs';
 import { RECEIPTS, receiptPath, receiptProblems, sanitize, surfaceHash, surfaceParts } from '../evals/surface.mjs';
 
-const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id>]... [--runner codex|claude|custom] [--model <id>] [--effort <level>] [--cmd <template>] [--judge agy|codex] [--judge-model <id>] [--trials <n>] [--calibrate] [--receipt] [--save <file.json>] [--receipt-from <file.json>]... [--timeout <minutes>] [--json] [--report <file.md>] [--keep-temp]
+const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id>]... [--runner codex|claude|custom] [--model <id>] [--effort <level>] [--cmd <template>] [--judge agy|codex] [--judge-model <id>] [--trials <n>] [--calibrate | --calibrate-part <n/m>] [--receipt] [--save <file.json>] [--receipt-from <file.json>]... [--timeout <minutes>] [--json] [--report <file.md>] [--keep-temp]
   --model        codex (default ${CODEX_DEFAULTS.model}) or claude model id; not for --runner custom
   --effort       codex: a lowercase word the model supports, such as low, high or max (default ${CODEX_DEFAULTS.effort}; Codex
                  rejects one the model lacks); claude: ${EFFORTS.claude.join('|')}; not for --runner custom
@@ -32,6 +32,7 @@ const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id
   --judge-model  the judge's model (agy: a gemini- model, default ${JUDGE_DEFAULTS.agy}; codex: default ${JUDGE_DEFAULTS.codex})
   --trials       live runs per scenario (default 1); every trial must pass
   --calibrate    also run the judge on each golden and planted report and the flawed probe
+  --calibrate-part  run only part n of m of those judge checks, and no scenario unless one is named (needs --save)
   --receipt      write evals/receipts/<surface hash>.json when every scenario and the calibration pass (implies --calibrate)
   --save         keep this live batch's results in a file, for --receipt-from (a run split across time-limited jobs)
   --receipt-from build the receipt from saved batches of the same surface, agent and judge (repeatable; runs nothing)
@@ -39,13 +40,18 @@ const USAGE = `usage: node scripts/eval-mechanic.mjs [--dry-run] [--scenario <id
 
 export function parseArgs(argv) {
   const opts = { dryRun: false, scenarios: [], runner: 'codex', cmd: undefined, model: undefined, effort: undefined, judge: undefined, judgeModel: undefined,
-    trials: 1, calibrate: false, receipt: false, timeout: 20, json: false, report: undefined, save: undefined, receiptFrom: [], keepTemp: false };
+    trials: 1, calibrate: false, calibratePart: undefined, receipt: false, timeout: 20, json: false, report: undefined, save: undefined, receiptFrom: [], keepTemp: false };
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
     const value = () => { if (i + 1 >= argv.length) throw new Error(`${word} needs a value`); return argv[++i]; };
     if (word === '--dry-run') opts.dryRun = true;
     else if (word === '--json') opts.json = true;
     else if (word === '--calibrate') opts.calibrate = true;
+    else if (word === '--calibrate-part') {
+      const [, n, m] = /^([1-9])\/([1-9])$/.exec(value()) ?? [];
+      if (!n || +n > +m) throw new Error('--calibrate-part takes n/m, such as 1/3');
+      opts.calibratePart = [+n, +m];
+    }
     else if (word === '--keep-temp') opts.keepTemp = true;
     else if (word === '--receipt') opts.receipt = opts.calibrate = true;
     else if (word === '--scenario') opts.scenarios.push(value());
@@ -77,6 +83,7 @@ export function parseArgs(argv) {
   if ((opts.judge ?? JUDGE_FOR[opts.runner]) === 'agy' && opts.judgeModel !== undefined && !/^gemini-/.test(opts.judgeModel)) throw new Error(`the agy judge runs a gemini- model, not ${opts.judgeModel}`);
   if (opts.receipt && (opts.dryRun || opts.scenarios.length || opts.runner === 'custom')) throw new Error('--receipt needs a full live run of every scenario with --runner codex or claude');
   if (opts.save && (opts.dryRun || opts.receipt || opts.runner === 'custom')) throw new Error('--save keeps one live batch of a codex or claude run; build the receipt with --receipt-from');
+  if (opts.calibratePart && (!opts.save || opts.calibrate)) throw new Error('--calibrate-part needs --save and takes the place of --calibrate');
   if (opts.receiptFrom.length && argv.some(w => !['--receipt-from', '--json', ...opts.receiptFrom].includes(w))) throw new Error('--receipt-from runs nothing: give it only saved batches');
   if (opts.report) { opts.report = path.resolve(opts.report); assertWritable(opts.report, '--report'); }
   if (opts.save) { opts.save = path.resolve(opts.save); assertWritable(opts.save, '--save'); }
@@ -87,11 +94,12 @@ export function parseArgs(argv) {
 
 // The live judge calibration: the golden report of each Track B scenario passes every obligation, each planted report
 // fails on the obligation it breaks, and the flawed probe gets CHALLENGES_FIXTURE where its obligation is wrong.
-export function calibrate({ runner, judge: chosen, judgeModel }, judgeFn = judge) {
+// `calibratePart` [n, m] takes every m-th case from the n-th, so m parts hold each case once.
+export function calibrate({ runner, judge: chosen, judgeModel, calibratePart: [part, of] = [1, 1] }, judgeFn = judge) {
   const work = tempRoot();
   const cases = [];
   try {
-    for (const c of CALIBRATION) {
+    for (const c of CALIBRATION.filter((_, i) => i % of === part - 1)) {
       const result = judgeFn(c.subject, { runner, judge: chosen, model: judgeModel, work });
       const got = result.checked.valid ? Object.fromEntries(result.checked.verdicts.map(v => [v.id, v.status])) : { invalid: result.checked.problems };
       cases.push({ case: c.case, expected: c.expected, got, pass: result.checked.valid && c.accepts(got), judge: { runner: result.runner, model: result.model } });
@@ -150,7 +158,7 @@ const AGREE = ['runner', 'model', 'effort', 'judge', 'judgeModel', 'trials'];
 
 // A receipt from batches saved with --save, run one after another on the same surface (a run past one heavy-lane
 // job's time limit is split this way). Every batch must name the current surface hash and the same agent, judge and
-// trials; each scenario comes from exactly one batch; the calibration from exactly one. `parts` is the current surface when
+// trials; each scenario and each calibration case comes from exactly one batch. `parts` is the current surface when
 // the caller has already built it.
 export function receiptFromBatches(files, parts) {
   const batches = files.map(file => JSON.parse(fs.readFileSync(file, 'utf8')));
@@ -167,10 +175,14 @@ export function receiptFromBatches(files, parts) {
     const from = batches.filter(b => (b.results ?? []).some(r => r.id === s.id)).length;
     if (from !== 1) problems.push(`${s.id}: in ${from} batches, not 1`);
   }
-  const withCalibration = batches.filter(b => b.calibration?.length);
-  if (withCalibration.length !== 1) problems.push(`the calibration is in ${withCalibration.length} batches, not 1`);
+  // The calibration may be split too (--calibrate-part): each case comes from exactly one batch, back in its own order.
+  const calibration = batches.flatMap(b => b.calibration ?? []).sort((x, y) => CALIBRATION_CASES.indexOf(x.case) - CALIBRATION_CASES.indexOf(y.case));
+  for (const name of CALIBRATION_CASES) {
+    const from = calibration.filter(c => c.case === name).length;
+    if (from !== 1) problems.push(`calibration ${name}: in ${from} batches, not 1`);
+  }
   if (problems.length) return { problems };
-  const receipt = buildReceipt({ hash, parts, opts: batches[0].opts, results, calibration: withCalibration[0].calibration });
+  const receipt = buildReceipt({ hash, parts, opts: batches[0].opts, results, calibration });
   return { receipt, hash, problems: receiptProblems(receipt, hash) };
 }
 
@@ -210,7 +222,7 @@ export function main(argv = process.argv.slice(2), out = console) {
     out.log(`receipt: ${path.relative(REPO, writeReceipt(built.receipt, built.hash))}`);
     return 0;
   }
-  const chosen = SCENARIOS.filter(s => !opts.scenarios.length || opts.scenarios.includes(s.id));
+  const chosen = SCENARIOS.filter(s => (!opts.scenarios.length && !opts.calibratePart) || opts.scenarios.includes(s.id));
   // The surface is pinned before anything runs: a receipt or a saved batch names the surface its runs actually saw.
   const parts = opts.receipt || opts.save ? surfaceParts() : null;
   const pinned = parts && surfaceHash(parts);
@@ -235,7 +247,7 @@ export function main(argv = process.argv.slice(2), out = console) {
         if (result.mode === 'live' && !result.removed) out.log(`  temp folder kept: ${result.root}`);
       }
     }
-  const calibration = opts.calibrate && !opts.dryRun ? calibrate({ runner: opts.runner, judge: opts.judge, judgeModel: opts.judgeModel }) : [];
+  const calibration = (opts.calibrate || opts.calibratePart) && !opts.dryRun ? calibrate(opts) : [];
   if (!opts.json) for (const c of calibration) out.log(`${c.pass ? 'PASS' : 'FAIL'} calibration ${c.case}`);
   if (opts.report) fs.writeFileSync(opts.report, renderReport(results, calibration));
   let wrote = null;
