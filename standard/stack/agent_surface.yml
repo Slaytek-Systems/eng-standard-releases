@@ -61,13 +61,17 @@ options:
         `npx @modelcontextprotocol/conformance server --url <server>/mcp --suite active --spec-version 2026-07-28`
         runs the conformance suite against a running server.
       contract: >-
-        The TypeScript server mounts `createMcpHandler` from `@modelcontextprotocol/server` 2.x with
-        `legacy: "reject"` on one POST route behind the token check (Better Auth's `requireMcpAuth`, or a Cloudflare
-        `OAuthResourceServer`); it validates `Origin`, reads the `Mcp-Method` and `Mcp-Name` headers, and checks before
-        any tool runs that the token's audience is this server, never passing that token on to an upstream API; each
-        tool is scoped to what the token grants and declares an `outputSchema` it fills through `structuredContent`; CI
-        runs the conformance suite and authorization tests that a missing, expired, wrong-audience or under-scoped
-        token, another user's task id and a foreign `Origin` are each denied.
+        The TypeScript server mounts `createMcpHandler` from `@modelcontextprotocol/server` 2.x on one POST route behind
+        the token check (Better Auth's `requireMcpAuth`, or a Cloudflare `OAuthResourceServer`), serves 2026-07-28 first
+        and sets `legacy: "reject"` once every client it promises speaks that revision; it validates `Origin`, reads the
+        `Mcp-Method` and `Mcp-Name` headers, and checks before any tool runs that the token's audience is this server,
+        never passing that token on to an upstream API; each tool is scoped to what the token grants and declares an
+        `outputSchema` it fills through `structuredContent`; each write, inside its own transaction, locks the user and
+        consent rows `FOR SHARE` and rechecks the consent, the token's expiry, that the user is neither disabled nor
+        archived, that no one is impersonating them, and their live permissions; CI runs the conformance suite, tests
+        that a missing, expired, wrong-audience or under-scoped token, another user's task id, a foreign `Origin` and a
+        write whose consent was just revoked are each denied, and a test that session recovery and database restore
+        clear every OAuth grant.
       traps:
         - >-
           The 2026-07-28 revision deprecates Dynamic Client Registration in favour of Client ID Metadata Documents,
@@ -91,13 +95,45 @@ options:
         - >-
           Effect's server is `McpServer` from `effect/ai` (effect 4), and `McpServer.layerHttp` serves 2026-07-28
           requests statelessly; there is no `effect/unstable/ai` path.
-      verified_on: "2026-12-21"
+        - >-
+          A product whose users bring their own agents takes any HTTPS Client ID Metadata Document: a hardcoded list of
+          client hosts in front of it is manual registration again. The fetch guard, the user's own consent and live
+          permission checks are the protection, and the consent page shows the client's host so a lookalike stands out.
+          The spec keeps domain allowlists for closed servers. Personal API keys or a home-made web-login pause beside
+          OAuth are a second way in to secure and revoke, so ship neither.
+        - >-
+          A token checked at the door can be revoked before the write commits. Postgres `now()` is fixed when the
+          transaction starts, so after a lock wait it still passes a token that has since expired: lock the rows first,
+          then compare the expiry with `clock_timestamp()` in a later statement.
+        - >-
+          An OAuth connection outlives the browser session on purpose: Better Auth keeps `offline_access` refresh
+          tokens through logout. So stolen-device recovery and the database-restore runbook each clear OAuth consents,
+          refresh tokens and access tokens along with sessions, or a stolen client keeps its access and a restore
+          revives revoked or downgraded ones. A JWT access token is in no table: `requireMcpAuth` checks it by
+          signature and accepts it until it expires (one hour by default), so keep it short-lived and have every tool
+          call, reads too, check the live consent.
+        - >-
+          The consent page asks for read and write as separate scopes, and write starts unticked. Back or Forward can
+          restore the page with an earlier tick, so reload it on `pageshow` when `event.persisted` is true, and set
+          `autocomplete="off"` on the box, because Firefox keeps a tick across a reload.
+        - >-
+          Tools that mirror every endpoint fill the agent's context, so offer a few broad ones. Text from outside, such
+          as an email body, is returned in its own labelled field, never mixed with the server's words. A write carries
+          the `revision` or `stateId` it read and fails when that is stale, and each user has a cap on actions. A
+          high-consequence change is only proposed by the tool: the user approves it on a page opened by a short-lived
+          signed link bound to that user, that OAuth connection and the expected state.
+        - >-
+          Some clients still negotiate an older MCP revision, or fail without an error, so passing the conformance suite
+          does not prove a client connects: test each client you promise (Claude, ChatGPT, Codex, Cursor) end to end.
+          `createMcpHandler` answers 2025 clients statelessly by default, and `legacy: "reject"` turns them away.
+      verified_on: "2026-12-27"
     signal:
       source: >-
-        Research 21 Dec 2026: MCP spec 2026-07-28 (changelog, transports, authorization, elicitation, tasks and apps
-        extensions), @modelcontextprotocol/server 2.6.0 and conformance 0.2.0 READMEs, @better-auth/mcp and
-        @better-auth/cimd 1.7.31 docs, @cloudflare/workers-oauth-provider 1.5.0 README, WorkOS AuthKit MCP docs,
-        effect 4.2.1 package
+        Production build lessons 27 Dec 2026 on one internal Postgres + Better Auth MCP server; live check 27 Dec 2026 of
+        the published @better-auth/mcp, cimd and oauth-provider 1.7.32, effect 4.2.2 and the PostgreSQL docs. Research
+        21 Dec 2026: MCP spec 2026-07-28 (changelog, transports, authorization, elicitation, tasks and apps
+        extensions), @modelcontextprotocol/server 2.6.0 and conformance 0.2.0 READMEs, @cloudflare/workers-oauth-provider
+        1.5.0 README, WorkOS AuthKit MCP docs
     pointers:
       docs:
         - "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
@@ -110,6 +146,8 @@ options:
         - "https://better-auth.com/docs/plugins/cimd"
         - "https://workos.com/docs/authkit/mcp"
         - "https://developers.cloudflare.com/agents/model-context-protocol/protocol/authorization/"
+        - "https://www.postgresql.org/docs/current/functions-datetime.html"
+        - "https://web.dev/articles/bfcache"
       llms_txt:
         - "https://modelcontextprotocol.io/llms.txt"
         - "https://better-auth.com/llms.txt"
