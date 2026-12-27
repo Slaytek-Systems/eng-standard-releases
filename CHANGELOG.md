@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.9 (27 Dec 2026)
+
+Lessons from building a production MCP server. `mcp-server-stateless-oauth` gains six traps and a sharper contract: accept any
+HTTPS client metadata document when users bring their own agents; recheck consent, expiry and permissions inside each write's
+transaction; clear OAuth grants in stolen-device recovery and database restore; leave write consent unticked, even after Back or
+Forward; keep tools few, refuse stale writes and confirm high-consequence changes on a signed page; and test every client you promise
+before refusing older MCP revisions. The mechanic skill and `llms.txt` now say to run `eng catalogue --find <topic>` before designing
+any new subsystem, because `eng scan` stays quiet on optional areas. No option is added or changes state.
+
 ## 0.68.8 (26 Dec 2026)
 
 One new experimental option, `verification/security/unknown-path-shield`, for any repo that serves HTTP to the public

@@ -40,8 +40,8 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    `eng catalogue --summary` (default options in full, proven ones by id; `--summary --all` lists every option), then
    `eng catalogue <domain/area>` for an area's options with their `why` and live `pointers`, and
    `eng catalogue <domain>/<area>/<option>` for one option in full: its contract and traps. Add `--json`
-   only for a field the plain output omits. Never parse the catalogue with ad-hoc scripts. An `[optional]` area is
-   workload-scoped: scan asks nothing about it until the files show evidence for it or the record names it.
+   only for a field the plain output omits. Never parse the catalogue with ad-hoc scripts. Before you design any
+   new subsystem, run `eng catalogue --find <topic>`: scan stays quiet on an `[optional]` area until the files or the record show it.
 3. Measure what the scan cannot see. Read source, count with `rg`, `find`, `wc` and `git log`. Grade each entry of `eng catalogue --failures`
    as wall (a repo check catches it and was seen to fail), ratchet (a wall on new code with a tracked legacy baseline,
    such as `oxlint-suppressions.json`, that only shrinks), prose-only or uncovered, and surface every uncovered one. Stay read-only until the user asks you to execute.
