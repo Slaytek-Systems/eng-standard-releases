@@ -126,9 +126,17 @@ options:
           Some clients still negotiate an older MCP revision, or fail without an error, so passing the conformance suite
           does not prove a client connects: test each client you promise (Claude, ChatGPT, Codex, Cursor) end to end.
           `createMcpHandler` answers 2025 clients statelessly by default, and `legacy: "reject"` turns them away.
+        - >-
+          Redacting what a tool returns on success leaves its errors open: an `isError: true` result that carries raw
+          subprocess stderr or an upstream error body can put a credential from a URL straight into the model's context.
+          `mcp-server-git` redacted its remote URLs, yet before 2026.12.25 it could return git's stderr with the token
+          in it (GHSA-wmqp-mjqx-wrvr). Send every tool error through one mapper that returns a typed code and message
+          with URLs and tokens stripped, and pin it with a unit test whose failing subprocess prints a synthetic
+          credential to stderr.
       verified_on: "2026-12-27"
     signal:
       source: >-
+        GHSA-wmqp-mjqx-wrvr read 29 Dec 2026.
         Production build lessons 27 Dec 2026 on one internal Postgres + Better Auth MCP server; live check 27 Dec 2026 of
         the published @better-auth/mcp, cimd and oauth-provider 1.7.32, effect 4.2.2 and the PostgreSQL docs. Research
         21 Dec 2026: MCP spec 2026-07-28 (changelog, transports, authorization, elicitation, tasks and apps
@@ -148,6 +156,7 @@ options:
         - "https://developers.cloudflare.com/agents/model-context-protocol/protocol/authorization/"
         - "https://www.postgresql.org/docs/current/functions-datetime.html"
         - "https://web.dev/articles/bfcache"
+        - "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-wmqp-mjqx-wrvr"
       llms_txt:
         - "https://modelcontextprotocol.io/llms.txt"
         - "https://better-auth.com/llms.txt"

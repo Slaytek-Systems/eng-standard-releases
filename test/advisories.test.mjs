@@ -316,6 +316,7 @@ const NO_ROW = {
   'GHSA-grfh-x6xf-757m': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-g3q9-9p8c-499c': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-3fm7-8g2x-5g6g': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-wmqp-mjqx-wrvr': 'mcp-server-git, a PyPI package, and the scan resolves npm lockfiles only; cited as an example of a leaking error path',
   'GHSA-r9w7-75q6-r884': 'cron-parser inside @convex-dev/crons, which has no fixed release to upgrade to; the upstream watch follows that package',
 };
 test('every GHSA id standard/ names has a row or a stated reason', () => {
