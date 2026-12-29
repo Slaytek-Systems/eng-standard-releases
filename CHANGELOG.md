@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.11 (29 Dec 2026)
+
+New security traps on three defaults, each from a December 2026 incident or advisory. `split-build-oidc-publish`: GitHub
+withholds stored secrets from fork pull requests, not from a pull request on a branch of the same repository, so keep publish, signing
+and deploy secrets only in protected environments; and give no pull request preview, and no push to a branch alone, a way to publish.
+`ci-oidc`: a leaked GitHub App private key keeps working after the maintainer's account is revoked, so move organization-owned apps to
+OIDC federation and delete the key. `mcp-server-stateless-oauth`: redact error results too, because raw stderr or an upstream error
+body can put a token into the model's context (GHSA-wmqp-mjqx-wrvr). No option is added or changes state.
+
 ## 0.68.10 (29 Dec 2026)
 
 Security: `blood`, an experimental option, needs 0.0.24 or later. In 0.0.23 and earlier `blood check` accepted safe

@@ -212,9 +212,25 @@ options:
           turn off "Allow administrators to bypass configured protection rules", which GitHub leaves on by default.
           Let a tag ruleset restrict who creates, moves or deletes release tags, and keep bots off its bypass list
           unless that reviewer still has to approve the publish.
+        - >-
+          GitHub withholds stored secrets from pull requests opened from a fork, not from a branch of the same
+          repository, and `permissions: contents: read` limits only `GITHUB_TOKEN`, never a repository, organization or
+          unprotected environment secret. On 26 Dec 2026 a compromised Open Mercato maintainer account opened such pull
+          requests, and their workflows printed 32 stored secrets into public logs before any review: log masking did
+          not catch the hex copies, and closing the pull requests and deleting their branches left the logs
+          downloadable. Keep publish, signing and deploy secrets only in protected environments, whose branch and tag
+          rules leave out `refs/pull/*/merge` and whose reviewers, where the plan has them, cannot approve their own
+          runs, and delete every repository and organization copy. `zizmor --persona=auditor` reports a secret used by
+          a job with no environment (`secrets-outside-env`), but it cannot see where a secret is stored.
+        - >-
+          Publishing previews from pull requests publishes unreviewed code: in the same incident a pull request that
+          was never merged shipped previews of three npm packages with valid provenance. Give a preview workflow no
+          registry publish credential and no trusted publisher. Never let a push to a mutable branch alone
+          publish either: `pyxcp`'s PyPI trusted publisher ran on any push to `master` or `develop`, with no tag rule or
+          environment approval, and released two malicious versions with valid attestations on 9 Dec 2026.
       verified_on: "2026-12-15"
     signal:
-      source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows). Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
+      source: "Research 8 Dec 2026: auth, CI, security and billing (staging dist-tag then promote; OIDC publish workflows); StepSecurity and Open Mercato on the 26 Dec 2026 incident and Socket on pyxcp read 29 Dec 2026. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
     pointers:
       docs:
         - "https://docs.github.com/en/actions/concepts/security/openid-connect"
@@ -227,6 +243,9 @@ options:
         - "https://redis.io/blog/security-incident-redis-development-systems-122026/"
         - "https://www.stepsecurity.io/blog/redis-ci-account-compromise-timeline"
         - "https://github.com/milvus-io/pymilvus/releases/tag/v3.0.7"
+        - "https://www.stepsecurity.io/blog/open-mercato-ci-incident-maintainer-account-ci-secrets-npm"
+        - "https://www.openmercato.com/blog-posts/open-mercato-security-update-2026-12-27"
+        - "https://socket.dev/blog/pyxcp-compromise"
       llms_txt: "https://docs.github.com/llms.txt"
       muse:
         - "https://github.com/Effect-TS/effect"
