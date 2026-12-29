@@ -62,8 +62,8 @@ options:
           date of even one of its versions out, as some mirrors do, so a release minutes old installs with no
           warning. 12.31.0 (25 Dec 2026) checks every dated version, and skips the check, with a warning, only when
           it picks an undated one; set `minimumReleaseAgeIgnoreMissingTime: false` to fail there instead. It also
-          stops a package's bin shebang from running shell commands through its `node_modules/.bin` shim. On 25 Dec
-          2026 npm has 12.31.0 under `next-12` and `latest` is still 12.30.1, so pin 12.31.0 by its exact version.
+          stops a package's bin shebang from running shell commands through its `node_modules/.bin` shim. Pin
+          12.31.0 or later.
         - >-
           A dependency's agent skill awaiting approval never fails an install, only an unreviewed build script does
           (`strictDepBuilds`, on by default), so an update PR can bring one in unseen. `pnpm permissions check`

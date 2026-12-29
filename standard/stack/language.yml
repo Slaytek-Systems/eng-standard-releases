@@ -155,7 +155,10 @@ options:
       files; a copy inside a loop turns long input into seconds or gigabytes; and recursion overflows the stack at
       roughly 10,000 levels, so parse nested input with a list. When porting, compare bytes and exit codes with the
       original, test very long input, and prove the comparison can fail; for a check that guards something, have the
-      port reviewed too, since review found crashes that 65,470 real requests had not. Use 0.0.23 or later: in 0.0.22 and
+      port reviewed too, since review found crashes that 65,470 real requests had not. Use the latest release, and
+      never one before 0.0.24: only the latest gets security fixes, and in 0.0.23 and earlier `blood check` accepted
+      safe code that reads or frees memory it no longer owns (GHSA-8f2p-m5hr-pj66, GHSA-7v7q-6j9q-867j,
+      GHSA-grfh-x6xf-757m, GHSA-g3q9-9p8c-499c, GHSA-3fm7-8g2x-5g6g). In 0.0.22 and
       earlier, building a cloned repository on Linux could run its author's code (GHSA-jg86-mxm3-g2xj), `blood check`
       could overwrite one of your own files through a link planted in `.blood/` (GHSA-hx98-jqvw-jc2w), and a fetched
       package could replace trusted runtime helpers and corrupt the program's memory (GHSA-6hgx-547f-566m). 0.0.23 also
@@ -170,7 +173,7 @@ options:
       release binary is pinned by SHA-256, GNU `du` is the fallback, and no shim puts it on a shared `PATH` unless a
       host opts in.
     signal:
-      source: "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026; three internal CLIs built and measured on v0.0.19, 22 and 23 Dec 2026; v0.0.23 release notes and advisories read 25 Dec 2026"
+      source: "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026; three internal CLIs built and measured on v0.0.19, 22 and 23 Dec 2026; v0.0.23 release notes and advisories read 25 Dec 2026; five high advisories fixed in 0.0.24 and SECURITY.md read 29 Dec 2026"
     pointers:
       docs:
         - "https://blood-lang.org/"
@@ -180,7 +183,7 @@ options:
       tooling:
         - "https://github.com/anomalyco/blood"
         - "https://github.com/anomalyco/blood/releases/tag/v0.0.19"
-        - "https://github.com/anomalyco/blood/releases/tag/v0.0.23"
+        - "https://github.com/anomalyco/blood/releases/tag/v0.0.24"
     recheck_when: >-
       One of the measured ports (the agent permission check or the `eng` CLI) replaces its original in daily use, or
       Blood ships a stable compiler (late 0.x or 1.0) with audited cryptography and TLS and no known
