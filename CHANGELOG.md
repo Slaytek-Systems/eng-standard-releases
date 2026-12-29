@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.68.10 (29 Dec 2026)
+
+Security: `blood`, an experimental option, needs 0.0.24 or later. In 0.0.23 and earlier `blood check` accepted safe
+code that reads or frees memory it no longer owns (five high advisories). Only the latest release gets security fixes, and
+`eng scan` cannot warn on it, because Blood is a compiler on the machine and not an npm package: check `blood --version`
+yourself. `pnpm-supply-chain-defaults`: pnpm 12.31.0 is now npm `latest`, so pin it or later. `psychoscript` 0.22.0 and
+`oxfmt` 0.85.0 are rechecked with no change in guidance. No option is added or changes state.
+
 ## 0.68.9 (27 Dec 2026)
 
 Lessons from building a production MCP server. `mcp-server-stateless-oauth` gains six traps and a sharper contract: accept any
