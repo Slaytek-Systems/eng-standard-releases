@@ -254,6 +254,12 @@ options:
         `bunfig.toml`, and build a shipped CLI or service with `bun compile` on each target platform in CI.
       traps:
         - >-
+          Never run Bun older than 1.4.5, and rebuild every executable that an older version compiled: `fetch` in
+          1.4.3 and earlier decodes brotli with an out-of-bounds write (GHSA-663w-cv8g-jj2p), and three more high
+          advisories are fixed in 1.4.4 or 1.4.5 (GHSA-p268-p2w7-qr8x, GHSA-cf8x-9m69-3gg3, GHSA-26q8-h657-pf84).
+          `eng scan` warns only when a lockfile installs the npm `bun` package, so check `bun --version`,
+          `packageManager` and the CI and image pins too.
+        - >-
           Bun 1.5 `Bun.serve()` and `bun build` default to production, and async assertions in `bun test` need an
           `await`, so a suite that passed on 1.4 can fail or change behaviour after the upgrade.
         - >-
@@ -265,6 +271,27 @@ options:
           Packages that replace built-in methods or hook the module loader do not work under `bun compile`,
           OpenTelemetry auto-instrumentation among them, so a compiled service instruments its spans by hand.
       verified_on: "2026-12-19"
+    advisories:
+      - id: GHSA-663w-cv8g-jj2p
+        package: bun
+        severity: high
+        ranges: [{ introduced: "1.0.21", fixed: "1.4.4" }]
+        condition: when fetch, node:zlib or DecompressionStream decodes brotli from an untrusted source (fetch does by default)
+      - id: GHSA-p268-p2w7-qr8x
+        package: bun
+        severity: high
+        ranges: [{ introduced: "1.3.14", fixed: "1.4.5" }]
+        condition: only when HTTP/3 is on (http3 in Bun.serve, node:quic or fetch over HTTP/3); it is off by default
+      - id: GHSA-cf8x-9m69-3gg3
+        package: bun
+        severity: high
+        ranges: [{ introduced: "1.3.14", fixed: "1.4.4" }]
+        condition: only when HTTP/3 is on (http3 in Bun.serve or fetch over HTTP/3); it is off by default
+      - id: GHSA-26q8-h657-pf84
+        package: bun
+        severity: high
+        ranges: [{ introduced: "0.0.0", fixed: "1.4.4" }]
+        condition: when a TLS connection, bun install included, uses Bun's default trust store
     gains:
       - package: bun
         since: "1.4.0"
@@ -281,5 +308,6 @@ options:
         - "https://bun.com/docs"
         - "https://bun.com/blog/bun-v1.5"
         - "https://bun.com/docs/compiler/aot"
+        - "https://github.com/oven-sh/bun/security/advisories"
       llms_txt: "https://bun.com/llms.txt"
     recheck_when: "Bun adds a trust-downgrade check and a dependency skill gate, or a Node repo measures a Bun install against pnpm."

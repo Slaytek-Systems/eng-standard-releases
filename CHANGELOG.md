@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.68.12 (30 Dec 2026)
+
+Security: Bun needs 1.4.5 or later, and every executable an older version compiled needs a rebuild. Four high advisories are
+fixed in 1.4.4 or 1.4.5: an out-of-bounds write in the bundled brotli decoder, which `fetch` reaches by default
+(GHSA-663w-cv8g-jj2p), two in HTTP/3 (GHSA-p268-p2w7-qr8x, GHSA-cf8x-9m69-3gg3), and bundled root certificates that trust compromised
+intermediates (GHSA-26q8-h657-pf84). `eng scan` warns on them when a lockfile installs the npm `bun` package. It does not read a Bun
+version from `packageManager`, a CI step, an image or the machine, so check `bun --version` and those pins yourself. Also: Parallel's
+MCP server is now `https://mcp.parallel.ai/mcp`, its older Search MCP is legacy, and Exa's current search modes run from `lite` to
+`deep`. The mechanic skill now says to report a CI lead too small to act on as what past runs cost, never as a saving. No option is added or
+changes state.
+
 ## 0.68.11 (29 Dec 2026)
 
 New security traps on three defaults, each from a December 2026 incident or advisory. `split-build-oidc-publish`: GitHub

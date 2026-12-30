@@ -119,7 +119,8 @@ options:
       database; `defineTool` gives the agent typed domain tools; `@e2e-dev/html-reporter` writes the run as
       one HTML page; and `e2e mcp` gives a coding agent a live session on the app to check locators. Costs: it
       is pre-1.0 (0.26.1), so pin an exact version. It needs Node `^22.22.3 || >=24.8.0` or, for web tests,
-      Bun 1.4.3+; its quickstart says to run inside WSL on Windows. With the built-in executor,
+      Bun 1.4.3+ (use 1.4.5 or later: older versions have high advisories); its
+      quickstart says to run inside WSL on Windows. With the built-in executor,
       `agent.assert`, `agent.waitFor` and `agent.extract` call the model on every run. A `Secret` becomes
       `<secret:name>` in the model's text input and in reports, but a value shown outside a secure field is
       in screenshots, the model's included, and video masks nothing, so use test credentials. Native desktop

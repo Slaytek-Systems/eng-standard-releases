@@ -30,7 +30,7 @@ options:
     recheck_when: "Not stated in the catalogue."
   - id: exa
     name: >-
-      Exa: semantic, code and docs search (lite to deep-reasoning), recurring webhook Monitors, async
+      Exa: semantic, code and docs search (`lite` to `deep`), recurring webhook Monitors, async
       research agents, Websets, an official MCP.
     state: default
     when: "An agent searches the web or runs recurring web monitors."
@@ -48,19 +48,22 @@ options:
   - id: parallel
     name: >-
       Parallel: Search (`/v1/search`, with a turbo mode) and Extract (`/v1/extract`), the Task and
-      Responses APIs, FindAll and Entity Search (beta), Monitor, Memory, a CLI, a free keyless Search MCP
-      and an OpenCode plugin.
+      Responses APIs, FindAll and Entity Search (beta), Monitor, Memory, a CLI, an MCP server with
+      free keyless search and fetch, and an OpenCode plugin.
     state: default
     when: "An agent searches the web or runs recurring web monitors."
     why: >-
-      Parallel gives an agent a free keyless search MCP, page extraction and a Monitor API for recurring
-      web checks. Exa and Parallel are both defaults: each covers search and monitors, so a repo uses the one it already holds keys for.
+      Parallel gives an agent an MCP server (`https://mcp.parallel.ai/mcp`) with free keyless search and page
+      fetch, and a Monitor API for recurring web checks. The older Search MCP at `search.parallel.ai` still runs but
+      is legacy, so new installs use `mcp.parallel.ai`.
+      Exa and Parallel are both defaults: each covers search and monitors, so a repo uses the one it already holds keys for.
     signal:
       source: "Research 7 Dec 2026: Agent Research & Web Access Stack"
     pointers:
       docs:
         - "https://parallel.ai/"
         - "https://docs.parallel.ai/"
+        - "https://docs.parallel.ai/integrations/mcp/quickstart"
       skill: "https://github.com/parallel-web/parallel-agent-skills"
     recheck_when: "One of Exa or Parallel measurably beats the other on the same research tasks."
   - id: grok-bot
