@@ -71,7 +71,8 @@ options:
       model-authored program survives a restart on a build with the same snapshot format, opcodes and built-ins (not
       just the same package version); any other build refuses it with a `SnapshotError`, so finish suspended runs
       before upgrading. The limits default to none, so the host must set `timeoutMs`
-      and `maxOutputBytes` before running code it does not trust; it needs Node 24 or Bun 1.4 or later. Not
+      and `maxOutputBytes` before running code it does not trust; it needs Node 24 or Bun 1.4 or later (use
+      1.4.5 or later: older versions have high advisories). Not
       enough evidence yet to make it a default: no app has compared it with TanStack AI's isolate drivers on a
       real tool-calling loop.
     signal:

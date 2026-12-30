@@ -77,7 +77,7 @@ line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each sch
 | Domain shape | Flat folders by file count, largest modules by lines, exported functions with no caller, status flags patched from many places |
 | Process bloat | Files under `docs/`, agent and harness folders, `AGENTS.md` lines with no observed failure behind them or that a check could enforce, its commit count, the most-changed files in `git log` |
 | Verification wiring | Which tests and e2e suites CI actually runs; checks that pin a count instead of a behaviour; for each repo-owned wall, the fixture or test that shows it fail, or none (then its call's first proof step plants a violation and watches the wall fail) |
-| CI and loop work | If the scan prints `leverage:`, run `eng scan --leverage`. Its leads are Tier 2 at most, under the proof gate. Each upgrade gain gets a call or a *Keep* line naming both versions and the vendor's claim. From history that exists, never a benchmark loop: **Cash** (billed minutes and their price), **Capacity** (summed job-minutes, CPU-seconds and peak RAM per run) and **Wait** (median minutes from push to verdict). With no history, write "CI cost unmeasured". Minutes a past run took are a measurement; how long a call will take to build is an estimate and stays out |
+| CI and loop work | If the scan prints `leverage:`, run `eng scan --leverage`. Its leads are Tier 2 at most, under the proof gate; report one that fails it at most as what past runs cost, never as a saving or a call. Each upgrade gain gets a call or *Keep* line naming both versions and the vendor's claim. From existing history, never a benchmark loop: **Cash** (billed minutes, price), **Capacity** (summed job-minutes, CPU-seconds and peak RAM per run) and **Wait** (median push-to-verdict minutes). With no history, write "CI cost unmeasured". Minutes a past run took are measured; a call's build time is an estimate and stays out |
 | Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), ratchet (a wall on every new line beside a tracked legacy baseline that only shrinks, such as the scan's `ratchet baselines`, with the check that rejects growth seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. In a read-only audit, a committed test that makes the growth check fail (cited `path:line`) counts as seen to fail. Every uncovered one lands in a call or under **Stop now** |
 | Dead references | Commands, scripts or tools the docs name that no longer exist |
 | Verification loop | The scan's `pstack:` line: repo `verify-*` and formal verify skills, and whether a schedule runs them and `maintain-verification-skill`. Open each skill and check its feature map against the app's current routes and commands |
@@ -129,9 +129,9 @@ Every call has:
   `in-place`, or `parallel rebuild + parity swap` (build the clean replacement beside the legacy code with PStack and
   the repo's verification skill, prove full parity, then cut over and delete the legacy code in one wave).
 - **Proof gate** (when the call is a bet). The smallest build that proves it first, and the only allowed retreat.
-  A performance call also needs all of these: its step is at least 25% of the loop; it saves at least 2 minutes of median
-  wait or $50/mo; it pays back 3 times its cost, counted in runs; and planted bugs still fail the checks after it.
-  Make at most one per audit unless the owner asks for more. "No breakthrough found" is a valid result.
+  A performance call also needs all of: its step is 25%+ of the loop; it saves 2+ minutes of median
+  wait or $50/mo; it pays back 3x its cost, counted in runs; and planted bugs still fail the checks after it.
+  At most one per audit unless the owner wants more. "No breakthrough found" is valid.
 
 ## 4. Sequence: order by what makes the next call cheaper
 
