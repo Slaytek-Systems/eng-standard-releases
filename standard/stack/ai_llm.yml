@@ -135,17 +135,21 @@ options:
         `@cloudflare/ai-chat`; durable multi-step work in an `AgentWorkflow`.
       traps:
         - >-
-          `AIChatAgent` and `useAgentChat` moved to `@cloudflare/ai-chat`, and the old `agents/ai-chat-agent`
-          import throws at load, so chat code from memory fails at startup.
+          `AIChatAgent` and `useAgentChat` moved to `@cloudflare/ai-chat`, and `agents` 0.39.0 removed the old
+          `agents/ai-chat-agent` and `agents/ai-react` imports, so chat code from memory fails to resolve. It also
+          removed `agents/schedule`: import `getSchedulePrompt` and `scheduleSchema` from `agents/schedules/parser`.
         - >-
-          The SDK is 0.x (0.38.1), and its Streams and Sessions capabilities, which hold an in-progress chat reply,
+          The SDK is 0.x (0.39.0), and its Streams and Sessions capabilities, which hold an in-progress chat reply,
           are marked experimental. `AIChatAgent` recovery after a Durable Object eviction is always on in
           `@cloudflare/ai-chat` 0.13.0, and `chatRecovery = false` no longer turns it off: a turn that must not resume
           returns `{ continue: false }` from `onChatRecovery`, and `chatRecovery`, which only tunes its budgets, is set
           as a class field or in the constructor, never in `onStart()`.
-      verified_on: "2026-12-22"
+        - >-
+          `agents` 0.39.0 runs a `sanitizeMessageForPersistence()` override on incoming user messages again, as
+          before 0.12.4, so make sure yours handles them.
+      verified_on: "2026-12-31"
     signal:
-      source: "Research 20 Dec 2026: npm agents 0.37.1 and @cloudflare/ai-chat 0.13.0, Agents docs and runtime page, Project Think post (15 Apr 2026); recheck 22 Dec 2026: agents 0.38.0 and 0.38.1 release notes and bundled docs, @cloudflare/ai-chat 0.13.0 README and types"
+      source: "Research 20 Dec 2026: npm agents 0.37.1 and @cloudflare/ai-chat 0.13.0, Agents docs and runtime page, Project Think post (15 Apr 2026); recheck 22 Dec 2026: agents 0.38.0 and 0.38.1 release notes and bundled docs, @cloudflare/ai-chat 0.13.0 README and types; recheck 31 Dec 2026: agents 0.39.0 release notes, package exports and bundled docs, @cloudflare/ai-chat 0.13.1 README"
     pointers:
       docs:
         - "https://developers.cloudflare.com/agents/"

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.68.13 (31 Dec 2026)
+
+Security: `blood`, an experimental option, needs 0.0.27 or later. In 0.0.26 and earlier a fetched package that declares
+no capabilities could use the consumer's through derived code (GHSA-cjp6-mwgm-9966, GHSA-2vp4-jg9f-vfq2), and a small protobuf message
+with many map entries could stall a server until its bindings are regenerated (GHSA-xh9g-vrx9-f333). In 0.0.23 and earlier, building an
+untrusted repository on macOS could load its library into the linker (GHSA-xwp3-m7f9-496g). `eng scan` cannot warn on these, because
+Blood is a compiler on the machine and not an npm package: check `blood --version` yourself. Also: `agents` 0.39.0 removed
+`agents/ai-chat-agent`, `agents/ai-react` and `agents/schedule`; Neon and Cloud SQL now ship BM25 ranking inside the Postgres database;
+and a revoked Bitwarden access token can keep reading secrets for up to an hour in an open session, so rotate the secrets too. No option is
+added or changes state.
+
 ## 0.68.12 (30 Dec 2026)
 
 Security: Bun needs 1.4.5 or later, and every executable an older version compiled needs a rebuild. Four high advisories are
