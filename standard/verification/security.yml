@@ -30,7 +30,9 @@ options:
       traps:
         - >-
           A bare name in `minimumReleaseAgeExclude` or `trustPolicyExclude` exempts every version of that package;
-          exempt one release with a versioned entry such as `webpack@5.98.0`.
+          exempt one release with a versioned entry such as `webpack@5.98.0`. pnpm 12 (through 12.31.0) also ignores a
+          `!` entry in both lists with no warning, so `['myorg-*', '!myorg-risky']` still exempts `myorg-risky`; pnpm
+          13 fixes it (13.0.0-alpha.1). On pnpm 12, never pair a wildcard with a `!` entry: list exact versions.
         - >-
           A security fix is also a fresh release, so the window holds it back. Keep `minimumReleaseAge` on (`4320` is
           3 days, in minutes) and exempt a fix early only when a high or critical advisory reaches code this repo
@@ -41,6 +43,12 @@ options:
           `pnpm audit --fix` adds each patched version the window would block to `minimumReleaseAgeExclude` by itself,
           reviewed or not. Pass `--no-add-release-age-exclusions` (12.23.0 or later) and add the reviewed ones by hand;
           `minimumReleaseAgeExcludePrune: true` later drops entries the lockfile no longer uses.
+        - >-
+          On pnpm 12, an override such as `foo: "2.0.0"` misses a transitive dependency that installs the package under
+          an `npm:` alias (`"foo-cjs": "npm:foo@^1.0.0"`), so a security override can leave the vulnerable copy in
+          `pnpm-lock.yaml` with no warning; pnpm 13 fixes it (13.0.0-alpha.1). After adding one, search the lockfile or
+          run the advisory scanner for copies still on the old version, and override each alias by its own name too:
+          `foo-cjs: "npm:foo@2.0.0"`.
         - >-
           pnpm 11 removed `onlyBuiltDependencies`, `neverBuiltDependencies` and `ignoredBuiltDependencies` in
           favour of `allowBuilds`, and pnpm 12 ignores them, so a build list written from memory of pnpm 10
@@ -53,7 +61,11 @@ options:
           `blockExoticSubdeps` against the lockfile, so a lockfile written under a weaker policy passes CI.
         - >-
           `blockExoticSubdeps` (default `true`) blocks git and tarball sources only for transitive dependencies; a
-          direct dependency in the root `package.json` may still use one.
+          direct dependency in the root `package.json` may still use one. Where a repo vendors a fork's `.tgz` or pins
+          its release binary on purpose, have the fork's CI build and attest the file, and verify it in this repo's CI:
+          `gh attestation verify <file> --repo <fork> --signer-workflow <fork>/.github/workflows/<wf> --source-ref
+          refs/heads/<branch> --source-digest <commit> --deny-self-hosted-runners`. An archive built on someone's
+          machine, or from a commit the fork never merged, then fails.
         - >-
           `pmOnFail: ignore` stops pnpm enforcing the pinned pnpm version, so it no longer records that version
           and its integrity in `pnpm-lock.yaml`.
@@ -76,7 +88,7 @@ options:
           permissions, `warn`, only reports them.
       verified_on: "2026-12-12"
     signal:
-      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo); pnpm 12.31.0 release notes and settings docs read 25 Dec 2026; owner decision 26 Dec 2026 on early security fixes, with the pnpm audit docs and 12.23.0 release notes"
+      source: "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo); pnpm 12.31.0 release notes and settings docs read 25 Dec 2026; owner decision 26 Dec 2026 on early security fixes, with the pnpm audit docs and 12.23.0 release notes; live check 1 Jan 2027: pnpm 13.0.0-alpha.1 release notes and issue 18903, the gh attestation verify manual, and pingdotgg/t3code pull request 68525"
     pointers:
       docs:
         - "https://pnpm.io/settings/dependency-resolution"
@@ -88,6 +100,8 @@ options:
         - "https://pnpm.io/cli/install"
         - "https://pnpm.io/lockfile"
         - "https://github.com/pnpm/pnpm/releases/tag/v12.31.0"
+        - "https://github.com/pnpm/pnpm/issues/18903"
+        - "https://cli.github.com/manual/gh_attestation_verify"
       muse: "https://github.com/pingdotgg/t3code"
     recheck_when: "pnpm renames a default, or a legitimate upgrade needs the release-age rule raised."
   - id: secrets-history-scan
