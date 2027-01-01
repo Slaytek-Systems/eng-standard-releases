@@ -131,9 +131,9 @@ options:
     why: >-
       Blood is a systems language with a self-hosting compiler. Its compiler, standard library (`std/`) and
       first-party packages (`pkg/`) are public under the MIT license since v0.0.19 (22 Dec 2026), its first public
-      pre-alpha release. Release archives cover macOS 15+ on arm64 and Linux x86-64 and arm64 (glibc 2.27+, Clang
-      16+); Windows x86-64 is experimental, and it also compiles to WebAssembly. Three internal command-line tools
-      were built or ported in v0.0.19 and timed against Bun, Python or Node versions of the same tool, on a busy
+      pre-alpha release. Release archives cover macOS 15+ on arm64 and Linux x86-64 (glibc 2.27+, Clang 16+)
+      and arm64 (glibc 2.27+, Clang 18+); Windows x86-64 is experimental, and it also compiles to WebAssembly. Three
+      internal command-line tools were built or ported in v0.0.19 and timed against Bun, Python or Node versions of the same tool, on a busy
       machine (medians of alternating runs). A log summary took 2.2 ms and 1.4 MiB against Bun's 20.8 ms and 32.2 MiB.
       A permission check that runs on every agent tool call took 1.2 ms and 1.9 MiB against 44 ms and 15.6 MiB in
       Python, most of it start-up, with the same answers on 65,470 real requests. A port of this `eng` CLI scanned a
@@ -156,7 +156,11 @@ options:
       roughly 10,000 levels, so parse nested input with a list. When porting, compare bytes and exit codes with the
       original, test very long input, and prove the comparison can fail; for a check that guards something, have the
       port reviewed too, since review found crashes that 65,470 real requests had not. Use the latest release, and
-      never one before 0.0.27: only the latest gets security fixes. In 0.0.26 and earlier a fetched package that
+      never one before 0.0.30: only the latest gets security fixes. In 0.0.29 and earlier, safe code could overwrite a
+      value while a view still pointed into it (GHSA-q6xh-4cr9-gqgc). In 0.0.28 and earlier, `sql.or_all` after a
+      tenant check could match rows outside it (GHSA-g7fm-gc7q-44g5), `pkg/tls/awslc` accepted SHA-1 and short RSA
+      certificates (GHSA-mq3g-3x9j-x2rh, critical), and one HTTP/2 or gRPC client could exhaust a server's memory
+      (GHSA-fh5c-w35h-j4m2). In 0.0.26 and earlier a fetched package that
       declares no capabilities could use yours through derived code (GHSA-cjp6-mwgm-9966, and more directly in
       0.0.23 and earlier, GHSA-2vp4-jg9f-vfq2), and a small protobuf message with many map entries could stall a
       server until its bindings are regenerated with 0.0.27's `bproto` (GHSA-xh9g-vrx9-f333). In 0.0.23 and earlier,
@@ -177,7 +181,7 @@ options:
       release binary is pinned by SHA-256, GNU `du` is the fallback, and no shim puts it on a shared `PATH` unless a
       host opts in.
     signal:
-      source: "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026; three internal CLIs built and measured on v0.0.19, 22 and 23 Dec 2026; v0.0.23 release notes and advisories read 25 Dec 2026; five high advisories fixed in 0.0.24 and SECURITY.md read 29 Dec 2026; six more high advisories, the last fixed in 0.0.27, read 31 Dec 2026"
+      source: "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026; three internal CLIs built and measured on v0.0.19, 22 and 23 Dec 2026; v0.0.23 release notes and advisories read 25 Dec 2026; five high advisories fixed in 0.0.24 and SECURITY.md read 29 Dec 2026; six more high advisories, the last fixed in 0.0.27, read 31 Dec 2026; ten more advisories (two critical), the last fixed in 0.0.30, read 1 Jan 2027"
     pointers:
       docs:
         - "https://blood-lang.org/"
@@ -187,7 +191,7 @@ options:
       tooling:
         - "https://github.com/anomalyco/blood"
         - "https://github.com/anomalyco/blood/releases/tag/v0.0.19"
-        - "https://github.com/anomalyco/blood/releases/tag/v0.0.27"
+        - "https://github.com/anomalyco/blood/releases/tag/v0.0.30"
     recheck_when: >-
       One of the measured ports (the agent permission check or the `eng` CLI) replaces its original in daily use, or
       Blood ships a stable compiler (late 0.x or 1.0) with audited cryptography and TLS and no known

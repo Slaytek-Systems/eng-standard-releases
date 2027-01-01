@@ -45,10 +45,11 @@ test('a beta line has its own range: 1.8.0-beta.4 is affected and beta.5, beta.1
   for (const version of ['1.8.0-beta.5', '1.8.0-beta.10', '1.8.0']) assert.deepEqual(found(using('better-auth', version)), NONE, version);
 });
 
-test('pnpm is read from an exact packageManager: 12.9.1 is affected, 12.10.0 is fixed, 9 is below introduced', () => {
+test('pnpm is read from an exact packageManager: 12.9.1 is affected, 12.24.0 by a later one, 12.10.0 and 12.25.0 are fixed, 9 is below introduced', () => {
   const pnpm = packageManager => found({ 'package.json': { packageManager }, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" });
   assert.deepEqual(short(pnpm('pnpm@12.9.1+sha512.abc123')), ['. pnpm 12.9.1 GHSA-jg5c-8mvg-5wph 12.10.0']);
-  for (const version of ['pnpm@12.10.0', 'pnpm@9.15.4', 'yarn@4.6.0']) assert.deepEqual(pnpm(version), NONE, version);
+  assert.deepEqual(short(pnpm('pnpm@12.24.0')), ['. pnpm 12.24.0 GHSA-fjv5-c46m-mwj3 12.25.0']);
+  for (const version of ['pnpm@12.10.0', 'pnpm@12.25.0', 'pnpm@9.15.4', 'yarn@4.6.0']) assert.deepEqual(pnpm(version), NONE, version);
   assert.deepEqual(pnpm('pnpm@12'), { affected: [], could_not_tell: [{ package: 'pnpm', where: '.' }] }, 'a range is no version');
 });
 
@@ -320,6 +321,10 @@ const NO_ROW = {
   'GHSA-2vp4-jg9f-vfq2': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-xh9g-vrx9-f333': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-xwp3-m7f9-496g': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-q6xh-4cr9-gqgc': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-g7fm-gc7q-44g5': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-mq3g-3x9j-x2rh': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
+  'GHSA-fh5c-w35h-j4m2': 'Blood, a compiler installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-wmqp-mjqx-wrvr': 'mcp-server-git, a PyPI package, and the scan resolves npm lockfiles only; cited as an example of a leaking error path',
   'GHSA-r9w7-75q6-r884': 'cron-parser inside @convex-dev/crons, which has no fixed release to upgrade to; the upstream watch follows that package',
 };
