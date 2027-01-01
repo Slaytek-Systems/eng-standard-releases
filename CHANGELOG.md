@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.15 (1 Jan 2027)
+
+Three traps on `pnpm-supply-chain-defaults`. On pnpm 12, a security override misses a transitive dependency installed under
+an `npm:` alias, so the vulnerable copy can stay in the lockfile: check the lockfile after adding one, and override each alias by its
+own name too. pnpm 12 also ignores `!` entries in `minimumReleaseAgeExclude` and `trustPolicyExclude`, so list exact versions instead
+of a wildcard with exceptions. Both are fixed in pnpm 13, which is still an alpha. And a repo that vendors a fork's archive or pins its
+release binary can verify the build attestation in CI with `gh attestation verify`, so a file built on someone's machine or from an
+unmerged commit fails. No option is added or changes state.
+
 ## 0.68.14 (1 Jan 2027)
 
 Security: pin pnpm 12.25.0 or later. pnpm 12.23.0 to 12.24.x can install different files from a crafted tarball than npm
