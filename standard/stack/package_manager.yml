@@ -79,8 +79,12 @@ options:
           pnpm 12.0.0 to 12.9.x lets a tarball or git dependency write files anywhere the install can, through a
           path in its `version`, when `enableGlobalVirtualStore` is on and the lockfile is missing or stale
           (GHSA-jg5c-8mvg-5wph, critical, CVE-2026-145650). The setting is off by default, but pnpm turns it on for
-          its own package-manager installs, so do not rely on the default: pin pnpm 12.10.0 or later in
-          `packageManager`, and update any global pnpm 12 too.
+          its own package-manager installs, so do not rely on the default: pin pnpm 12.25.0 or later in
+          `packageManager` (the next trap says why), and update any global pnpm 12 too.
+        - >-
+          pnpm 12.23.0 to 12.24.x can install different files from a crafted tarball than npm does, so a review or
+          malware scan done with npm-based tools can miss what pnpm installs (GHSA-fjv5-c46m-mwj3, high, 31 Dec
+          2026). Integrity hashes do not catch it. Use 12.25.0 or later.
         - >-
           A repo still on pnpm 10 or 11 has two more: an untrusted `pnpm-workspace.yaml` can send an environment
           secret to a registry it names (GHSA-288g-9q44-phgg, high, before 10.34.10 and 11.28.0), and an untrusted
@@ -133,6 +137,11 @@ options:
         severity: critical
         ranges: [{ introduced: "12.0.0", fixed: "12.10.0" }]
         condition: when enableGlobalVirtualStore is on and the lockfile is missing or stale
+      - id: GHSA-fjv5-c46m-mwj3
+        package: pnpm
+        severity: high
+        ranges: [{ introduced: "12.23.0", fixed: "12.25.0" }]
+        condition: when a dependency's tarball is crafted to read differently in pnpm and npm
       - id: GHSA-288g-9q44-phgg
         package: pnpm
         severity: high

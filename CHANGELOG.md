@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.14 (1 Jan 2027)
+
+Security: pin pnpm 12.25.0 or later. pnpm 12.23.0 to 12.24.x can install different files from a crafted tarball than npm
+does, so a review or malware scan done with npm-based tools can miss what pnpm installs, and integrity hashes do not catch it
+(GHSA-fjv5-c46m-mwj3, high). `eng scan` warns on it when a repo pins or installs an affected pnpm. `blood`, an experimental option,
+needs 0.0.30 or later, which closes ten new advisories, two of them critical: among them `sql.or_all` matching rows outside a tenant
+check (GHSA-g7fm-gc7q-44g5) and `pkg/tls/awslc` accepting SHA-1 and short RSA certificates (GHSA-mq3g-3x9j-x2rh). Linux arm64 now needs
+Clang 18 or later. `eng scan` cannot warn on Blood, so check `blood --version` yourself. No option is added or changes state.
+
 ## 0.68.13 (31 Dec 2026)
 
 Security: `blood`, an experimental option, needs 0.0.27 or later. In 0.0.26 and earlier a fetched package that declares
