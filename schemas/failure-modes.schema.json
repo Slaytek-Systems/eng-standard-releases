@@ -192,7 +192,12 @@
                 "security/app_and_ci/authz-boundary-tests",
                 "security/app_and_ci/zizmor-workflow-scan",
                 "security/app_and_ci/opengrep",
-                "security/agent_trust/agent-trust-boundary"
+                "security/agent_trust/agent-trust-boundary",
+                "design/primitives_and_tokens/semantic-tokens-tailwind",
+                "design/interaction_and_a11y/headless-aria-six-states",
+                "design/interaction_and_a11y/axe-playwright-a11y",
+                "design/visual_verification/playwright-visual-mirrors",
+                "design/visual_verification/chromatic-visual-diff"
               ]
             }
           },

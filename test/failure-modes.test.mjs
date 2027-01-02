@@ -1,4 +1,4 @@
-// The failure-mode registry, standard/failure-modes.json: its shape, its covered_by references into the four graphs,
+// The failure-mode registry, standard/failure-modes.json: its shape, its covered_by references into the five graphs,
 // and `eng catalogue --failures`. Every fixture is synthetic; nothing here touches the network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -92,5 +92,5 @@ test('plain eng catalogue prints no failure mode', () => {
   const plain = eng('catalogue');
   assert.equal(plain.status, 0, plain.stderr);
   assert.doesNotMatch(plain.stdout, /^eng catalogue: \d+ failure modes|^  pattern-copying-debt: |^    covered_by: /m);
-  assert.match(plain.stdout, /^eng catalogue: \d+ areas in 4 domains\.$/m);
+  assert.match(plain.stdout, /^eng catalogue: \d+ areas in 5 domains\.$/m);
 });

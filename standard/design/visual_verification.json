@@ -1,0 +1,93 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "design",
+  "area": "visual_verification",
+  "question": "How should this repo catch visual regressions, layout breakage and AI-slop defaults?",
+  "multi": true,
+  "optional": true,
+  "options": [
+    {
+      "id": "playwright-visual-mirrors",
+      "name": "Changed screens rendered at desktop and phone width in the browser tests: layout checks that fail, and screenshots someone looks at.",
+      "state": "default",
+      "when": "Any web UI that an agent or a person changes.",
+      "why": "Code that reads well can still render a clipped button, a sideways scroll on a phone or an empty panel, and no type check sees it. Rendering the screen and measuring it catches that before review, costs nothing but browser time, and gives the agent its own picture to check against the request. Measured layout facts make a steady gate; pixel baselines are a second step, for a few screens that should not move.",
+      "how": {
+        "contract": "For each changed view, in each state it can reach, render a desktop and a phone width (for example 1280 and 390 CSS pixels, and 320 for WCAG reflow) in the repo's browser test lane: Playwright, or `verification/verification/e2e-runner`. Fail when the page scrolls sideways, when a main control or its text is clipped or off screen, or when the console logs an error. Save the screenshots as test output and look at them before calling the work done. Keep `toHaveScreenshot` baselines only for stable screens, made in the image CI runs.",
+        "traps": [
+          "`overflow-x: hidden` on both `html` and `body` hides the evidence: `document.documentElement.scrollWidth` then equals the viewport on a page that is far too wide, so compare `document.body.scrollWidth` as well (measured in Chromium, 2 Jan 2027).",
+          "Baselines differ by browser, system and fonts, and Playwright puts the platform in the file name, so one made on a laptop is missing or wrong in CI: generate them in the CI image.",
+          "`--update-snapshots` accepts whatever is on the screen, broken or not: review each changed image in the pull request like code.",
+          "`toHaveScreenshot` turns animations off by default, while `page.screenshot()` leaves them running: pass `animations: 'disabled'` or the picture varies between runs.",
+          "A narrow viewport alone is not a phone: use a Playwright device profile when touch, pixel density or the mobile user agent changes the layout."
+        ],
+        "verified_on": "2027-01-02"
+      },
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; rendered width and overflow checks are in the code of several Slaytek web UI repos, and none of them keeps pixel baselines (checked 2 Jan 2027); Playwright docs and a local Chromium run, 2 Jan 2027"
+      },
+      "pointers": {
+        "docs": [
+          "https://playwright.dev/docs/test-snapshots",
+          "https://playwright.dev/docs/emulation",
+          "https://playwright.dev/docs/api/class-page",
+          "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html"
+        ]
+      },
+      "recheck_when": "The browser test runner ships layout checks of its own, or a repo shows that pixel baselines catch faults the measured checks miss at a cost it accepts."
+    },
+    {
+      "id": "impeccable-detect",
+      "name": "Impeccable detect: a rule-based scan for generic AI-made design and quality faults, with no model call.",
+      "state": "experimental",
+      "when": "Agents build much of the UI, and it keeps coming back with the same look or the same small faults.",
+      "why": "Impeccable (Apache-2.0) ships `npx impeccable detect`, which scans UI source or a running page with 63 fixed rules in 4.13.24: about half are common AI-made defaults (gradient text, nested cards, purple gradients, overused fonts) and half are quality faults (low contrast, clipped text, skipped headings). With a `DESIGN.md` it also flags fonts, colours, radii and sizes outside the repo's own system. Exit 0 means no primary finding, 2 means findings, and 1 means a target could not be scanned, so CI should fail on both 1 and 2; advisory rules never fail it. `--json`, `--sarif`, `--github` and `--gitlab` give machine output. Three cautions. A source scan matches text only and skips contrast and tiny text, as its own output says, so also scan the running page, once more with `--viewport 390x844`. Many rules are taste, such as the one against Inter: record the repo's deliberate choices with `npx impeccable ignores add-value`, so the tool serves the design and does not become one. And the npm package is a launcher for a separate engine binary, which it downloads at run time, checksum-verified, when the optional platform package is missing: pin the version and keep optional dependencies on. Its critique and polish skills are model opinions, useful on request and never the gate.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: the published impeccable 4.13.24 package, its docs, and a sandboxed run of its engine 0.1.59 for the rule count, exit codes and output formats; no production gate yet"
+      },
+      "pointers": {
+        "docs": [
+          "https://impeccable.style/docs/detector/",
+          "https://impeccable.style/docs/config",
+          "https://impeccable.style/slop"
+        ],
+        "tooling": "https://github.com/pbakaus/impeccable"
+      },
+      "recheck_when": "One repo runs it on source and on the running page for ten UI pull requests, and most primary findings lead to a fix rather than an ignore (ready to promote), or most are ignored (drop it)."
+    },
+    {
+      "id": "chromatic-visual-diff",
+      "name": "Chromatic: cloud pixel diffs and accessibility baselines on Storybook or Playwright snapshots.",
+      "state": "proven",
+      "when": "A shared component library or a UI many people change, where someone will review every visual change.",
+      "why": "Chromatic renders each story or test page in its own browsers, compares it with the accepted baseline, and puts a check on the pull request that waits for a person to accept or refuse each change. That removes the work of keeping baseline images in git and the differences between machines. Its accessibility tests run axe and flag only new or changed violations. It costs money per snapshot and sends the rendered UI to a third party, so a small app is better served by `playwright-visual-mirrors`.",
+      "how": {
+        "contract": "Publish snapshots from CI with the project token as a secret and full git history, make the \"UI Tests\" check required, and have a named person accept changes. Render made-up data only.",
+        "traps": [
+          "A build with changes does not always fail the job: the `--exit-zero-on-changes` flag in Chromatic's own example script, and its GitHub Action unless `exitZeroOnChanges` is `false`, end green. Require the \"UI Tests\" check, not the job alone.",
+          "A shallow checkout loses the baseline: Chromatic's workflow checks out with `fetch-depth: 0`.",
+          "With Playwright, import `test` from `@chromatic-com/playwright`, pass `--playwright`, and include a Chromium project; other browsers record nothing.",
+          "Accepting a build accepts its accessibility violations into the baseline too, so they stop being reported.",
+          "Fork pull requests do not get the secret, and Chromatic's answer is to publish the token in the workflow, where anyone can spend your snapshots: leave forks out instead."
+        ],
+        "verified_on": "2027-01-02"
+      },
+      "signal": {
+        "source": "Live check 2 Jan 2027: Chromatic's visual, accessibility, CI, CLI, Playwright and billing docs; widely used, not run in a Slaytek repo"
+      },
+      "pointers": {
+        "docs": [
+          "https://www.chromatic.com/docs/visual/",
+          "https://www.chromatic.com/docs/accessibility/",
+          "https://www.chromatic.com/docs/playwright/",
+          "https://www.chromatic.com/docs/github-actions/",
+          "https://www.chromatic.com/docs/cli/"
+        ],
+        "llms_txt": "https://www.chromatic.com/docs/llms.txt",
+        "tooling": "https://github.com/chromaui/chromatic-cli"
+      },
+      "recheck_when": "A Slaytek repo shares a component library between apps and trials it, or its pricing or fork handling changes."
+    }
+  ]
+}

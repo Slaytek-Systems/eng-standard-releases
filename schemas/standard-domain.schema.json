@@ -21,7 +21,8 @@
         "stack",
         "verification",
         "delivery",
-        "security"
+        "security",
+        "design"
       ]
     },
     "areas": {

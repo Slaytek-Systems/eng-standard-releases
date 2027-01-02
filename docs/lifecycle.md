@@ -144,7 +144,7 @@ than the one the launcher picked, naming `eng-machine-install latest`. `eng scan
 
 ## The decisions record
 
-The four domain graphs in `standard/` ship with eng. A repo records its own choice under the bare area key
+The five domain graphs in `standard/` ship with eng. A repo records its own choice under the bare area key
 `decisions.<area>` in `eng.config.yml`:
 
 ```yaml
@@ -176,7 +176,7 @@ non-empty `reason` (why it stays outside, or when to reconsider); a blank or mis
 never contradicts it, even a detected catalogue option. Scan lists every such record in an `outside-catalogue` block, so
 it stays visible.
 
-A checklist area, marked `multi: true` in its domain graph (today `stack/secrets`, `stack/agent_surface`, `verification/codebase`, `verification/verification`, `delivery/ci_gate` and all four `security` areas),
+A checklist area, marked `multi: true` in its domain graph (today `stack/secrets`, `stack/agent_surface`, `verification/codebase`, `verification/verification`, `delivery/ci_gate` and every `security` and `design` area),
 records every option the repo runs as a list, with one reason:
 
 ```yaml
@@ -218,7 +218,7 @@ file); and the PEP 723 header of a non-hidden `.py` file at the root or in `scri
 | Block | Holds |
 |---|---|
 | `repo` | whether `eng.config.yml` exists, its `eng.version` if any (`eng_version_pin`, informational: it selects no release), `git` (below), and the workspace shape from `package.json` workspaces, `pnpm-workspace.yaml`, and `apps/` and `packages/` folders, with its one-level `members` (`<dir>/*` and exact paths only) |
-| `stack` | the package manager from `packageManager` and which lockfile exists, runtimes from `engines` and `Cargo.toml`, dependency names (root and member, without member package names), infra files (`drizzle.config.*`, `convex/`, `railway.*`, `wrangler.*`, `Dockerfile` and the like, as `<member>/<name>` inside a member), `secrets` markers (`.env.schema`, `.infisical.yaml` or `.infisical.json`, `doppler.yaml`, `.sops.yaml` or `.sops.yml` with ` (age)` when a creation rule names an age recipient, `<where>: varlock`, `varlock proxy` or `op run --environment` from a package script or a workflow `run` step, and `<workflow>: id-token write + <action>` for a job that grants `id-token: write` and runs a recognised federation step), `env_files` (`.env`, `.env.local`, `.env.<stage>`, `.env.keys`, by name only: never opened, symlinks skipped, `.env.schema`, `.env.example`, `.env.sample` and `.env.template` excluded; presence only, since eng runs no git and cannot tell a tracked file from an ignored one, so they raise no question), and declared script names |
+| `stack` | the package manager from `packageManager` and which lockfile exists, runtimes from `engines` and `Cargo.toml`, dependency names (root and member, without member package names), infra files (`drizzle.config.*`, `convex/`, `railway.*`, `wrangler.*`, `Dockerfile` and the like, as `<member>/<name>` inside a member), `html_entries` (an `index.html` in the root or `public/`, by name only), `secrets` markers (`.env.schema`, `.infisical.yaml` or `.infisical.json`, `doppler.yaml`, `.sops.yaml` or `.sops.yml` with ` (age)` when a creation rule names an age recipient, `<where>: varlock`, `varlock proxy` or `op run --environment` from a package script or a workflow `run` step, and `<workflow>: id-token write + <action>` for a job that grants `id-token: write` and runs a recognised federation step), `env_files` (`.env`, `.env.local`, `.env.<stage>`, `.env.keys`, by name only: never opened, symlinks skipped, `.env.schema`, `.env.example`, `.env.sample` and `.env.template` excluded; presence only, since eng runs no git and cannot tell a tracked file from an ignored one, so they raise no question), and declared script names |
 | `verification` | the `tsconfig.json` strict flag folded with `tsconfig.base.json` when the root is unknown or absent, with each member's `tsconfig.json` and each real top-level `web/`, `convex/`, `app/`, `server/` or `api/` folder's `tsconfig*.json` files (false wins, true only when every stated file says true), static tools present by config file or dependency, test and e2e config files (member and folder ones as `<dir>/<file>`, plus a root `tools/e2e/`), `e2e_runner` evidence for the e2e runner (any `@e2e-dev/*` package, or the registry `e2e` package beside a runnable `e2e.config.*` (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`) or a `.e2e/` folder in the same package: each folder searched (the root, each member, the `verification/` folders and the top-level runtime folders) belongs to the deepest member that is it or holds it, else the root; a member that declares no `e2e` of its own uses the root's declaration; only a registry spec counts, a version, range or tag, or an `npm:` alias to the same name, never a path, tarball, URL, git or local spec, or a plain range on a name a workspace member carries; never a bare `e2e`), `.tla` files, `AGENTS.md` line count, `CLAUDE.md` (a regular file, or a symlink to one beside it), the skill folders found (`skills/`, `.agents/skills/`, `.codex/skills/`, `.claude/skills/`, `.pi/skills/`), and `ratchet_files`: suppression or baseline files at their tools' default paths in the root or a member (`eslint-suppressions.json`, `oxlint-suppressions.json`, `.betterer.results`, `.basedpyright/baseline.json`, `ty-baseline.json`), and the root file ty's own config names as its `baseline` (a `ty.toml`, else `pyproject.toml` `[tool.ty]`), printed as `ratchet baselines` |
 | `delivery` | each `.github/workflows/*` file with its `runs-on` values, sorted `on` triggers and whether a trigger filters on `tags:` (`tag_trigger` when any does), a `pr_gate` that is true for a pull request, pull request target or merge group trigger, `.buildkite/`, release tooling (`changesets`, `release-please` and `semantic-release`, each by its own files or package), and the `eng.config.yml` record |
 
@@ -274,7 +274,7 @@ every default and proven option is for such a language is not asked, until the f
   boundaries, data_shape and errors. `library-plugin` also quiets web_ui, hosting, environments, observability and
   pre_prod_gates. `cli-ops` also quiets web_ui and hosting. A quiet area wakes again on a file hint or a record, as an
   optional area does. The shape is never inferred from files: with no `shape:` recorded the repo reads as `app` and
-  is asked every question. A shape outside the list is drift on `record/shape`. File hints never wake `security/edge_and_abuse`
+  is asked every question. A shape outside the list is drift on `record/shape`. File hints never wake `security/edge_and_abuse` or a `design` area
   in a `cli-ops`, `library-plugin` or `docs` repo.
 - A catalogue shift can carry `applies_to: python`. It then wakes only a repo with a Python manifest, `uv.lock`, or
   `.py` files and no JS toolchain. A shift can also carry `settled_by: {package, at_least}`, where the package is one
@@ -593,7 +593,7 @@ sentence that starts `Direction:` and gives the date it was checked. `--json` pr
 
 ## Reading the graph: eng catalogue
 
-`eng catalogue` prints all four domains, or one domain (`stack`, `verification`, `delivery`, `security`), or one area, bare or as `domain/area`. Each area
+`eng catalogue` prints all five domains, or one domain (`stack`, `verification`, `delivery`, `security`, `design`), or one area, bare or as `domain/area`. Each area
 shows its question; each option shows its id, state, `when`, `why` and pointers. `--json` prints the same graph as one
 document. An unknown domain or area is a usage error that lists both, and exits 2. Start from `eng scan --context`, which
 holds the picks that fit the repo, then pull `--traps` and `--guide` for the options in play. `--areas`, `--find` and
@@ -625,12 +625,13 @@ framework outside the catalogue, or `eng.config.yml` records anything under `dec
 record. From then on every rule applies as for any area: undecided, drift, migrate, revisit, the experimental
 and superseded blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
 `security/edge_and_abuse` wakes on a hosting file, a web framework or a sign-in library, and `security/agent_trust` on `AGENTS.md`,
-`CLAUDE.md`, a skill folder, or an MCP or agent package.
+`CLAUDE.md`, a skill folder, or an MCP or agent package. The three `design/` areas wake together on a web UI: a library that renders to a
+browser page (`react-dom`, `svelte`, `vue`, `astro` or `next`, say; never `react` alone), a `svelte.config.*`, or an `index.html` in the root or `public/`.
 
-**One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--find`, `--summary` and `eng scan` print, prints only that
-option: its state, name, area question, `when`, `why`, `how`, `gains`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
-the option has them. `--json` prints `{version, domain, area, option}`. It takes exactly one such target and refuses
-`--summary`; an unknown option id lists the area's options, and exits 2. This is how an agent checks what an
+**Options by id.** `eng catalogue <domain>/<area>/<option> ...`, the full ids `--find`, `--summary` and `eng scan` print, prints only those
+options: each one's state, name, area question, `when`, `why`, `how`, `gains`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
+the option has them. `--json` prints `{version, domain, area, option}` for one id and
+`{version, options: [{domain, area, option}]}` for several. It takes full ids only and refuses `--summary`; an unknown option id lists the area's options, and exits 2. This is how an agent checks what an
 unfamiliar id is and finds its live sources (`pointers`), instead of guessing from training data.
 
 **How.** A default or proven option can carry `how:` (no other state may; see [Option states](#option-states-and-the-agent-first-scorecard) for why), upstream-first wiring guidance that stores what memory gets wrong, never
@@ -663,7 +664,7 @@ degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-ca
 `failure`, the `sensor` that catches it mechanically and the prose `guide` to use until a sensor exists (and how to
 promote it out of prose), `covered_by` (the `<domain>/<area>/<option>` ids that cover it), `sources` (https URLs) and
 `verified_on`. The load fails on an unknown key, a repeated id or URL, a multi-line field, an impossible date, or a
-`covered_by` id that is not in the four graphs or is not `default` or `proven`. `--json` prints `{version, failure_modes}`.
+`covered_by` id that is not in the five graphs or is not `default` or `proven`. `--json` prints `{version, failure_modes}`.
 `--failures` refuses `--summary` and any domain, area or option target. The maintainers' drift check reads every
 `sources` URL with the pointers. The mechanic grades each entry for the repo it reads: wall (a repo check catches it
 and was seen to fail), prose-only, or uncovered.
@@ -920,7 +921,7 @@ any change to what a model sees until the live suite runs again. It calls no mod
   catalogue names has a row, carried-over answers, and the rule that every retired area has a carry-over map.
 - `test/leverage.test.mjs`: each workflow lead with a near miss, `gains:` over each lockfile format, and the report with and
   without `--leverage`.
-- `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the four graphs,
+- `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the five graphs,
   and `eng catalogue --failures`.
 - `test/evals.test.mjs`: the eng-mechanic eval harness, offline (see [Evaluating the mechanic skill](#evaluating-the-mechanic-skill)).
 - `test/epoch.test.mjs`: epochs and shifts, review stamps, `revisit`, the advisory recheck and `--rethink`, with an

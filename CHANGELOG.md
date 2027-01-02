@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.71.0 (2 Jan 2027)
+
+Design is the fifth domain, for repos with a web UI: `design/primitives_and_tokens`, `design/interaction_and_a11y` and
+`design/visual_verification`. Each holds practices and checks a repo can adopt, never a look. The defaults are semantic design tokens the
+repo owns, an accessible headless library with every view tested in six states (empty, loading, error, long text, partial and success), and
+changed screens rendered at desktop and phone width with layout checks that fail. axe and Chromatic are proven; good-css, Terrazzo with
+Stylelint, good-a11y and Impeccable's detector are experimental, and each says what would settle it. `eng scan` asks about design only
+when the files show a web UI, and never by file hints in a `cli-ops`, `library-plugin` or `docs` repo. If yours is a component library,
+record `shape: library-plugin` to keep it quiet. `eng catalogue` also takes several option ids in one call.
+
 ## 0.70.0 (2 Jan 2027)
 
 Security is now a domain of its own. `verification/security` is split into four checklists: `security/supply_chain`,
