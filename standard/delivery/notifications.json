@@ -21,9 +21,9 @@
       "name": "One-way Slack notices that deep-link back to the agent's workspace, where any reply or approval happens",
       "state": "default",
       "when": "A team already on Slack whose agents and services must tell a developer something happened.",
-      "why": "A notice posted to a Slack channel, through an incoming webhook or a bot token, reaches the developer where they already read messages, and its one link opens the exact thread, run or pull request in the agent's own workspace, never a channel or a dashboard the developer must search. Approvals and replies happen there, in the workspace's native prompts, so Slack never becomes a second control surface an agent has to poll, and a forged or replayed Slack message cannot approve anything. An incoming webhook URL lets anyone who holds it post to its channel, so keep it in the secret store, never in the repo.",
+      "why": "A notice posted to a Slack channel, through an incoming webhook or a bot token, reaches the developer where they already read, and its one link opens the exact thread, run or pull request in the agent's own workspace. Send a short digest of what shipped, and interrupt someone only for a change that needs their decision or a failure the system could not fix. Approvals and replies happen there, in the workspace's native prompts, so a forged or replayed Slack message cannot approve anything. An incoming webhook URL lets anyone who holds it post to its channel, so keep it in the secret store, never in the repo.",
       "how": {
-        "contract": "Post one JSON message per event, with a `text` field and optional `blocks`, to the webhook URL read from the secret store, linking to the thread, run or pull request where any reply or approval happens.",
+        "contract": "Post one JSON message per digest or interruption, with a `text` field and optional `blocks`, to the webhook URL read from the secret store, linking to the thread, run or pull request where any reply or approval happens.",
         "traps": [
           "An incoming webhook posts only to the channel chosen when it was installed and cannot delete a message it posted; a notice that must change channel or be removed needs `chat.postMessage` with a bot token.",
           "A payload without `text` fails with `no_text`; `invalid_payload` and `action_prohibited` are not retried unchanged."

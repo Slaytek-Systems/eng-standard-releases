@@ -11,7 +11,7 @@
       "name": "Semantic Versioning and a Git tag per release, cut on judgment with any tool",
       "state": "default",
       "when": "A repo that publishes or tags versions.",
-      "why": "SemVer tells a consumer whether an upgrade can break them, and a tag gives each version one Git reference to check out, compare and publish from. When to release is a judgment on what is ready: an urgent fix or advisory ships as soon as its checks are green, a coherent user-visible unit ships when it is done, and a change no user sees needs no release. A calendar holds finished fixes back, and a release on every merge sends consumers versions that change nothing they use. The repo chooses its own release tool, and stays on 0.y.z until it declares a public API stable.",
+      "why": "SemVer tells a consumer whether an upgrade can break them, and a tag gives each version one Git reference to check out, compare and publish from. When to release is a judgment on what is ready: an urgent fix or advisory ships as soon as its checks are green, a coherent user-visible unit ships when it is done, and a change no user sees needs no release. A calendar holds finished fixes back, and a release on every merge sends consumers versions that change nothing they use. A hosted app follows `delivery/environments/deploy-every-merge` instead. The repo chooses its own release tool, and stays on 0.y.z until it declares a public API stable.",
       "signal": {
         "source": "Production use: this standard's own releases are SemVer tags cut on judgment (checked 2 Jan 2027)"
       },

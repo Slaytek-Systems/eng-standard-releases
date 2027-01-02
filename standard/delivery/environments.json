@@ -3,14 +3,45 @@
   "version": 1,
   "domain": "delivery",
   "area": "environments",
-  "question": "How should this repo preview, stage and promote changes?",
+  "question": "How should a merged change reach production?",
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.75.0",
+      "note": "`deploy-every-merge` supersedes both options here, which repeated `delivery/pre_prod_gates`: a hosted app deploys each verified merge and rolls back a failed one.",
+      "wakes": [
+        "tier-1-container-gate",
+        "zero-actions-previews"
+      ]
+    }
+  ],
   "options": [
+    {
+      "id": "deploy-every-merge",
+      "name": "Every verified merge deploys, and a failed deploy rolls back",
+      "state": "default",
+      "when": "A hosted app or service.",
+      "why": "Merges that wait for a release pile up, so a failure is hard to trace and someone has to remember to ship. (1) Each verified merge deploys by itself, one deploy at a time: data changes, then backend, then frontend. It counts once production reports that commit. (2) Each change takes one path. Ship, the default, goes live for everyone. Preview puts a new screen or workflow behind a permission (`delivery/feature_flags`) so someone can try it first. Hold is for what cannot be undone (`delivery/reversibility`): it ships switched off and waits for the product owner. (3) A failed health check restores the previous version, reverts the change and pauses deploys; data changes stay additive, so the previous version still works. (4) One control pauses deploys. (5) People get a short digest of what shipped, and are interrupted only for a held change or a failure the system could not fix. An app that needs quiet hours sets a deploy window.",
+      "signal": {
+        "source": "Matt Slager, 2 Jan 2027. Direction: not yet run in full in a Slaytek production repo (checked 2 Jan 2027)"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions",
+          "https://docs.railway.com/environments"
+        ]
+      },
+      "recheck_when": "A failed deploy reaches users and does not roll itself back, or a first live product has run all five parts for a month."
+    },
     {
       "id": "tier-1-container-gate",
       "name": "Disposable container gate, no previews.",
-      "state": "default",
+      "state": "superseded",
+      "superseded_by": [
+        "deploy-every-merge"
+      ],
       "when": "A `delivery/pre_prod_gates/tier-1` app with a disposable local or CI container and no hosted previews.",
-      "why": "A disposable container runs the repo's checks and journeys with the same commands locally and in CI. This keeps the cost and upkeep of hosted previews off a pre-pilot app. Changes ship to production after the gate, with risky work behind a feature flag. Keep schema changes compatible with the previous deployment so it can be restored during the rollback window.",
+      "why": "It recorded the gate a second time. `delivery/pre_prod_gates/tier-1` holds the gate, and `deploy-every-merge` says how a change that passed it goes live.",
       "signal": {
         "source": "Matt Slager, 5 Dec 2026; spec section 8 gate tiers (6 Dec 2026)"
       },
@@ -20,14 +51,17 @@
           "https://docs.docker.com/compose/"
         ]
       },
-      "recheck_when": "The first paying user, or a change a container cannot prove."
+      "recheck_when": "Not expected to return."
     },
     {
       "id": "zero-actions-previews",
-      "name": "Zero-Actions previews, one ephemeral environment per Lander batch.",
-      "state": "default",
-      "when": "At `delivery/pre_prod_gates/tier-2` or `tier-3`: each Lander batch is checked on a real host before promotion.",
-      "why": "A preview gives each batch a real environment without hand-written Actions, and the pre-prod gate ejects a batch that fails instead of promoting it. Tier 3 adds persistent staging and a canary or blue-green rollout, because a bad deploy there reaches too many users. Wire a failed live check after promotion to rollback and an auto-revert PR, and keep schema changes compatible with the previous deployment through the rollback window, because databases move forward only (expand and contract).",
+      "name": "Zero-Actions previews, one ephemeral environment per batch.",
+      "state": "superseded",
+      "superseded_by": [
+        "deploy-every-merge"
+      ],
+      "when": "At `delivery/pre_prod_gates/tier-2` or `tier-3`: each batch is checked on a real host before promotion.",
+      "why": "It recorded the gate a second time. `delivery/pre_prod_gates/tier-2` and `tier-3` hold the gate, and `deploy-every-merge` says how a change that passed it goes live.",
       "signal": {
         "source": "Layer 5 decision (27 Nov 2026); per-repo shipping profiles decision (20 Nov 2026); spec section 8 (6 Dec 2026)"
       },
@@ -37,7 +71,7 @@
           "https://docs.github.com/en/actions/deployment/about-deployments/deploying-with-github-actions"
         ]
       },
-      "recheck_when": "After the pilot app's rollback rate is measured."
+      "recheck_when": "Not expected to return."
     }
   ]
 }

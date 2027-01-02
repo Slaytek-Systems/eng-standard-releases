@@ -423,7 +423,7 @@
       "how": {
         "contract": "Commit `bun.lock`, install in CI with `bun install --frozen-lockfile`, set `minimumReleaseAge` in `bunfig.toml`, and build a shipped CLI or service with `bun compile` on each target platform in CI.",
         "traps": [
-          "Never run Bun older than 1.4.5: `fetch` in 1.4.3 and earlier decodes brotli with an out-of-bounds write (GHSA-663w-cv8g-jj2p), and three more high advisories are fixed in 1.4.4 or 1.4.5 (GHSA-p268-p2w7-qr8x, GHSA-cf8x-9m69-3gg3, GHSA-26q8-h657-pf84). `eng scan` warns only when a lockfile installs the npm `bun` package, so check `bun --version`, `packageManager` and the CI and image pins too.",
+          "Never run Bun older than 1.4.5: `fetch` in 1.4.3 and earlier decodes brotli with an out-of-bounds write (GHSA-663w-cv8g-jj2p), and three more high advisories are fixed in 1.4.4 or 1.4.5 (GHSA-p268-p2w7-qr8x, GHSA-cf8x-9m69-3gg3, GHSA-26q8-h657-pf84). `eng scan` reads only an exact `packageManager` version and the npm `bun` package, so check `bun --version` and the CI and image pins too.",
           "Upgrading Bun does not fix a program it already built: rebuild every executable that Bun older than 1.4.5 compiled.",
           "Bun 1.5 `Bun.serve()` and `bun build` default to production, and async assertions in `bun test` need an `await`, so a suite that passed on 1.4 can fail or change behaviour after the upgrade.",
           "`bun compile` fails on a type error and builds only for the platform it runs on; the executable reads no `.env` or `bunfig.toml` by default, `import()` loads only code in the build unless `--aot-allow-code-from-disk`, and a file read with `node:fs` or `Bun.file()` is missing unless embedded with `--asset`.",

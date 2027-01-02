@@ -62,6 +62,7 @@ test('--here drops a Node.js or Bun trap only when every version the files state
   assert.ok(bun('1.4.5', { Dockerfile: 'FROM oven/bun:1.4.3-slim AS bun\n' }).advisories.length);
   assert.ok(bun('1.4.5', ci('bun-version: latest')).advisories.length);
   assert.ok(bun('1.4.5', { '.bun-version': '1.4.2' }).advisories.length);
+  assert.deepEqual([bun('^1.5.0').advisories.length, bun('1').advisories.length > 0], [0, true]);
 });
 
 test('in a subfolder, the version the git root states counts too', () => {

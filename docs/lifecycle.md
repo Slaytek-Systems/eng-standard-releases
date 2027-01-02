@@ -402,15 +402,15 @@ condition under which a repo is exposed. Read the condition before acting: an af
 repo. It is not a question, it is not counted in `questions:`, and it never changes the exit code. With nothing to say
 `eng scan` prints no block, while `--context` always prints the line, `0 affected` included. The line says it is a
 curated subset: run osv-scanner for every CVE in a lockfile. `--json` carries the same data as `advisories`: `affected` (`package`, `version`, `where`, `source`,
-`fixed`, `id`, `severity`, `condition`, `option`) and `could_not_tell` (`package`, `where`, and `why: pnpm-settings` where
-pnpm's settings are the reason).
+`fixed`, `id`, `severity`, `condition`, `option`) and `could_not_tell` (`package`, `where`, and `why`: `pnpm-settings` where
+pnpm's settings are the reason, `no-exact-version` where a pnpm or Bun is declared by a range or a tag).
 
 - It reads the root lockfile and that of any project up to three folders down that has one of its own, direct and
   indirect installs alike. Dotfolders and dependency, build, test, fixture and example folders are skipped, and a
   workspace member installs from the root lockfile, so a leftover one in its folder is not read. Where the root's
   lockfile does not show that it installs the member (an empty `yarn.lock`, a binary `bun.lockb`, a `package-lock.json`
-  that does not list it), the member's own is read too, and its affected versions are listed. pnpm itself is read
-  from an exact `packageManager` or `devEngines.packageManager` version.
+  that does not list it), the member's own is read too, and its affected versions are listed. pnpm and Bun
+  themselves are read from an exact `packageManager` or `devEngines.packageManager` version, not from a CI or image pin.
 - An alias counts as the package it installs. A workspace member is read from the lockfile that installs it: the root
   one, or its own where the root has none or is a pnpm lockfile that does not list the member. A lockfile inside another
   nested project is not read.
@@ -766,7 +766,8 @@ raises `stack/billing`, `stack/object_storage`, `stack/queues`, `stack/tool_mana
 `delivery/upstream_brain` to epoch 2, each waking only `outside-catalogue`, when each gained an option for a tool repos
 record as outside the catalogue. 0.67.0 re-cuts three areas' `when` lines, each shift waking only the pick a repo could
 now have wrong: `delivery/product_analytics` to epoch 3 (`posthog-first-party-proxy`), `stack/web_ui` to epoch 2
-(`react-vite-tanstack`) and `verification/verification` to epoch 3 (`e2e-runner`). Text output shows ` (epoch N)` and
+(`react-vite-tanstack`) and `verification/verification` to epoch 3 (`e2e-runner`). 0.75.0 raises `delivery/delivery_roles`,
+`delivery/environments` and `delivery/feature_flags` to epoch 2, waking the picks it supersedes and `db-backed-flags`. Text output shows ` (epoch N)` and
 each shift once an area
 has one; `--json` passes both fields through.
 

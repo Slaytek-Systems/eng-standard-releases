@@ -136,7 +136,9 @@ const DEFAULTS = {
   hosting: ['cloudflare-static', 'railway', 'single-host-release-bundles'],
   database: ['postgres'],
   edge: ['cloudflare-workers-alchemy'],
-  environments: ['tier-1-container-gate', 'zero-actions-previews'],
+  environments: ['deploy-every-merge'],
+  delivery_roles: ['outcome-owner'],
+  feature_flags: ['db-backed-flags', 'existing-permissions'],
   observability: ['axiom-sentry'],
   release_cutting: ['semver-tags-on-judgment'],
   email: ['resend'],
@@ -202,7 +204,11 @@ test('stack/web_ui: the two app defaults split on what the app already runs, the
 // 0.67.0: a default nobody here runs in production yet says so in signal.source. Remove a label only with a production run.
 const STAGING = 'Direction: on staging in one app, not yet in production (checked 23 Dec 2026)';
 const DIRECTION = 'Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)';
+const PARTLY = 'Direction: not yet run in full in a Slaytek production repo (checked 2 Jan 2027)';
+const NEW = 'Direction: on one live product since 2 Jan 2027, too new for a track record';
 const LABELLED = {
+  [PARTLY]: ['delivery/environments/deploy-every-merge'],
+  [NEW]: ['delivery/delivery_roles/outcome-owner'],
   [STAGING]: ['stack/web_ui/react-vite-tanstack', 'stack/backend/effect-better-auth', 'verification/verification/effect-vitest-e2e',
     'stack/search/postgres-search-pgvector'],
   [DIRECTION]: ['delivery/product_analytics/posthog-first-party-proxy', 'stack/queues/transactional-outbox-workflows', 'stack/ai_llm/effect-ai',
@@ -212,7 +218,7 @@ const LABELLED = {
     'delivery/pre_prod_gates/tier-2', 'delivery/pre_prod_gates/tier-3'],
 };
 test('each default that is a direction, not a production run, says so in its signal', () => {
-  const found = { [STAGING]: [], [DIRECTION]: [] };
+  const found = Object.fromEntries(Object.keys(LABELLED).map(label => [label, []]));
   eachOption(({ domain, area, option: entry }) => {
     const label = /Direction: .*$/.exec(entry.signal.source)?.[0];
     if (!label) return;
@@ -223,15 +229,19 @@ test('each default that is a direction, not a production run, says so in its sig
   for (const [label, ids] of Object.entries(LABELLED)) assert.deepEqual(found[label].sort(), [...ids].sort(), label);
 });
 
-test('delivery/environments follows the pre-prod gate tier the repo is on', () => {
-  const when = id => option('delivery', 'environments', id).when;
-  const tierOne = when('tier-1-container-gate');
-  assert.match(tierOne, /delivery\/pre_prod_gates\/tier-1/, 'tier 1 takes the container gate');
-  assert.match(tierOne, /disposable local or CI container/, 'the archetype is named in the when');
-  assert.doesNotMatch(tierOne, /tier-2|tier-3/, 'the container option does not also claim tiers 2 and 3');
-  assert.match(when('zero-actions-previews'), /delivery\/pre_prod_gates\/tier-2/);
-  assert.match(when('zero-actions-previews'), /tier-3/);
-  assert.match(option('delivery', 'pre_prod_gates', 'tier-1').name, /disposable local or CI container/);
+// 0.75.0: pre_prod_gates holds the gate, environments how a merge goes live, so neither repeats the other. Nothing a repo
+// could still pick assumes a lander or a required review.
+test('the delivery picks deploy each merge, hold what cannot be undone and ask for no lander or required review', () => {
+  const deploy = option('delivery', 'environments', 'deploy-every-merge').why;
+  for (const part of [/Each verified merge deploys by itself, one deploy at a time/, /reports that commit/, /Ship, .*Preview .*Hold /, /restores the previous version, reverts the change and pauses deploys/, /One control pauses deploys/, /short digest/])
+    assert.match(deploy, part);
+  assert.match(option('delivery', 'reversibility', 'reversibility-classes').why, /live sends, money movement.*switched off.*product owner/);
+  assert.match(option('delivery', 'delivery_roles', 'outcome-owner').why, /no LLM review is required.*Each fact has one home/);
+  const bad = [];
+  eachOption(({ domain, area, option: entry }) => {
+    if (['default', 'proven'].includes(entry.state) && /\blander\b|four-role/i.test(JSON.stringify(entry))) bad.push(`${domain}/${area}/${entry.id}`);
+  });
+  assert.deepEqual(bad, [], 'no live pick assumes a lander');
 });
 
 // An option nobody can match is no option at all, so a when states a shape a repo can check itself against.
@@ -316,6 +326,12 @@ const FRONTIER = {
   'stack/search/postgres-search-pgvector': 'default',
   'stack/search/convex-search-rag': 'default',
   'stack/search/typesense-meilisearch': 'proven',
+  'delivery/delivery_roles/outcome-owner': 'default',
+  'delivery/delivery_roles/four-role-stateless-lander': 'superseded',
+  'delivery/delivery_roles/dual-state-machines': 'rejected',
+  'delivery/environments/tier-1-container-gate': 'superseded',
+  'delivery/environments/zero-actions-previews': 'superseded',
+  'delivery/feature_flags/existing-permissions': 'default',
   'delivery/feature_flags/db-backed-flags': 'default',
   'delivery/feature_flags/posthog-flags': 'proven',
   'delivery/feature_flags/flags-sdk': 'experimental',

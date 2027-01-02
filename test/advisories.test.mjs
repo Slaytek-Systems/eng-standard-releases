@@ -64,7 +64,19 @@ test('pnpm is read from an exact packageManager: 12.9.1 is affected, 12.24.0 by 
   assert.deepEqual(short(pnpm('pnpm@12.9.1+sha512.abc123')), ['. pnpm 12.9.1 GHSA-jg5c-8mvg-5wph 12.10.0']);
   assert.deepEqual(short(pnpm('pnpm@12.24.0')), ['. pnpm 12.24.0 GHSA-fjv5-c46m-mwj3 12.25.0']);
   for (const version of ['pnpm@12.10.0', 'pnpm@12.25.0', 'pnpm@9.15.4', 'yarn@4.6.0']) assert.deepEqual(pnpm(version), NONE, version);
-  assert.deepEqual(pnpm('pnpm@12'), { affected: [], could_not_tell: [{ package: 'pnpm', where: '.' }] }, 'a range is no version');
+  assert.deepEqual(pnpm('pnpm@12'), { affected: [], could_not_tell: [{ package: 'pnpm', where: '.', why: 'no-exact-version' }] }, 'a range is no version');
+});
+
+test('Bun is read from an exact packageManager or devEngines too: 1.4.4 warns, 1.4.5 is quiet, and a range says why it cannot tell', () => {
+  const bun = (manifest, more = {}) => found({ 'package.json': manifest, 'bun.lock': '{ "packages": {} }', ...more });
+  const engine = version => ({ devEngines: { packageManager: { name: 'bun', version } } });
+  assert.deepEqual(short(bun({ packageManager: 'bun@1.4.4' })), ['. bun 1.4.4 GHSA-p268-p2w7-qr8x 1.4.5']);
+  assert.deepEqual(short(bun(engine('1.4.4'))), ['. bun 1.4.4 GHSA-p268-p2w7-qr8x 1.4.5']);
+  assert.equal(bun({ packageManager: 'bun@1.4.3+sha512.abc123' }).affected.length, 4);
+  for (const manifest of [{ packageManager: 'bun@1.4.5' }, engine('1.5.0'), { packageManager: 'npm@11.0.0' }, {}]) assert.deepEqual(bun(manifest), NONE, JSON.stringify(manifest));
+  for (const manifest of [{ packageManager: 'bun@1' }, { packageManager: 'bun@latest' }, engine('^1.4.0')]) assert.deepEqual(bun(manifest), { affected: [], could_not_tell: [{ package: 'bun', where: '.', why: 'no-exact-version' }] }, JSON.stringify(manifest));
+  // A project in a folder that pins an older Bun than the root is its own line.
+  assert.deepEqual(short(bun({ packageManager: 'bun@1.4.5' }, { 'tools/package.json': { packageManager: 'bun@1.4.4' }, 'tools/bun.lock': '{ "packages": {} }' })), ['tools bun 1.4.4 GHSA-p268-p2w7-qr8x 1.4.5']);
 });
 
 test('every lockfile format gives the version, the lockfile that says so, and an indirect install', () => {

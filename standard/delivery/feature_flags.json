@@ -5,13 +5,37 @@
   "area": "feature_flags",
   "question": "How should this repo turn features on and off without a deploy?",
   "optional": true,
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.75.0",
+      "note": "`existing-permissions` is the first choice for showing a new screen to some people, so `db-backed-flags` now covers only what a permission cannot limit.",
+      "wakes": [
+        "db-backed-flags"
+      ]
+    }
+  ],
   "options": [
+    {
+      "id": "existing-permissions",
+      "name": "The app's own permissions",
+      "state": "default",
+      "when": "The app has roles or permissions, and someone should try a new screen or workflow first.",
+      "why": "Widening a permission is the rollout and narrowing it is the kill switch, with no flag system to run or clean up. It cannot limit background work, which reaches everyone at once.",
+      "signal": {
+        "source": "Matt Slager, 2 Jan 2027. Production use: one live product opens its new app by permission"
+      },
+      "pointers": {
+        "docs": "https://martinfowler.com/articles/feature-toggles.html"
+      },
+      "recheck_when": "A rollout needs a group that no permission describes."
+    },
     {
       "id": "db-backed-flags",
       "name": "Flags as rows in the app's own database (a Convex table or a Postgres table), read at request time.",
       "state": "default",
-      "when": "The app needs kill switches or per-user or per-team rollouts, with no experiment statistics.",
-      "why": "A flag is a row the app already knows how to read, so turning a feature off is a write, not a deploy, and no vendor sits in the request path. On Convex the read is a query, so every client sees the change at once. Keep each flag short-lived: a release flag is deleted once the feature ships, and only kill switches stay.",
+      "when": "No permission can limit it: the app has none, or it is background work such as a sync or a scheduled send.",
+      "why": "Turning a feature off is a write, not a deploy, and no vendor sits in the request path. Give background work three settings: off, dry run and on. On Convex the read is a query, so every client sees the change at once. Keep each flag short-lived: a release flag is deleted once the feature ships, and only kill switches stay.",
       "signal": {
         "source": "Research 20 Dec 2026: Convex feature-gating article, feature-toggle categories"
       },
