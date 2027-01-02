@@ -7,12 +7,14 @@ import { findOption, loadCatalogue } from '../lib/catalogue.mjs';
 import { memfs } from './support/memfs.mjs';
 import { CORPUS, MESS, PNPM_LOCK_SETTINGS } from './support/corpus.mjs';
 
-// The shipped catalogue with its own advisories and gains out and one invented row of each in, so a catalogue release never
+// The shipped catalogue with its own advisories and gains out and invented rows in (one of each for kit, and one advisory
+// for the Bun a repo pins), so a catalogue release never
 // changes an outcome here.
 const CATALOGUE = structuredClone(loadCatalogue());
 for (const area of CATALOGUE.areas) for (const option of area.options) { delete option.advisories; delete option.gains; }
 Object.assign(findOption(CATALOGUE, 'verification/verification/e2e-runner').option, {
-  advisories: [{ id: 'CVE-2026-0001', package: 'kit', severity: 'high', ranges: [{ introduced: '4.0.0', fixed: '4.1.5' }], condition: 'always' }],
+  advisories: [{ id: 'CVE-2026-0001', package: 'kit', severity: 'high', ranges: [{ introduced: '4.0.0', fixed: '4.1.5' }], condition: 'always' },
+    { id: 'CVE-2026-0002', package: 'bun', severity: 'high', ranges: [{ introduced: '1.0.0', fixed: '1.4.5' }], condition: 'always' }],
   gains: [{ package: 'kit', since: '4.1.5', gain: 'Kit says 4.1.5 is faster.', source: 'https://kit.example/4.1.5' }],
 });
 const run = files => scan('/r', CATALOGUE, memfs(Object.fromEntries(Object.entries(files).map(([name, text]) => [`/r/${name}`, typeof text === 'string' ? text : JSON.stringify(text)]))), false, '/nohome');
@@ -52,6 +54,7 @@ test('could not tell says when pnpm\'s settings are the reason', () => {
   assert.match(summary(pnpm, '/r'), /kit \(package\.json\): could not tell; pnpm settings \(lockfile, lockfileDir or gitBranchLockfile\) may pass over its pnpm-lock\.yaml, so check/);
   assert.deepEqual(none.advisories.could_not_tell, [{ package: 'kit', where: '.' }]);
   assert.match(summary(none, '/r'), /kit \(package\.json\): could not tell; no lockfile gives a registry version/);
+  assert.match(summary(at('Bun pinned by a range'), '/r'), /bun \(package\.json\): could not tell; its packageManager or devEngines names no exact version, so check/);
 });
 
 // The same lockfiles settle epoch shifts (settled_by). One that pnpm's settings may pass over never settles a shift alone.

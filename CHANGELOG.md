@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.75.0 (2 Jan 2027)
+
+A new delivery default. `delivery/delivery_roles/outcome-owner`: one owner carries each outcome to released, and changes merge on
+required checks and evidence, with no required LLM review. `delivery/environments/deploy-every-merge`: a hosted app deploys each verified
+merge, previews a new screen behind a permission, holds what cannot be undone switched off, and rolls a failed deploy back. Installed or
+published software still cuts versions on judgment. `delivery/feature_flags/existing-permissions` is the first choice for showing a new
+screen to some people. The options these replace are superseded: a repo on one keeps it, and `eng scan` asks once whether to move.
+`eng scan` also warns about a vulnerable Bun pinned in `packageManager`. No `eng.config.yml` starts to drift.
+
 ## 0.74.1 (2 Jan 2027)
 
 Better Auth on Convex gets its own trap: the built-in rate limiter is off there until you set `rateLimit.enabled`, and once on it

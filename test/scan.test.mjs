@@ -2702,15 +2702,15 @@ test('the 0.62.0 frontier areas wake on their packages, and a backend record of 
     'packages/flags/package.json': json({ name: 'flags', version: '0.0.0' }),
     'apps/web/package.json': json({ name: 'synthetic-web', dependencies: { flags: 'workspace:*', next: '16.0.0' } }),
   };
-  assert.deepEqual(asked(local, { feature_flags: reasoned('db-backed-flags') }, 'feature_flags'), [],
+  assert.deepEqual(asked(local, { feature_flags: reasoned('posthog-flags') }, 'feature_flags'), [],
     'a workspace package named flags is local code, not the Flags SDK');
   const aliased = { ...local, 'packages/flags/package.json': json({ name: 'local-flags', version: '0.0.0' }),
     'apps/web/package.json': json({ name: 'synthetic-web', dependencies: { flags: 'workspace:local-flags@*', next: '16.0.0' } }) };
-  assert.deepEqual(asked(aliased, { feature_flags: reasoned('db-backed-flags') }, 'feature_flags'), [],
+  assert.deepEqual(asked(aliased, { feature_flags: reasoned('posthog-flags') }, 'feature_flags'), [],
     'a workspace alias named flags is local code too');
   const selfAlias = { ...local, 'packages/flags/package.json': json({ name: 'flags', version: '4.7.0' }),
     'apps/web/package.json': json({ name: 'synthetic-web', dependencies: { flags: 'npm:flags@4.7.0', next: '16.0.0' } }) };
-  assert.deepEqual(asked(selfAlias, { feature_flags: reasoned('db-backed-flags') }, 'feature_flags'), [],
+  assert.deepEqual(asked(selfAlias, { feature_flags: reasoned('posthog-flags') }, 'feature_flags'), [],
     'an npm: alias to a name a member carries may link to the member, so it is local code too');
   for (const area of ['ai_llm', 'agent_sandboxes', 'agent_surface', 'search', 'feature_flags'])
     assert.deepEqual(asked(pkg({ react: '19.0.0' }), null, area), [], `${area} stays silent without evidence`);

@@ -56,6 +56,12 @@ export const CORPUS = [
   { name: 'moved to Bun with a binary lockfile', files: leftover({ 'bun.lockb': 'binary' }), installs: 'unknown', expect: { could_not_tell: ['.'] } },
   { name: 'moving to Yarn: only .yarnrc.yml says so', files: leftover({ '.yarnrc.yml': 'catalog:\n  kit: 4.1.4\n' }), installs: 'unknown', expect: { could_not_tell: ['.'] } },
 
+  // ---- the Bun a repo pins, which no lockfile installs (here installs is the truth about bun)
+  { name: 'Bun pinned at an affected version', files: { 'package.json': { name: 'solo', packageManager: 'bun@1.4.4' }, 'bun.lock': bun('4.1.5') }, installs: 'affected', expect: { affected: ['. 1.4.4 package.json packageManager'] } },
+  { name: 'Bun pinned at an affected version in devEngines', files: { 'package.json': { name: 'solo', devEngines: { packageManager: { name: 'bun', version: '1.4.4' } } }, 'bun.lock': bun('4.1.5') }, installs: 'affected', expect: { affected: ['. 1.4.4 package.json devEngines.packageManager'] } },
+  { name: 'Bun pinned at the fixed version', files: { 'package.json': { name: 'solo', packageManager: 'bun@1.4.5' }, 'bun.lock': bun('4.1.5') }, installs: 'safe', expect: {} },
+  { name: 'Bun pinned by a range', files: { 'package.json': { name: 'solo', packageManager: 'bun@1' }, 'bun.lock': bun('4.1.5') }, installs: 'unknown', expect: { could_not_tell: ['.'] } },
+
   // ---- pnpm settings that change which lockfile counts
   // What pnpm 9.15.9, 10.34.10, 11.29.1 and 12.30.1 do with each, run on 24 Dec 2026 (8.15.9 as well for which file is
   // written). Up to pnpm 10 .npmrc sets all of these, and npm's package-lock=false turns pnpm's lockfile off too; from 11

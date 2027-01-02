@@ -134,6 +134,21 @@ const SHIFTED_0640 = ['stack/agent_surface'];
 // 0.67.0 re-cut the `when` lines in three areas, so each shift wakes only the pick that a repo could now have wrong.
 const SHIFTED_0670 = ['delivery/product_analytics', 'stack/web_ui', 'verification/verification'];
 
+// 0.75.0: one owner per outcome, every verified merge deploys, and permissions come before flags.
+const SHIFTED_0750 = { 'delivery/delivery_roles': ['four-role-stateless-lander'], 'delivery/environments': ['tier-1-container-gate', 'zero-actions-previews'],
+  'delivery/feature_flags': ['db-backed-flags'] };
+
+test('0.75.0 wakes the superseded delivery picks as a question, never as drift, and lets a repo keep them', () => {
+  for (const [where, wakes] of Object.entries(SHIFTED_0750)) {
+    const [domain, id] = where.split('/'), area = CATALOGUE.areas.find(a => a.domain === domain && a.id === id);
+    assert.deepEqual([area.epoch, area.shifts.map(s => [s.release, s.wakes])], [2, [['0.75.0', wakes]]], where);
+    for (const choice of wakes) {
+      const kinds = reviewed_epoch => questions(CATALOGUE, collectFacts(scratch(config({ [id]: { choice, reason: 'one synthetic app', reviewed_epoch } })))).filter(q => q.area === id).map(q => q.kind);
+      assert.deepEqual([kinds(1), kinds(2)], [['revisit'], []], choice);
+    }
+  }
+});
+
 test('0.67.0 re-cuts when lines in three areas, waking PostHog, React and e2e-runner records and no other', () => {
   const lastShift = where => {
     const area = CATALOGUE.areas.find(a => `${a.domain}/${a.id}` === where);
@@ -189,7 +204,7 @@ test('v0.40.0 ships verification/prose and verification/codebase at epoch 2, eac
     if (area.domain === 'verification' && ['prose', 'codebase'].includes(area.id)) continue;
     if (area.domain === 'delivery' && ['observability', 'ci_gate'].includes(area.id)) continue;
     if (area.domain === 'stack' && area.id === 'data') continue;
-    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600, ...SHIFTED_0640, ...SHIFTED_0670].includes(`${area.domain}/${area.id}`)) continue;
+    if ([...SHIFTED_0560, ...SHIFTED_0590, ...SHIFTED_0600, ...SHIFTED_0640, ...SHIFTED_0670, ...Object.keys(SHIFTED_0750)].includes(`${area.domain}/${area.id}`)) continue;
     assert.equal(area.epoch, 1, `${area.domain}/${area.id}: epoch`);
     assert.deepEqual(area.shifts, [], `${area.domain}/${area.id}: shifts`);
   }

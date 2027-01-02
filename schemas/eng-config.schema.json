@@ -2615,6 +2615,7 @@
       "properties": {
         "choice": {
           "enum": [
+            "deploy-every-merge",
             "tier-1-container-gate",
             "zero-actions-previews",
             "outside-catalogue",
@@ -2630,7 +2631,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2820,6 +2821,7 @@
       "properties": {
         "choice": {
           "enum": [
+            "existing-permissions",
             "db-backed-flags",
             "posthog-flags",
             "flags-sdk",
@@ -2836,7 +2838,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2974,6 +2976,7 @@
       "properties": {
         "choice": {
           "enum": [
+            "outcome-owner",
             "four-role-stateless-lander",
             "outside-catalogue",
             "not-applicable"
@@ -2988,7 +2991,7 @@
         "reviewed_epoch": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"

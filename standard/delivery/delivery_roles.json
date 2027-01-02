@@ -4,13 +4,43 @@
   "domain": "delivery",
   "area": "delivery_roles",
   "question": "How should work move from idea to a landed change?",
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.75.0",
+      "note": "`outcome-owner` supersedes `four-role-stateless-lander`: one owner carries an outcome to released, and changes merge on checks and evidence with no required LLM review.",
+      "wakes": [
+        "four-role-stateless-lander"
+      ]
+    }
+  ],
   "options": [
+    {
+      "id": "outcome-owner",
+      "name": "One owner per outcome, merging on checks and evidence",
+      "state": "default",
+      "when": "Work moves from an idea to production.",
+      "why": "One owner, a person or an agent, carries an outcome from an executable definition of done to released, because every handoff adds a wait and loses context. A change merges when its required checks pass and there is evidence it does what was asked; no LLM review is required. Sign-in and permissions, money, outbound messages and customer data need stronger executable proof aimed at the risk: abuse cases, invariants, or a rehearsal on realistic data. Plant a few realistic faults there first and see the checks fail. Each fact has one home: the upstream brain holds why, what and priority, and GitHub holds code up to main.",
+      "signal": {
+        "source": "Matt Slager, 2 Jan 2027, after two outcomes delivered this way in one repo. Direction: on one live product since 2 Jan 2027, too new for a track record"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.github.com/en/pull-requests",
+          "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets"
+        ]
+      },
+      "recheck_when": "A serious fault gets past the checks, or reverts rise above the rate from before the repo switched."
+    },
     {
       "id": "four-role-stateless-lander",
       "name": "4-role delivery with a stateless lander",
-      "state": "default",
-      "when": "Work moves from an idea to production.",
-      "why": "Two systems that both track work state drift apart, so each fact has one home: the upstream brain holds why, what and priority, and GitHub holds code up to main. Four stateless roles move work from planner to coordinator to builders and reviewers to a lander; the coordinator labels a PR ready-to-land after review triage, and the lander sweeps ready-to-land PRs through one batched pre-prod gate, deploy and merge. If live verification fails, the lander reverts at once to restore a green main, and the fix goes forward in a fresh PR.",
+      "state": "superseded",
+      "superseded_by": [
+        "outcome-owner"
+      ],
+      "when": "A repo that already hands changes between planner, builder, reviewer and lander.",
+      "why": "Planner, coordinator, builder, reviewer and lander pass each change along, and the lander merges ready pull requests in batches. Superseded by `outcome-owner`: finished work waited longer between roles than it took to build, and no one role answered for the whole outcome.",
       "signal": {
         "source": "Matt Slager, 5 Dec 2026; spec section 9 evolution loops (6 Dec 2026)"
       },
@@ -22,7 +52,7 @@
         ],
         "skill": "https://github.com/github/gh-stack/blob/main/skills/gh-stack/SKILL.md"
       },
-      "recheck_when": "Re-check when the Core doctrine is revised or a real delivery run contradicts it."
+      "recheck_when": "Work handed between roles is measured to finish sooner, or with fewer faults, than work one owner carries."
     },
     {
       "id": "dual-state-machines",
