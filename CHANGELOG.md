@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.71.1 (2 Jan 2027)
+
+If Fallow gates your pull requests, check this one. From Fallow 4.1.0 an unused file is a warning by default, so a change that only
+adds one passes `fallow audit` with no config change on your side: it exits 1 on 4.0.1 and 0 on 4.2.0. Set `"unused-file": "error"` under
+`rules`, beside `complexity`, or pass `--fail-on-findings`, which on 4.2.0 also fails on new default warnings such as `low-signal-test`.
+The `vp-check-fallow` entry now says so. `psychoscript` names 0.23.0.
+
 ## 0.71.0 (2 Jan 2027)
 
 Design is the fifth domain, for repos with a web UI: `design/primitives_and_tokens`, `design/interaction_and_a11y` and

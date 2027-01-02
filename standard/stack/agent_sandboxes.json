@@ -52,12 +52,12 @@
     },
     {
       "id": "psychoscript",
-      "name": "psychoscript (0.22.0): a confined, resumable JavaScript interpreter for model-authored code.",
+      "name": "psychoscript (0.23.0): a confined, resumable JavaScript interpreter for model-authored code.",
       "state": "experimental",
       "when": "The product runs JavaScript a model or user wrote, against host functions the server picks.",
       "why": "psychoscript compiles JavaScript to bytecode and runs it on an interpreter with no file system, network, process or timers, so a program reaches the outside world only through the host functions the caller passes in. A suspended run serialises to bytes and resumes in the same or another process, so a long model-authored program survives a restart on a build with the same snapshot format, opcodes and built-ins (not just the same package version); any other build refuses it with a `SnapshotError`, so finish suspended runs before upgrading. The limits default to none, so the host must set `timeoutMs` and `maxOutputBytes` before running code it does not trust; it needs Node 24 or Bun 1.4 or later (use 1.4.5 or later: older versions have high advisories). Not enough evidence yet to make it a default: no app has compared it with TanStack AI's isolate drivers on a real tool-calling loop.",
       "signal": {
-        "source": "Research 8 Dec 2026: 5-org frontier forensics; 28 Dec 2026: npm psychoscript 0.22.0 (28 Dec 2026), README, release notes and package diff against 0.21.0"
+        "source": "Research 8 Dec 2026: 5-org frontier forensics; 28 Dec 2026: npm psychoscript 0.22.0 (28 Dec 2026), README, release notes and package diff against 0.21.0; 2 Jan 2027: npm psychoscript 0.23.0 (1 Jan 2027), README and release notes against 0.22.0"
       },
       "pointers": {
         "docs": [

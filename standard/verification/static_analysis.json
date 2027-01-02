@@ -27,9 +27,10 @@
       "why": "Rules that read the syntax tree catch patterns regex rules miss, and skip false hits in strings and comments. Fallow finds dead code, import cycles and duplication that the type checker and linter do not. It is also the boundary engine: zones and the imports each may make go in its config, and an import that crosses one is a finding. The type checker is tsrs because Vite+ vp runs it, so there is no second checker to configure.",
       "how": {
         "guide": "`npx fallow setup agent install --without mcp --without hooks` writes Fallow's agent skills into the project; drop both `--without` flags to add its MCP server and, for Claude Code and Codex only, its commit gate.",
-        "contract": "Gate pull requests with `fallow audit --base origin/main --format json`, which reports the findings the change introduces, in untouched files too, and fails on those at severity `error`. Fallow 4 reports complexity and clone groups as warnings, so set `complexity` to `error` under `rules`, or pass `--fail-on-findings` (or `audit.failOnFindings`) to fail on dead-code, complexity and clone-group warnings too; diff-risk findings stay warnings. Ratchet the whole project with committed baselines named under `baselines.deadCode`, `baselines.duplication` and `baselines.health`, `--fail-on-baseline-growth` and `fallow config baselines prune --check`. Ban a package the repo has replaced under `bannedDependencies`, as a map from the package to a `reason` and a `replacement`, and pass `--fail-on-weakening` to the audit.",
+        "contract": "Gate pull requests with `fallow audit --base origin/main --format json`, which reports the findings the change introduces, in untouched files too, and fails on those at severity `error`. Fallow 4 reports complexity and clone groups as warnings, and from 4.1.0 unused files too, so set `complexity` and `unused-file` to `error` under `rules`, or pass `--fail-on-findings` (or `audit.failOnFindings`) to fail on dead-code, complexity and clone-group warnings too; diff-risk findings stay warnings. Ratchet the whole project with committed baselines named under `baselines.deadCode`, `baselines.duplication` and `baselines.health`, `--fail-on-baseline-growth` and `fallow config baselines prune --check`. Ban a package the repo has replaced under `bannedDependencies`, as a map from the package to a `reason` and a `replacement`, and pass `--fail-on-weakening` to the audit.",
         "traps": [
           "Moving from Fallow 3, a gate can go quiet: a change that only adds complexity exits 1 on 3.59.1 and 0 on 4.0.0, and a script that reads the old JSON fields finds nothing and passes. Run `npx fallow migrate v4`, then again with `--write`, do each required step it prints, and check with both versions, on a branch that must fail, that every gate still does. It does not edit a GitHub Action step pinned to a commit SHA.",
+          "Moving from Fallow 4.0 to 4.1 or later, a gate can go quiet with no config change: a change that only adds an unused file exits 1 on 4.0.1 and 0 on 4.2.0. Set `unused-file` to `error` under `rules`. `--fail-on-findings` catches it too, but 4.2.0 also turns on new warnings, such as `low-signal-test`, that can fail a gate using that flag.",
           "The pull request that migrates a baseline exits 2 under `--fail-on-baseline-growth`, because its base still has the Fallow 3 file: leave that flag out of that one pull request and put it back after the merge.",
           "`fallow dead-code` no longer reports import cycles or boundary violations: `fallow architecture`, bare `fallow` and `fallow audit` do.",
           "`fallow dead-code --changed-since <ref>` keeps only findings in changed files, so an export left unused because its last import was removed elsewhere is missed; `fallow audit` reports it.",
@@ -51,7 +52,7 @@
         }
       ],
       "signal": {
-        "source": "Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026); Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes 3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 run beside 3.59.1 on a synthetic repo with one failing branch per gate; 25 Dec 2026: `--fail-on-weakening` and `bannedDependencies` run on Fallow 4.0.0 and 4.0.1, with the same results"
+        "source": "Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026); Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes 3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 run beside 3.59.1 on a synthetic repo with one failing branch per gate; 25 Dec 2026: `--fail-on-weakening` and `bannedDependencies` run on Fallow 4.0.0 and 4.0.1, with the same results; 2 Jan 2027: Fallow 4.0.1 and 4.2.0 run side by side on a synthetic repo, release notes 4.1.0 and 4.2.0"
       },
       "pointers": {
         "docs": [
@@ -65,6 +66,7 @@
           "https://fallow.tools/docs/reference/config-architecture/",
           "https://fallow.tools/docs/reference/config-gates/",
           "https://github.com/fallow-rs/fallow/releases/tag/v4.0.0",
+          "https://github.com/fallow-rs/fallow/releases/tag/v4.1.0",
           "https://github.com/fallow-rs/fallow/blob/v4.0.0/docs/backwards-compatibility.md",
           "https://viteplus.dev/guide/check",
           "https://voidzero.dev/"
