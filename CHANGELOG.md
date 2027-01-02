@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.74.1 (2 Jan 2027)
+
+Better Auth on Convex gets its own trap: the built-in rate limiter is off there until you set `rateLimit.enabled`, and once on it
+has no client address to trust, so count attempts per account. A second new trap says the limiter's database storage writes a row for each
+random path under `/api/auth/`. `eng catalogue --traps --here` now reads the Bun and Node.js versions a repo states, in `package.json`,
+version files, workflows and Dockerfiles, and drops a trap about either only when every one of them rules it out. `eng scan --context`
+always prints its `leverage:` count. No `eng.config.yml` starts to drift.
+
 ## 0.74.0 (2 Jan 2027)
 
 Two commands cut what an agent has to read on a repo it already knows. `eng catalogue --traps --here` prints only the traps and

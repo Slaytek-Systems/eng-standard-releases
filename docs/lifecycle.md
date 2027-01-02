@@ -248,8 +248,8 @@ when one of them prints file hints; with none, it prints one `undecided:` block 
 
 **One call for a review: `eng scan --context`.** It prints the same facts and questions, and adds what a reviewer picks
 from: under each undecided area, every default option that fits the repo's languages with its `when`, each option the
-files already show, and the proven ones by id. The leverage leads print in full, and a `traps:` line holds the
-`eng catalogue ... --traps --here` command for the tools the files or the record show. Pointers are left out, one `--guide`
+files already show, and the proven ones by id. The leverage leads print in full (or a count of 0), and where any tool the files or the record show has
+traps, a `traps:` line holds the command that prints them, `eng catalogue --traps --here`. Pointers are left out, one `--guide`
 call away. `outside-catalogue:` names its areas on one line, and prints a record's reason only once its review is due;
 plain `eng scan` prints every reason. It stays under 20 KiB on every eval fixture (`test/context.test.mjs`), and it grows with the repo, not the
 catalogue. `--json` prints it as one document. It is exclusive with `--all-pointers` and `--rethink`.
@@ -640,8 +640,9 @@ holds the picks that fit the repo, then pull `--traps` and `--guide` for the opt
   prints `{version, options, omitted}`, and `no_traps` with `--traps` alone.
 - **`--here`**, only with `--traps`, reads this repo's manifests and lockfiles the way `eng scan` does. It leaves out each
   option for another stack, and each advisory and trap about a package or version the repo does not install. What it cannot
-  tell stays: with no text lockfile, for a declared package with no version in one, or for a pnpm or Bun whose version no
-  file states. The last line counts what went (`left_out` in JSON), and `--traps` alone always prints everything.
+  tell stays: with no text lockfile, for a declared package with no version in one, or for a pnpm whose version no
+  file states. Node.js and Bun are not lockfile packages, so a trap about either goes only when every version the repo states
+  (`package.json`, version files, workflows, Dockerfiles) rules it out; one value it cannot read, such as `latest`, keeps it. The last line counts what went (`left_out` in JSON), and `--traps` alone always prints everything.
   With no target, `eng catalogue --traps --here` covers what the scan's `traps:` line names.
 - Targets narrow `--areas`, `--find` and `--summary` the way they narrow the listing. `--areas`, `--find`, `--summary`,
   `--failures`, `--guide`, `--traps` and an option lookup are exclusive, but for `--guide` with `--traps`; `--here` goes only with `--traps`; `--json` goes with any of them but `--summary`; `--all` goes only
@@ -669,8 +670,8 @@ version-anchored failure modes agents hit even with the docs open), `verified_on
 checked against the live release and its source) and an optional `guide` (directions to the release-specific upstream
 agent guide: a command such as `npx e2e guide <topic>`, an installed path, or a file at the installed release's tag).
 An optional `applies` says what a trap is about, for `--traps --here`: each entry quotes words found in exactly one trap
-(`trap`) and lists, in `to`, an `advisory` row of the option, or a `package`, in every version or `fixed` in one. Any one of
-them keeps the trap. Leave it off a trap whose clean-up outlives the upgrade, and when in doubt: a trap with no entry always prints.
+(`trap`) and lists, in `to`, an `advisory` row of the option, or a `package`, in every version or `fixed` in one (`node` and `bun` mean the runtime). Any one of
+them keeps the trap. Where a clean-up outlives the upgrade, give the clean-up a trap of its own with no entry. When in doubt, leave it off: a trap with no entry always prints.
 No field holds a web link: links live in `pointers`, where the maintainers' daily drift check reads them. An area listing
 shows only `how: <contract>`; the one-option view prints the guide, the contract, each trap and `verified_on`;
 `--json` keeps the map intact.

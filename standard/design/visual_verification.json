@@ -33,7 +33,8 @@
           "https://playwright.dev/docs/test-snapshots",
           "https://playwright.dev/docs/emulation",
           "https://playwright.dev/docs/api/class-page",
-          "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html"
+          "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+          "https://e2e.com/docs"
         ]
       },
       "recheck_when": "The browser test runner ships layout checks of its own, or a repo shows that pixel baselines catch faults the measured checks miss at a cost it accepts."
