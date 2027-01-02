@@ -1,0 +1,238 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "verification",
+  "area": "verification",
+  "question": "How should this repo prove the app actually works?",
+  "multi": true,
+  "epoch": 3,
+  "shifts": [
+    {
+      "release": "0.56.0",
+      "note": "`pytest-hypothesis` is adopted for Python repos, so a repo that recorded pytest as outside-catalogue checks whether it now fits that option.",
+      "wakes": [
+        "outside-catalogue"
+      ],
+      "applies_to": "python"
+    },
+    {
+      "release": "0.67.0",
+      "note": "`e2e-runner` now covers only an app its users steer (web, mobile or Electron), not an HTTP API with no such app, so a repo that recorded it for an API alone moves that proof to its in-process lane.",
+      "wakes": [
+        "e2e-runner"
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "effect-vitest-e2e",
+      "name": "In-process proof: @effect/vitest + TestClock, PGlite, recorded HTTP cassettes, fast-check, each proof failing on the base and passing on the head. Formal checks targeted: property tests for non-stateful logic; statechart (TLA+ / TLC) for high-risk flows (merge gates, billing, auth, sync). Bend2 is an optional lane. Prefer verifications over mindless unit tests.",
+      "state": "default",
+      "when": "Any repo that needs runtime proof of its domain and service code.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "@effect/vitest runs Effect code with test `Layer`s and TestClock, so retries and timeouts test in milliseconds instead of real waits. PGlite, recorded HTTP cassettes and fast-check cover the database, vendors and input space without live services, and a proof that fails on the base and passes on the head shows it tests the change. Formal models cost real effort, so they cover only high-risk flows such as merge gates, billing, auth and sync. A running browser or device is a separate lane: e2e-runner.",
+      "how": {
+        "contract": "Keep the decision in a pure kernel, apart from the thin shell that does its IO, and write a rule that holds for every input as a property law on that kernel in a `*.laws.test.ts` file. Where one call and one answer is not enough, pick the law by shape: a stateful model law (fast-check `fc.commands` with `fc.modelRun`, or `fc.scheduler` with `fc.scheduledModelRun` for races) for a state machine; a seeded grammar fuzzer, which builds nested valid and nearly valid input, for a parser, validator or policy engine; a parity law, the old and new implementation on the same generated inputs, for a rewrite; and an exhaustive check, a small TypeScript breadth-first search that calls the shipped functions on every reachable state, for high-risk rules that are already pure and have a bounded state space. Show each law fail on a planted bug, and delete the example tests it replaces in the same pull request.",
+        "traps": [
+          "`it.effect` runs on a `TestClock` that starts at 0 and moves only through `TestClock.adjust`, so an `Effect.sleep` nobody advances hangs until the test times out; `it.live` uses the real clock.",
+          "`it.prop` callbacks must return a boolean or nothing and reject an Effect or a Promise: use `it.effect.prop` for a law that runs an Effect.",
+          "A failed fast-check property prints its `seed` and `path`: pass both back to `fc.assert` to replay the shrunk counterexample instead of waiting for a random run to find it again.",
+          "A rewrite can drop a rule and stay green when nobody wrote a test for that rule: the parity law fails on any difference that is not on a written list of intended ones, each with its reason.",
+          "An exhaustive TypeScript check cannot drift from the rules it calls, as a TLA+ copy of them can, and one trial searched 1.9 million states in about a second. It proves only the bounds you set, and the steps around the rules (webhooks, an outbox, database leases, retries) are still modelled by hand. A flow that is mostly those steps gets a faster check but keeps the drift, so it can stay on TLA+ and TLC.",
+          "You own the search code of an exhaustive check, and a bug in it can hide a broken rule. Prove it on planted breaks, and before you retire a TLC gate run both side by side until they agree on the state counts and on every break.",
+          "Clicking every role through every page in a browser or jsdom is a slow proof of a permission table. Prove the table with types, one write gate per protected table and a law on the pure access function, and keep `e2e-runner` for a few outer journeys, one real sign-in among them.",
+          "Vitest starts a new worker for every test file by default, which can cost more than the laws themselves. Put pure laws in a Vitest project of their own with `isolate: false`, only where no test there changes a global, a mock or module state, because files in one worker then share them; `vitest doctor` reports the time saved and whether the tests still pass."
+        ],
+        "verified_on": "2026-12-23"
+      },
+      "signal": {
+        "source": "Layer 4 decision (27 Nov 2026); four agent-trust principles decision (27 Nov 2026); live check 25 Dec 2026: fast-check 5.0.1 model and scheduler API, Vitest 5.1 performance guide; one research trial, 24 Dec 2026: an exhaustive TypeScript check matched TLC on 1,894,564 states and all 7 planted breaks, not yet a merge gate. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
+      },
+      "pointers": {
+        "docs": [
+          "https://effect.website/",
+          "https://fast-check.dev/",
+          "https://fast-check.dev/docs/get-started/quick-start/read-test-reports/",
+          "https://fast-check.dev/docs/guides/model-based-testing/",
+          "https://fast-check.dev/docs/guides/race-conditions/",
+          "https://vitest.dev/guide/improving-performance",
+          "https://github.com/Effect-TS/effect/blob/main/packages/vitest/README.md",
+          "https://pglite.dev/",
+          "https://docs.tlapl.us/"
+        ],
+        "skill": "https://github.com/Effect-TS/skills"
+      },
+      "recheck_when": "Measured escapes point at a flow with no model, or a repo's proof needs a running browser or device, which pairs with e2e-runner."
+    },
+    {
+      "id": "e2e-runner",
+      "name": "e2e (e2e.com, Apache-2.0): one TypeScript end-to-end runner for web, mobile, Electron, HTTP APIs and visual snapshots, with deterministic locators, cached self-healing agent steps, decision models, `defineService` and `defineTool`, `e2e mcp` and `e2e explore`.",
+      "state": "default",
+      "when": "A repo whose users steer a running app (web, mobile or Electron), to prove what they see and do in it; an HTTP API with no such app stays in the in-process lane.",
+      "why": "One open-source runner can take over the orchestration that Playwright glue, seed scripts, mock servers, mobile drivers and browser MCP wiring each did alone; it needs no hosted service and runs on your own model, key or coding-agent subscription. A suite can stay fully deterministic: `screen` locators, `expect`, the `request` API and `toHaveScreenshot` call no model. A passing `agent.act` step is recorded to `.e2e/cache/` in read-write mode only when a later check such as a locator matcher or `agent.assert` passes; a step that changed nothing visible records nothing. `e2e init` gitignores that folder, so CI, read-only by default, replays with no model call only once matching recordings reach it: commit them, or restore them in CI. `--strict-cache` fails a recording whose UI or cache key changed, but a step never recorded, or one with a gap or truncated recording, still runs live. `@e2e-dev/decision` adds decision models for bounded semantic steps and `decisionFilter()`, which skips the tests a pull request is unlikely to affect; `e2e explore` hunts for bugs. `defineService` starts and stops dependencies such as an email API, an OAuth provider or a database; `defineTool` gives the agent typed domain tools; `@e2e-dev/html-reporter` writes the run as one HTML page; and `e2e mcp` gives a coding agent a live session on the app to check locators. Costs: it is pre-1.0 (0.26.1), so pin an exact version. It needs Node `^22.22.3 || >=24.8.0` or, for web tests, Bun 1.4.3+ (use 1.4.5 or later: older versions have high advisories); its quickstart says to run inside WSL on Windows. With the built-in executor, `agent.assert`, `agent.waitFor` and `agent.extract` call the model on every run. A `Secret` becomes `<secret:name>` in the model's text input and in reports, but a value shown outside a secure field is in screenshots, the model's included, and video masks nothing, so use test credentials. Native desktop apps run on an experimental macOS-only engine.",
+      "how": {
+        "guide": "`npx e2e guide <topic>` prints the installed release's agent skill, and the package ships its docs offline in `node_modules/e2e/docs/`; `npx skills add e2e-inc/e2e` installs the skill into the repo.",
+        "contract": "Start an owned app on `127.0.0.1` port 0 with `{port}` in its command; assert the signed-in state in `test.setup` before `session.save()`; use `screen` locators, `expect` and the `request` API for exact checks and a narrow `agent.act` only where flexible navigation pays, followed by a locator assertion; check locators with `e2e mcp` instead of guessing them; and in CI keep `.e2e/timings.json` between runs.",
+        "traps": [
+          "In `e2e` 0.26.1, `--strict-cache` fails only a stale recording (`REPLAY_STALE`): a step never recorded, a store read failure, or a `gap` or `truncated` recording still runs the live model, so a keyless gate needs locator and `request` checks rather than cached agent steps.",
+          "A passing `agent.act` is recorded only when a later check passes, and an `expect` on a plain value, `expect.poll` or a locator read such as `locator.textContent()` does not count: follow it with a locator matcher or `locator.waitFor()`, and run once with `--no-cache` after changing an agent step.",
+          "`session.save()` does not check that sign-in worked, and a session holds cookies, localStorage and IndexedDB only, not server or database state; restoring one opens no page, so each test still calls `app.open()`."
+        ],
+        "verified_on": "2026-12-11"
+      },
+      "signal": {
+        "source": "github.com/e2e-inc/e2e (Apache-2.0, e2e 0.26.1) and its bundled docs, verified 10 Dec 2026"
+      },
+      "pointers": {
+        "docs": "https://e2e.com/docs",
+        "llms_txt": "https://e2e.com/llms.txt",
+        "skill": "https://e2e.com/docs/coding-agents",
+        "tooling": "https://github.com/e2e-inc/e2e",
+        "muse": "https://github.com/e2e-inc/e2e-software-factory"
+      },
+      "recheck_when": "e2e reaches 1.0 or breaks its engine contract, or measured model spend or flake rate on live agent assertions outweighs what deterministic locators catch."
+    },
+    {
+      "id": "pytest-hypothesis",
+      "name": "Python proof: pytest, pytest-xdist with at most 4 workers, and Hypothesis property tests",
+      "state": "default",
+      "when": "A Python repo, such as a CLI, automation or operations repo.",
+      "applies_to": [
+        "python"
+      ],
+      "why": "pytest runs plain `assert` tests with fixtures and no class boilerplate. pytest-xdist spreads them across worker processes, but `-n auto` starts one worker per CPU core, which on a shared host competes with everything else running there, so the worker count is capped at 4 (`-n auto --maxprocesses 4`, which also uses fewer on a smaller host). Hypothesis generates inputs, including the edge cases a hand-written example misses, and tries to shrink a failure to its smallest case, which suits the parsers and the safety classifiers that decide whether a command may run.",
+      "how": {
+        "contract": "Run `pytest -n auto --maxprocesses 4` with `--import-mode=importlib` in `addopts`, keep fixtures in `conftest.py`, and write property tests with Hypothesis `@given` and its strategies.",
+        "traps": [
+          "pytest's default `prepend` import mode imports each test file by its name as a module name, so a name with an extra dot, such as `parse-args.test.py`, reads as a dotted package path and fails to collect (pytest 9.2); `--import-mode=importlib` imports it by path, and `python_files` must list the pattern, since the default is `test_*.py` and `*_test.py`.",
+          "Under `--import-mode=importlib`, test files cannot import each other or a helper module in the tests folder: shared setup goes in `conftest.py` fixtures, and shared helpers beside the code under test."
+        ],
+        "verified_on": "2026-12-17"
+      },
+      "signal": {
+        "source": "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.pytest.org/",
+          "https://pytest-xdist.readthedocs.io/",
+          "https://hypothesis.readthedocs.io/"
+        ]
+      },
+      "recheck_when": "A faster runner such as karva covers the repo's fixtures and plugins."
+    },
+    {
+      "id": "karva",
+      "name": "karva: a Python test framework written in Rust that runs tests in parallel",
+      "state": "experimental",
+      "when": "A Python repo whose pytest suite is slow enough that the runner itself is the cost.",
+      "applies_to": [
+        "python"
+      ],
+      "why": "karva aims to be a faster alternative to pytest and unittest, running tests in parallel from a Rust core. As of 16 Dec 2026 it is alpha (0.0.1a14 on PyPI, 25 Nov 2026) and its docs list pytest behavior it does not aim to support, so a suite moved onto it must be checked against that list first.",
+      "signal": {
+        "source": "Live check 16 Dec 2026: PyPI karva 0.0.1a14 and github.com/MatthewMckee4/karva"
+      },
+      "pointers": {
+        "tooling": [
+          "https://github.com/MatthewMckee4/karva",
+          "https://pypi.org/project/karva/"
+        ]
+      },
+      "recheck_when": "karva leaves alpha, or runs a real pytest suite here with the same results."
+    },
+    {
+      "id": "tanstack-oracles",
+      "name": "TanStack Oracles: property, model and mutation testing, plus an `oracle-gaps` CLI.",
+      "state": "experimental",
+      "when": "A repo must find production behaviour no test judges, not just raise a coverage number.",
+      "why": "Oracles runs property, model and mutation checks, and its `oracle-gaps` CLI names behaviour the code ships that no test judges, which points at the untested decision rather than a percentage. Not enough evidence yet to make it a default: it is at 0.0.5 (9 Dec 2026), an early release, and no repo here has run `oracle-gaps` on a real codebase.",
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics; npm 0.0.5 on 9 Dec 2026, default branch `main`"
+      },
+      "pointers": {
+        "docs": "https://github.com/TanStack/oracles"
+      },
+      "recheck_when": "It reaches a 0.1 or later release with a green `main`, or a repo runs `oracle-gaps` on a real codebase."
+    },
+    {
+      "id": "apalache",
+      "name": "Apalache",
+      "state": "proven",
+      "when": "A TLC model runs out of time or memory.",
+      "why": "Apalache checks TLA+ specs with a symbolic solver, which can cover state spaces too large for TLC's explicit search. Use it only when a TLC model runs out of time or memory, and set a budget for the effort first.",
+      "signal": {
+        "source": "Layer 4 decision (27 Nov 2026)"
+      },
+      "pointers": {
+        "docs": "https://apalache-mc.org/docs/"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "alloy",
+      "name": "Alloy",
+      "state": "proven",
+      "when": "The risk sits in a data model or permission rules, not in a step-by-step flow.",
+      "why": "Alloy finds counterexamples in models of structures and relations, which suits data models and permission rules more than step-by-step flows. It is not the default: no measured case shows it catching what TLA+ and property tests miss, so it needs a budget before use.",
+      "signal": {
+        "source": "Layer 4 decision (27 Nov 2026)"
+      },
+      "pointers": {
+        "docs": "https://alloytools.org/"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "bend2",
+      "name": "Bend2",
+      "state": "experimental",
+      "when": "An optional lane for niche pure-logic or state kernels where mathematical proof pays off, such as gate logic or billing math.",
+      "why": "Bend2 proves properties of code written in Bend2 itself, so it pays off only for small pure kernels such as gate logic or billing math. It cannot verify TypeScript or code that does IO, so it never replaces tests of the app.",
+      "signal": {
+        "source": "Layer 4 decision (27 Nov 2026), as corrected the same day"
+      },
+      "pointers": {
+        "docs": "https://github.com/bendlang/bend"
+      },
+      "recheck_when": "Hypothesis: on a small pure kernel, a Bend2 proof catches a broken law that the repo's property tests miss. Plant law-breaking changes in one kernel checked both ways: promote it if the proof catches one the tests do not and the proven code is the code that runs; drop it if the tests catch them all, or the kernel must be rewritten by hand to ship."
+    },
+    {
+      "id": "hidden-acceptance-tests",
+      "name": "Hidden acceptance tests",
+      "state": "proven",
+      "when": "A repo wants acceptance tests the builder cannot read.",
+      "why": "Withholding the tests reduces the chance a builder targets specific assertions. StrongDM's Software Factory describes the holdout pattern: end-to-end scenarios often stored outside the codebase, like a holdout set in model training, so a builder cannot lazily rewrite them to match its code. Storing them elsewhere does not by itself stop a builder that can write there. It is not the default, and no mechanism is picked: none has been shown to keep the tests hidden from the builder.",
+      "signal": {
+        "source": "Layer 4 decision (27 Nov 2026); StrongDM Software Factory write-up, read 10 Dec 2026"
+      },
+      "pointers": {
+        "docs": "https://factory.strongdm.ai/"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "tear",
+      "name": "Tear (deterministic simulation & model-based testing)",
+      "state": "experimental",
+      "when": "Stateful, concurrent or distributed Effect v4, Cloudflare Workers/DO or browser apps needing deterministic simulation and shrunk replay of real code.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Tear (`@anomaly/tear` 0.4.0, MIT, 16 Dec 2026) runs model-based tests against real code (`tear test`) under layered determinism (rings 0 to 3 in its DETERMINISM.md: OS sandbox, native shim, engine flags, in-host patching) plus an active async and fiber scheduler (`--schedule random|pct`), shrinks a failure and hands back an exact `tpbt1_` replay token; `tear view --explore` shows which paths a run tried. Its property engine is shared across Bun, Vitest, Jest, `node:test`, `cargo test`, Swift Testing and XCTest (`tpbt2_` tokens). Hosts cover Effect v4 (`EffectHostScheduler`), Cloudflare Workers and Durable Objects (`@anomaly/tear-cloudflare`, run under Bun, not in workerd), the browser (`@anomaly/tear-browser`), and an iOS (`MainActorTearHostApp`, Simulator only) or Android Compose app that dials in to `tear test --listen`. The skill ships in the package: `npx -y @anomaly/tear skill` prints it. A warm replay fix for Effect 4.2.1 and two-way HTTP streaming on Workers are on its `dev` branch, not in a release. Not enough evidence yet to make it a default: it is pre-1.0 and changes APIs without compatibility shims, so pin exact versions; TypeScript model tests need Bun on PATH even in a Node project; its database proxy host is MySQL, with no Postgres one yet; and the sources reviewed document no external production use. It earns its place only where fibers, Durable Objects or browser tasks really interleave: on a harness that runs one transaction at a time and starts its own Effect runtime inside each mutation, such as `convex-test`, it reorders whole transactions and nothing inside them, so a stateful fast-check model of the same rules gets most of the value. Three traps measured on 0.4.0: it runs TypeScript tests in Bun, not Vite, so `import.meta.glob` and a Vite test setup need a separate host; a fiber that finishes one `localIo` call can start the next with no scheduling choice between them unless the test adds a yield; and an error in the first `observe` is reported as an `open` error with no stack trace.",
+      "signal": {
+        "source": "Research 20 Dec 2026: GitHub release and npm v0.4.0 (16 Dec 2026), README and DETERMINISM.md at the tag, dev branch commits. Trial 24 Dec 2026 on Effect 4.2.1 and Bun 1.4.5: four planted faults, one seed per tool; `--schedule pct` found four, `random` three and fast-check with the same model three, and all four shrunk `tpbt1_` tokens replayed the same cold and warm, too small a sample to show the warm replay bug is gone"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/anomalyco/tear",
+          "https://github.com/anomalyco/tear/releases/tag/v0.4.0"
+        ],
+        "skill": "https://github.com/anomalyco/tear/blob/dev/skills/tear/SKILL.md"
+      },
+      "recheck_when": "A Slaytek Effect v4 or Cloudflare DO repo runs tear test on a real concurrency/state bug with reliable shrunk replays in CI, or tear ships Postgres DbGates support and stabilizes toward 0.5+/1.0."
+    }
+  ]
+}

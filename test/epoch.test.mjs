@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { collectFacts, questions, scan, summary } from '../lib/scan.mjs';
 import { loadCatalogue, parseDomain, FILES } from '../lib/catalogue.mjs';
+import { toJson } from './support/yaml-standard.mjs';
 import { engIn } from './support/eng-cli.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
@@ -303,10 +304,10 @@ test('the loader checks epoch, shifts and wakes, and refuses a deleted or unorde
   const dir = scratch();
   const files = { ...FILES, stack: path.join(dir, 'stack') };
   fs.cpSync(FILES.stack, files.stack, { recursive: true });
-  const raw = YAML.parse(fs.readFileSync(path.join(files.stack, 'web_ui.yml'), 'utf8'));
+  const raw = JSON.parse(fs.readFileSync(path.join(files.stack, 'web_ui.json'), 'utf8'));
   raw.epoch = 3;
-  fs.writeFileSync(path.join(files.stack, 'web_ui.yml'), YAML.stringify(raw));
-  assert.throws(() => loadCatalogue(files), /stack\/web_ui\.yml: stack\.areas\.web_ui\.shifts is not a list of 2/);
+  fs.writeFileSync(path.join(files.stack, 'web_ui.json'), JSON.stringify(raw));
+  assert.throws(() => loadCatalogue(files), /stack\/web_ui\.json: stack\.areas\.web_ui\.shifts is not a list of 2/);
 });
 
 test('an unstamped record on an epoch-2 area is one revisit question with its shift, and a stamp clears it', () => {
@@ -435,9 +436,10 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
   assert.equal(before.status, 0, before.stderr);
   // 0.60.0 renamed the states: adopted is default, and a watchlist or bake-off option is experimental. The tag's files
   // are read in the new names, and its report's watchlist block is read as the experimental block it became.
+  toJson(path.join(old, 'standard'));
   const files = Object.fromEntries(Object.keys(FILES).map(domain => {
-    const file = path.join(old, 'standard', `${domain}.yml`);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^(\s+state: )adopted$/gm, '$1default').replace(/^(\s+state: )(?:watchlist|bake-off)$/gm, '$1experimental'));
+    const file = path.join(old, 'standard', `${domain}.json`);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("state":)"adopted"/g, '$1"default"').replace(/("state":)"(?:watchlist|bake-off)"/g, '$1"experimental"'));
     return [domain, file];
   }));
   const now = summary(scan(dir, loadCatalogue(files), undefined, false, home, null), dir);

@@ -1,0 +1,109 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "stack",
+  "area": "research_tools",
+  "question": "What tools power agent web search, docs extraction, monitoring, and authenticated browsing?",
+  "optional": true,
+  "options": [
+    {
+      "id": "firecrawl",
+      "name": "Firecrawl Local (the single Rust binary firecrawl-local, AGPL-3.0: local scrape, crawl and map, a local v2 API, and an MCP that runs `firecrawl-mcp` through `npx`, so it needs Node 22+), with optional Firecrawl Cloud (Search, Agent, the Interact browser sandbox, Monitor, the Alexandria data providers, and a hosted MCP with keyless, API-key and OAuth access).",
+      "state": "proven",
+      "when": "An agent reads docs, changelogs or sites into clean Markdown.",
+      "why": "Firecrawl Local turns pages into clean Markdown on your own machine with no per-call cost, and Firecrawl Cloud adds search, monitors and an interactive browser. It is not the default for search, where Exa and Parallel are; it is the pick for turning pages into Markdown on your own machine. A crawl follows links, and a site may now serve decoy mazes to agents (Cloudflare AI Labyrinth), while a crawl's `limit` defaults to 10,000 pages (one credit each) and `maxDiscoveryDepth` to none: set both per task, and keep the budget rule in verification/security/agent-trust-boundary.",
+      "signal": {
+        "source": "Research 7 Dec 2026: Agent Research & Web Access Stack; 20 Dec 2026: crawl docs (limit and depth defaults)"
+      },
+      "pointers": {
+        "docs": [
+          "https://firecrawl.dev/",
+          "https://docs.firecrawl.dev/",
+          "https://docs.firecrawl.dev/features/crawl"
+        ],
+        "skill": "https://github.com/firecrawl/skills"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "exa",
+      "name": "Exa: semantic, code and docs search (`lite` to `deep`), recurring webhook Monitors, async research agents, Websets, an official MCP.",
+      "state": "default",
+      "when": "An agent searches the web or runs recurring web monitors.",
+      "why": "Exa gives an agent semantic, code and docs search. Exa offers search through its MCP and recurring monitors through a separate API. Exa and Parallel are both defaults: each covers search and monitors, so a repo uses the one it already holds keys for.",
+      "signal": {
+        "source": "Research 7 Dec 2026: Agent Research & Web Access Stack"
+      },
+      "pointers": {
+        "docs": [
+          "https://exa.ai/",
+          "https://exa.ai/docs"
+        ],
+        "skill": "https://github.com/exa-labs/agent-skills"
+      },
+      "recheck_when": "One of Exa or Parallel measurably beats the other on the same research tasks."
+    },
+    {
+      "id": "parallel",
+      "name": "Parallel: Search (`/v1/search`, with a turbo mode) and Extract (`/v1/extract`), the Task and Responses APIs, FindAll and Entity Search (beta), Monitor, Memory, a CLI, an MCP server with free keyless search and fetch, and an OpenCode plugin.",
+      "state": "default",
+      "when": "An agent searches the web or runs recurring web monitors.",
+      "why": "Parallel gives an agent an MCP server (`https://mcp.parallel.ai/mcp`) with free keyless search and page fetch, and a Monitor API for recurring web checks. The older Search MCP at `search.parallel.ai` still runs but is legacy, so new installs use `mcp.parallel.ai`. Exa and Parallel are both defaults: each covers search and monitors, so a repo uses the one it already holds keys for.",
+      "signal": {
+        "source": "Research 7 Dec 2026: Agent Research & Web Access Stack"
+      },
+      "pointers": {
+        "docs": [
+          "https://parallel.ai/",
+          "https://docs.parallel.ai/",
+          "https://docs.parallel.ai/integrations/mcp/quickstart"
+        ],
+        "skill": "https://github.com/parallel-web/parallel-agent-skills"
+      },
+      "recheck_when": "One of Exa or Parallel measurably beats the other on the same research tasks."
+    },
+    {
+      "id": "grok-bot",
+      "name": "Grok Bot: a cloud agent on a persistent shared computer (browser, filesystem, terminal), with scheduled skills and routines, multi-bot handoffs, Vault logins, and Slack, Teams, X and MCP connections (internal ops stack).",
+      "state": "proven",
+      "when": "An agent runs recurring research or monitoring needing a real browser session and saved logins.",
+      "why": "Grok Bot runs on a persistent cloud computer with a browser, filesystem and terminal, so a task it learns once can rerun as a scheduled routine with saved logins from Vault. Bots can hand work to each other and then to a person. It is not the default: it fits a recurring routine with saved logins, not one-off search.",
+      "signal": {
+        "source": "Research 7 Dec 2026: Agent Research & Web Access Stack"
+      },
+      "pointers": {
+        "docs": "https://docs.grok.com/grok-bot/overview"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "aside",
+      "name": "Aside: a macOS and Windows desktop AI browser with Aside Vault (Secure Enclave logins), the aside exec, repl and mcp commands, Routines, and bring-your-own-model.",
+      "state": "experimental",
+      "when": "An agent works on authenticated sites or dashboards from a laptop; not headless Linux.",
+      "why": "Aside keeps site logins in the Secure Enclave and never shows them to the model, so an agent can work on authenticated dashboards without handling credentials. It runs only on macOS and Windows desktops, so it cannot serve a headless Linux agent.",
+      "signal": {
+        "source": "Research 7 Dec 2026: Agent Research & Web Access Stack"
+      },
+      "pointers": {
+        "docs": "https://aside.com/"
+      },
+      "recheck_when": "Hypothesis: an agent can finish a task behind a login through Aside with no credential in its transcript, and with fewer failed steps than a browser profile a person signed in first. Run one dashboard task both ways: promote it if both hold, drop it if either fails. Re-check too if Aside ships a headless Linux build."
+    },
+    {
+      "id": "cloudflare-browser-run",
+      "name": "Cloudflare Workers Browser Run, and edge Accept: text/markdown negotiation on Cloudflare Pro and up.",
+      "state": "proven",
+      "when": "An agent or app on Cloudflare Workers needs pages rendered, or negotiated to Markdown, at the edge.",
+      "why": "Browser Run renders pages in a browser on Cloudflare's edge, and Markdown negotiation returns a page as Markdown to an agent that asks for it, which suits apps already on Cloudflare Workers. It is not the default: it fits an app already on Cloudflare Workers.",
+      "signal": {
+        "source": "Research 7 Dec 2026: Agent Research & Web Access Stack"
+      },
+      "pointers": {
+        "docs": "https://developers.cloudflare.com/browser-run/",
+        "skill": "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    }
+  ]
+}

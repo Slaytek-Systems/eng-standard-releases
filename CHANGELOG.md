@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.69.0 (2 Jan 2027)
+
+Breaking for links: every `standard/**/*.yml` catalogue file is now a `.json` file with the same content, so a link to a raw
+YAML file there no longer resolves. Change its ending to `.json`. Your `eng.config.yml` stays YAML and needs no edit, and no existing
+one starts to drift. New: `eng scan --context` starts a review in one call, with the facts and questions, the default options that fit
+the repo, the leverage leads, and a ready-made command for the traps of the tools the repo runs. `eng catalogue <areas or options>
+--guide` prints only the why, guide, contract and pointers, and `--traps` only the traps and advisories. Options can say which
+languages they are for, so a Python, Rust, Go or Blood repo with no JavaScript toolchain is no longer offered JavaScript-only options,
+or asked about areas that hold nothing else. A `.blood` file at the root shows a Blood repo, and its typed errors settle
+`verification/errors`. Fewer questions: `stack/install_shape` is dropped, and `delivery/release_cutting`,
+`verification/agent_workflow` and `delivery/notifications` are asked only when a repo's files show they apply. The release default is
+now `semver-tags-on-judgment`, and `changesets-semver` moves to experimental. `eng` opens only the areas a command needs, so lookups
+and scans are faster. In `eng scan --json`, `facts.delivery` no longer has `package_private`, `package_bin`, `package_exports` or
+`cargo_bin`.
+
 ## 0.68.15 (1 Jan 2027)
 
 Three traps on `pnpm-supply-chain-defaults`. On pnpm 12, a security override misses a transitive dependency installed under

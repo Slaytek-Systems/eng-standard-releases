@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 // The JSON Schemas in schemas/, built from the catalogue and the loader's rules, so an editor (through the
-// `# yaml-language-server: $schema=` line atop each standard file) and an agent see a wrong field as they type:
-//   standard-domain.schema.json   a domain's standard/<domain>/_domain.yml, which lists its areas in order
-//   standard-area.schema.json     one area, standard/<domain>/<area>.yml
-//   failure-modes.schema.json     standard/failure-modes.yml; covered_by names a live option
+// `$schema` key atop each standard file) and an agent see a wrong field as they type:
+//   standard-domain.schema.json   a domain's standard/<domain>/_domain.json, which lists its areas in order
+//   standard-area.schema.json     one area, standard/<domain>/<area>.json
+//   failure-modes.schema.json     standard/failure-modes.json; covered_by names a live option
 //   eng-config.schema.json        a repo's eng.config.yml: each decisions.<area> names a live option of that area
 // A schema holds ids, states, epochs and the checklist flag, never catalogue prose, so editing an option's text (Class
 // A) never changes one. lib/catalogue.mjs stays the authority: a few rules span files (an area file's name and folder,
 // the shift count an epoch needs, real calendar days), and those only the loader checks.
-//   node scripts/schemas.mjs --write   rewrite schemas/ from the catalogue
-//   node scripts/schemas.mjs --check   exit 1 when schemas/ differs from what the catalogue builds
+// It also builds standard/signals.txt, which tells eng the area files to open (signalsText), and keeps the standard files
+// in one JSON form, two-space indented with a final newline, so a diff shows only what changed.
+//   node scripts/schemas.mjs --write   rewrite schemas/, standard/signals.txt and the standard files' form
+//   node scripts/schemas.mjs --check   exit 1 when any of them differs from what the catalogue builds
 // validate() is the small JSON Schema (draft-07) checker the tests use; KEYWORDS lists all it understands, and the
-// tests refuse a schema that uses any other keyword, so no rule is silently skipped. Node stdlib and yaml only.
+// tests refuse a schema that uses any other keyword, so no rule is silently skipped. Node stdlib only.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, GAIN_LENGTH, NPM_NAME, RELEASE_VERSION, SETTLED, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, STATE_ORDER, loadCatalogue } from '../lib/catalogue.mjs';
-import { RETIRED_AREAS, SHAPES, SPLIT_KEYS } from '../lib/scan.mjs';
+import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, GAIN_LENGTH, LANGUAGES, NPM_NAME, RELEASE_VERSION, SETTLED, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, SIGNALS_FILE, STATE_ORDER, loadCatalogue, signalsText } from '../lib/catalogue.mjs';
+import { DROPPED_KEYS, RETIRED_AREAS, SHAPES, SPLIT_KEYS } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA_DIR = path.join(ROOT, 'schemas');
@@ -36,7 +38,7 @@ const HTTPS = { type: 'string', pattern: '^https://[^\\s/?#]+[^\\s]*$' };
 const NO_LINK = { not: { type: 'string', pattern: '[hH][tT][tT][pP][sS]?://' } };
 // The pointer keys an option may use, each one https URL or a list of them; and the fields an option and its how hold.
 export const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'advisories', 'gains', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
+export const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'applies_to', 'why', 'how', 'advisories', 'gains', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 const OUTSIDE = 'outside-catalogue';
 const NOT_APPLICABLE = 'not-applicable';
 
@@ -44,11 +46,12 @@ function domainSchema() {
   return {
     $schema: DRAFT,
     title: 'eng-standard domain',
-    description: 'standard/<domain>/_domain.yml: the domain, and its areas in the order every listing prints them. Each area is the file <area>.yml beside this one.',
+    description: 'standard/<domain>/_domain.json: the domain, and its areas in the order every listing prints them. Each area is the file <area>.json beside this one.',
     type: 'object',
     additionalProperties: false,
     required: ['version', 'domain', 'areas'],
     properties: {
+      $schema: { type: 'string' },
       version: { const: 1 },
       domain: { enum: DOMAINS },
       areas: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', pattern: AREA_ID.source } },
@@ -118,6 +121,7 @@ function areaSchema() {
       name: { $ref: '#/definitions/text' },
       state: { enum: STATE_ORDER },
       when: { $ref: '#/definitions/text' },
+      applies_to: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: LANGUAGES }, description: 'The languages this option is for; without it, any repo.' },
       why: { $ref: '#/definitions/text' },
       how,
       advisories,
@@ -169,11 +173,12 @@ function areaSchema() {
   return {
     $schema: DRAFT,
     title: 'eng-standard area',
-    description: 'standard/<domain>/<area>.yml: one question and its options. The file name is the area id, and _domain.yml beside it lists it.',
+    description: 'standard/<domain>/<area>.json: one question and its options. The file name is the area id, and _domain.json beside it lists it.',
     type: 'object',
     additionalProperties: false,
     required: ['version', 'domain', 'area', 'question', 'options'],
     properties: {
+      $schema: { type: 'string' },
       version: { const: 1 },
       domain: { enum: DOMAINS },
       area: { type: 'string', pattern: AREA_ID.source },
@@ -201,11 +206,12 @@ function failureModesSchema(catalogue) {
   return {
     $schema: DRAFT,
     title: 'eng-standard failure modes',
-    description: 'standard/failure-modes.yml: the ways coding agents degrade a repo, each with its sensor, prose guide, covering options and sources.',
+    description: 'standard/failure-modes.json: the ways coding agents degrade a repo, each with its sensor, prose guide, covering options and sources.',
     type: 'object',
     additionalProperties: false,
     required: ['version', 'failure_modes'],
     properties: {
+      $schema: { type: 'string' },
       version: { const: 1 },
       failure_modes: {
         type: 'array',
@@ -276,7 +282,10 @@ function engConfigSchema(catalogue) {
         properties: {
           ...Object.fromEntries(catalogue.areas.map(area => [area.id, { $ref: `#/definitions/${area.id}` }])),
           // eng scan carries a split key's not-applicable over to the areas it became, so that one record is accepted.
-          ...Object.fromEntries(Object.entries(RETIRED_AREAS).map(([key, moved]) => [key, SPLIT_KEYS.includes(key) ? {
+          // A dropped key's record is settled whatever it says, so any is accepted.
+          ...Object.fromEntries(Object.entries(RETIRED_AREAS).map(([key, moved]) => [key, DROPPED_KEYS.includes(key) ? {
+            description: `Retired: ${moved}. Any record here is settled; delete this key.`,
+          } : SPLIT_KEYS.includes(key) ? {
             type: 'object',
             required: ['choice', 'reason'],
             properties: { choice: { const: NOT_APPLICABLE }, reason: { $ref: '#/definitions/text' } },
@@ -367,22 +376,34 @@ export function validate(schema, value, root = schema, at = '') {
   return errors;
 }
 
+const STANDARD_DIR = path.join(ROOT, 'standard');
+export const canonical = text => `${JSON.stringify(JSON.parse(text), null, 2)}\n`;
+// Every generated or formatted file, by its path in the repo, as the text it should hold.
+export function buildAll(catalogue = loadCatalogue()) {
+  const files = fs.readdirSync(STANDARD_DIR, { recursive: true }).filter(file => file.endsWith('.json')).sort();
+  return {
+    ...Object.fromEntries(Object.entries(buildSchemas(catalogue)).map(([name, text]) => [`schemas/${name}`, text])),
+    [`standard/${SIGNALS_FILE}`]: signalsText(catalogue),
+    ...Object.fromEntries(files.map(file => [`standard/${file}`, canonical(fs.readFileSync(path.join(STANDARD_DIR, file), 'utf8'))])),
+  };
+}
+
 export function main(argv = process.argv.slice(2), out = console) {
   const mode = argv.length === 1 ? argv[0] : null;
   if (!['--write', '--check'].includes(mode)) { out.error('usage: node scripts/schemas.mjs --write | --check'); return 2; }
-  const built = buildSchemas();
+  const built = buildAll();
+  const stale = Object.entries(built).filter(([name, text]) => {
+    try { return fs.readFileSync(path.join(ROOT, name), 'utf8') !== text; } catch { return true; }
+  }).map(([name]) => name);
   if (mode === '--write') {
     fs.mkdirSync(SCHEMA_DIR, { recursive: true });
-    for (const [name, text] of Object.entries(built)) fs.writeFileSync(path.join(SCHEMA_DIR, name), text);
-    out.log(`schemas: wrote ${Object.keys(built).length} files to schemas/`);
+    for (const name of stale) fs.writeFileSync(path.join(ROOT, name), built[name]);
+    out.log(`schemas: wrote ${stale.length ? stale.join(', ') : 'nothing, all in step'}`);
     return 0;
   }
-  const stale = Object.entries(built).filter(([name, text]) => {
-    try { return fs.readFileSync(path.join(SCHEMA_DIR, name), 'utf8') !== text; } catch { return true; }
-  }).map(([name]) => name);
-  const extra = fs.existsSync(SCHEMA_DIR) ? fs.readdirSync(SCHEMA_DIR).filter(name => !Object.hasOwn(built, name)) : [];
+  const extra = fs.existsSync(SCHEMA_DIR) ? fs.readdirSync(SCHEMA_DIR).filter(name => !Object.hasOwn(built, `schemas/${name}`)) : [];
   if (!stale.length && !extra.length) { out.log('schemas: in step with the catalogue'); return 0; }
-  out.error(`schemas: ${[...stale.map(n => `${n} is stale`), ...extra.map(n => `${n} is not built from the catalogue`)].join('; ')}. Run node scripts/schemas.mjs --write`);
+  out.error(`schemas: ${[...stale.map(n => `${n} is stale`), ...extra.map(n => `schemas/${n} is not built from the catalogue`)].join('; ')}. Run node scripts/schemas.mjs --write`);
   return 1;
 }
 

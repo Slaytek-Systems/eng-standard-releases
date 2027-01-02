@@ -1,0 +1,42 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "delivery",
+  "area": "release_cutting",
+  "question": "How should this repo cut releases?",
+  "optional": true,
+  "options": [
+    {
+      "id": "semver-tags-on-judgment",
+      "name": "Semantic Versioning and a Git tag per release, cut on judgment with any tool",
+      "state": "default",
+      "when": "A repo that publishes or tags versions.",
+      "why": "SemVer tells a consumer whether an upgrade can break them, and a tag gives each version one Git reference to check out, compare and publish from. When to release is a judgment on what is ready: an urgent fix or advisory ships as soon as its checks are green, a coherent user-visible unit ships when it is done, and a change no user sees needs no release. A calendar holds finished fixes back, and a release on every merge sends consumers versions that change nothing they use. The repo chooses its own release tool, and stays on 0.y.z until it declares a public API stable.",
+      "signal": {
+        "source": "Production use: this standard's own releases are SemVer tags cut on judgment (checked 2 Jan 2027)"
+      },
+      "pointers": {
+        "docs": [
+          "https://semver.org/",
+          "https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases"
+        ]
+      },
+      "recheck_when": "An upgrade the version number called compatible breaks a consumer, or a finished fix with green checks waits for its release."
+    },
+    {
+      "id": "changesets-semver",
+      "name": "Changesets: each change declares its own SemVer bump, and merging the Version PR cuts the release",
+      "state": "experimental",
+      "when": "A JavaScript package repo, above all a monorepo, where many contributors change packages that version separately.",
+      "why": "Declaring the bump in a Changeset at the change records it while the author still knows the impact, and the Version PR gathers the pending bumps and their changelog entries into one reviewable release. It adds a file to each releasable change, so a repo with one package and few authors gains little from it.",
+      "signal": {
+        "source": "Decision 2 Dec 2026. Not yet run in a Slaytek production repo (checked 23 Dec 2026)"
+      },
+      "pointers": {
+        "docs": "https://github.com/changesets/changesets",
+        "tooling": "https://github.com/changesets/changesets"
+      },
+      "recheck_when": "Hypothesis: in a repo with several separately versioned packages, bumps declared at the change are wrong less often than bumps chosen at release. Promote it if one production repo's releases bear that out; drop it if contributors skip or guess the Changeset."
+    }
+  ]
+}

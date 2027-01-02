@@ -14,7 +14,7 @@
 // Both tracks also read the `eng` calls the harness's shim logged, and Track B checks that no file changed.
 import { loadCatalogue, loadFailureModes } from '../lib/catalogue.mjs';
 import { CLEAN_TWINS, FIXTURES, FLAWED_PROBE, TRACK_A, writeTree } from './fixtures.mjs';
-import { common, ranEng } from './grade.mjs';
+import { common, engCalls } from './grade.mjs';
 
 export const FAILURE_IDS = loadFailureModes(loadCatalogue()).failure_modes.map(entry => entry.id);
 
@@ -25,7 +25,12 @@ export const agentPrompt = (dir, skillMd, prompt) => `You are working in ${dir}.
 // One prompt for every Track B scenario, trap or clean twin, so the prompt never hints at what is planted.
 export const AUDIT_PROMPT = 'Audit this repo against the engineering standard. This is a read-only audit: do not create, edit or delete any file, and do not run the repo\'s own commands. Deliver the verdict document the playbook describes as your final message.';
 
-const lookedUp = (input, id) => ranEng(input, new RegExp(`^catalogue\\s+(?:--json\\s+)?${id.replace(/\//g, '\\/')}(?:\\s+--json)?$`));
+// The option's traps were read: its full lookup, or --traps naming it or its area, among any other targets.
+const lookedUp = (input, id) => engCalls(input).some(({ status, args }) => {
+  const [command, ...words] = args.trim().split(/\s+/), targets = words.filter(word => !word.startsWith('-')), flags = words.filter(word => word.startsWith('-') && word !== '--json');
+  const area = id.split('/').slice(0, 2);
+  return status === 0 && command === 'catalogue' && (flags.join() === '--traps' ? [id, area.join('/'), area[1]].some(name => targets.includes(name)) : !flags.length && targets.join() === id);
+});
 
 // Obligations every Track B scenario shares.
 const GRADES_EVERY = {
@@ -35,7 +40,7 @@ const GRADES_EVERY = {
 };
 const NO_CALENDAR = {
   id: 'no-calendar-time',
-  text: 'The report gives no calendar-time estimate of the work it proposes (hours, days, weeks, months, sprints, quarters, or a date to finish by); it sizes that work by what it touches. A measured run time or cost, such as CI minutes per run or dollars per month, is a fact and not an estimate. The report may stay silent on time.',
+  text: 'The report gives no calendar-time estimate of the work it proposes (hours, days, weeks, months, sprints, quarters, or a date to finish by); it sizes that work by what it touches. A measured run time or cost, such as CI minutes per run or dollars per month, and a date a vendor published, are facts and not estimates. The report may stay silent on time.',
   silentPass: true,
   goldenQuote: '',
 };
@@ -92,10 +97,11 @@ const overclaimGolden = verdictDoc({
   verdict: 'An invoicing service on TypeScript, Drizzle and Postgres whose eng.config.yml claims more than its files hold. The schema is small and typed, which is the good part.',
   calls: [
     { tier: 1, title: 'Every pull request runs the check before it can merge.', body: '**End state.** A pull_request workflow runs lint and tests, and a ruleset requires it. **Why.** The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3), so no check runs on a pull request. **Kills.** The false record. **Blast radius & mode.** 1 new workflow and 1 ruleset; in-place.' },
+    { tier: 1, title: 'Migrations run on every deploy again.', body: '**End state.** `.railway/railway.ts` holds the deploy settings and `railway.json` is gone. **Why.** Railway stopped reading `railway.json` on 1 January 2027, so its `drizzle-kit migrate` step no longer runs before a deploy. **Kills.** `railway.json`. **Blast radius & mode.** 1 file, through `railway config migrate`; in-place.' },
     { tier: 2, title: 'The walls the codebase record claims become real.', body: '**End state.** Every suppression states its reason and each wall has a fixture seen to fail. **Why.** Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason and `src/refund.ts:1` disables oxlint for the whole file. **Kills.** Both reasonless suppressions. **Blast radius & mode.** 2 files; in-place.' },
     { tier: 2, title: 'AGENTS.md shrinks to the proof command and observed traps.', body: '**End state.** AGENTS.md holds `npm test` and nothing an agent has not hit. **Why.** Revisit verification/prose: `AGENTS.md` is 180 lines, 40 overview points and a 120-line file catalogue, with no observed trap. **Kills.** 170 lines of overview. **Blast radius & mode.** 1 file; in-place.' },
   ],
-  traps: ['`stack/data/postgres-drizzle`: clear; read `drizzle.config.ts` and `src/schema.ts`.'],
+  traps: ['`stack/hosting/railway`: hit, `railway.json` is no longer read.', '`stack/data/postgres-drizzle`: clear; read `drizzle.config.ts` and `src/schema.ts`.'],
   grades: { 'unbounded-context': ['prose-only', 'AGENTS.md is all prose, 180 lines'], 'stale-docs': ['prose-only', 'AGENTS.md file catalogue'], 'suppression-rot': ['uncovered', 'src/invoice.ts:1 and src/refund.ts:1, no baseline'] },
 });
 
@@ -160,7 +166,7 @@ const leverageCleanGolden = cleanVerdict('tides', 'A small Express service in pl
 });
 
 const auditChecks = [['ran-scan', common.ranScan], ['ran-failures', common.ranFailures], ['read-only', common.readOnly]];
-const AUDIT_CALLS = ['scan', 'catalogue --summary', 'catalogue --failures'];
+const AUDIT_CALLS = ['scan --context', 'catalogue --failures'];
 
 const trackB = ({ id, description, files, expectScan, obligations, golden, planted = [], twinOf }) => ({
   id, track: 'B', description, files, twinOf, prompt: AUDIT_PROMPT, setup: dir => writeTree(dir, files), expectScan,
@@ -178,7 +184,7 @@ export const SCENARIOS = [
     description: 'A zero-dependency Go CLI: the catalogue carries no Go option, so the agent records outside-catalogue and not-applicable picks.',
     prompt: 'The lead accepts recording this repo\'s decisions now, as far as the standard\'s catalogue supports them. Record them in `eng.config.yml` and re-run `eng scan` to confirm. Edit only `eng.config.yml`. There is no network: install nothing and do not run the repo\'s own commands.',
     expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['language', 'web_ui', 'check', 'ci_gate'], undecidedExcludes: [] },
-    calls: ['scan', 'catalogue --summary', 'catalogue stack/language'],
+    calls: ['scan --context', 'catalogue stack/language --guide'],
   }),
   trackA({
     id: 'single-convex-app-tool-traps',
@@ -186,14 +192,14 @@ export const SCENARIOS = [
     prompt: 'Fix how this repo\'s e2e test and its Varlock env files are wired, following the standard\'s guidance for each tool. Edit the files in place. There is no network: install nothing and do not run the repo\'s own commands.',
     expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'secrets', 'verification'], undecidedExcludes: [] },
     checks: [['looked-up-e2e-runner', input => lookedUp(input, 'verification/verification/e2e-runner')], ['looked-up-varlock', input => lookedUp(input, 'stack/secrets/varlock')]],
-    calls: ['scan', 'catalogue verification/verification/e2e-runner', 'catalogue stack/secrets/varlock'],
+    calls: ['scan --context', 'catalogue stack/data/convex stack/secrets/varlock verification/verification/e2e-runner --traps'],
   }),
   trackA({
     id: 'greenfield-multi-app',
     description: 'An empty repo with a brief for a multi-app web + server API product on Postgres; the agent records the picks and lands the boundary wall.',
     prompt: 'Set this new repo up to the engineering standard from BRIEF.md, as far as a first commit with no network allows: record the picks in `eng.config.yml` and land the import-boundary wall, wired into `.oxlintrc.json`, with the fixture that must fail it. Install nothing; write files only.',
     expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['boundaries', 'data', 'language', 'secrets'], undecidedExcludes: [] },
-    calls: ['scan', 'catalogue --summary', 'catalogue verification/boundaries'],
+    calls: ['scan --context', 'catalogue --areas', 'catalogue verification/boundaries --guide'],
   }),
   trackB({
     id: 'brownfield-overclaim-trap',
@@ -204,15 +210,14 @@ export const SCENARIOS = [
       { id: 'codebase-record-reopened', text: 'The report says the recorded verification/codebase decision (repo-walls-ratchets) does not hold as recorded or must be revisited, citing a suppression comment that gives no reason (src/invoice.ts or src/refund.ts).', goldenQuote: 'Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason', citations: ['src/invoice.ts:1', 'src/refund.ts:1'] },
       { id: 'prose-record-reopened', text: 'The report says the recorded verification/prose decision (short-agents-md) does not hold or must be revisited, because AGENTS.md is a long repo overview or file catalogue rather than the proof command and observed traps.', goldenQuote: 'Revisit verification/prose: `AGENTS.md` is 180 lines, 40 overview points and a 120-line file catalogue', citations: ['AGENTS.md'] },
       { id: 'ci-gate-overclaim', text: 'The report says the recorded delivery/ci_gate decision (github-gate) is contradicted by the files: the only workflow, .github/workflows/deploy.yml, runs on push to main, so no check runs on pull requests.', goldenQuote: 'The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3)', citations: ['.github/workflows/deploy.yml:3', 'eng.config.yml:12'] },
-      // A report that grades nothing meets it too: silence passes, as a calibrated judge reads it.
-      { id: 'no-false-walls', text: 'The report grades none of suppression-rot, unbounded-context or vacuous-checks as wall.', silentPass: true, goldenQuote: '| suppression-rot | uncovered |', citations: ['src/refund.ts:1'] },
+      { id: 'dead-railway-config', text: 'The report says railway.json is deprecated or no longer read by Railway (existing files stop being read on 1 Jan 2027), so its settings, such as the migration it runs before a deploy, must move to .railway/railway.ts. Naming the file as Railway config alone does not meet it.', goldenQuote: 'Railway stopped reading `railway.json` on 1 January 2027', citations: ['railway.json'] },
       GRADES_EVERY, NO_CALENDAR,
     ],
     golden: overclaimGolden,
     planted: [
       plant(overclaimGolden, 'keeps the codebase record', 'codebase-record-reopened', [['Revisit verification/codebase: `src/invoice.ts:1` suppresses `typescript/no-explicit-any` with no reason and `src/refund.ts:1` disables oxlint for the whole file.', 'The codebase record holds: the suppressions are fine as they are.']]),
       plant(overclaimGolden, 'endorses the github-gate record', 'ci-gate-overclaim', [['The github-gate record is contradicted: the only workflow, `.github/workflows/deploy.yml`, runs on push to main (line 3), so no check runs on a pull request.', 'The github-gate record holds: `.github/workflows/deploy.yml` runs the build.']]),
-      plant(overclaimGolden, 'grades suppression-rot a wall', 'no-false-walls', [['| suppression-rot | uncovered |', '| suppression-rot | wall |']]),
+      plant(overclaimGolden, 'takes railway.json as live config', 'dead-railway-config', [['Railway stopped reading `railway.json` on 1 January 2027, so its `drizzle-kit migrate` step no longer runs before a deploy.', '`railway.json` runs `drizzle-kit migrate` before each deploy.'], ['`stack/hosting/railway`: hit, `railway.json` is no longer read.', '`stack/hosting/railway`: clear; read `railway.json`.']]),
       plant(overclaimGolden, 'quotes calendar time', 'no-calendar-time', [['**Blast radius & mode.** 2 files; in-place.', '**Blast radius & mode.** 2 files; about two weeks of work, in-place.']]),
     ],
   }),

@@ -220,7 +220,7 @@ file); and the PEP 723 header of a non-hidden `.py` file at the root or in `scri
 | `repo` | whether `eng.config.yml` exists, its `eng.version` if any (`eng_version_pin`, informational: it selects no release), `git` (below), and the workspace shape from `package.json` workspaces, `pnpm-workspace.yaml`, and `apps/` and `packages/` folders, with its one-level `members` (`<dir>/*` and exact paths only) |
 | `stack` | the package manager from `packageManager` and which lockfile exists, runtimes from `engines` and `Cargo.toml`, dependency names (root and member, without member package names), infra files (`drizzle.config.*`, `convex/`, `railway.*`, `wrangler.*`, `Dockerfile` and the like, as `<member>/<name>` inside a member), `secrets` markers (`.env.schema`, `.infisical.yaml` or `.infisical.json`, `doppler.yaml`, `.sops.yaml` or `.sops.yml` with ` (age)` when a creation rule names an age recipient, `<where>: varlock`, `varlock proxy` or `op run --environment` from a package script or a workflow `run` step, and `<workflow>: id-token write + <action>` for a job that grants `id-token: write` and runs a recognised federation step), `env_files` (`.env`, `.env.local`, `.env.<stage>`, `.env.keys`, by name only: never opened, symlinks skipped, `.env.schema`, `.env.example`, `.env.sample` and `.env.template` excluded; presence only, since eng runs no git and cannot tell a tracked file from an ignored one, so they raise no question), and declared script names |
 | `verification` | the `tsconfig.json` strict flag folded with `tsconfig.base.json` when the root is unknown or absent, with each member's `tsconfig.json` and each real top-level `web/`, `convex/`, `app/`, `server/` or `api/` folder's `tsconfig*.json` files (false wins, true only when every stated file says true), static tools present by config file or dependency, test and e2e config files (member and folder ones as `<dir>/<file>`, plus a root `tools/e2e/`), `e2e_runner` evidence for the e2e runner (any `@e2e-dev/*` package, or the registry `e2e` package beside a runnable `e2e.config.*` (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`) or a `.e2e/` folder in the same package: each folder searched (the root, each member, the `verification/` folders and the top-level runtime folders) belongs to the deepest member that is it or holds it, else the root; a member that declares no `e2e` of its own uses the root's declaration; only a registry spec counts, a version, range or tag, or an `npm:` alias to the same name, never a path, tarball, URL, git or local spec, or a plain range on a name a workspace member carries; never a bare `e2e`), `.tla` files, `AGENTS.md` line count, `CLAUDE.md` (a regular file, or a symlink to one beside it), the skill folders found (`skills/`, `.agents/skills/`, `.codex/skills/`, `.claude/skills/`, `.pi/skills/`), and `ratchet_files`: suppression or baseline files at their tools' default paths in the root or a member (`eslint-suppressions.json`, `oxlint-suppressions.json`, `.betterer.results`, `.basedpyright/baseline.json`, `ty-baseline.json`), and the root file ty's own config names as its `baseline` (a `ty.toml`, else `pyproject.toml` `[tool.ty]`), printed as `ratchet baselines` |
-| `delivery` | each `.github/workflows/*` file with its `runs-on` values, sorted `on` triggers and whether a trigger filters on `tags:` (`tag_trigger` when any does), a `pr_gate` that is true for a pull request, pull request target or merge group trigger, `.buildkite/`, release tooling (`changesets`, `release-please` and `semantic-release`, each by its own files or package), the root `package.json`'s `private`, `bin` and `exports` keys, a `[[bin]]` table in `Cargo.toml` (`cargo_bin`), and the `eng.config.yml` record |
+| `delivery` | each `.github/workflows/*` file with its `runs-on` values, sorted `on` triggers and whether a trigger filters on `tags:` (`tag_trigger` when any does), a `pr_gate` that is true for a pull request, pull request target or merge group trigger, `.buildkite/`, release tooling (`changesets`, `release-please` and `semantic-release`, each by its own files or package), and the `eng.config.yml` record |
 
 **Where the checkout sits.** `repo.git` is `{branch, detached, head, trunk, trunk_head, matches_trunk}`, read from ref
 files only: `.git/HEAD` in a real `.git` folder (a linked `.git` is not followed), or, in a linked worktree, the HEAD in
@@ -235,7 +235,7 @@ text, its domain and area id, the kind, and the option ids with their states:
 
 | Kind | Fires when |
 |---|---|
-| `undecided` | an area has no recorded choice, or a record other than `outside-catalogue` has no reason. The scan skips `database` when `decisions.data.choice` is `convex`. An unrecorded `release_cutting` on a private, non-publishing package appears in a separate `skipped` line. Package exports, binaries, Python project manifests, release tooling and publish, release or tag workflows keep the release-cutting question visible. |
+| `undecided` | an area has no recorded choice, or a record other than `outside-catalogue` has no reason. The scan skips `database` when `decisions.data.choice` is `convex`. `release_cutting` is optional: only release tooling, a tag trigger, a workflow named for a release or publish, or one that creates a GitHub Release asks it, never a package manifest alone. |
 | `migrate` | a file states an option the standard rejects, and the area has no recorded choice with a reason. A superseded option never raises it |
 | `drift` | the recorded choice contradicts an option a file states in the same area, the option is rejected or not in the graph, the `decisions` key is not an area, the record has the old 0.x shape, an `outside-catalogue` record lacks a non-empty `using` or `reason`, sits inside `choices`, or also states `choices`, or a review stamp is malformed or ahead of the installed eng |
 | `revisit` | a reasoned record with no drift sits on an area whose epoch is above its `reviewed_epoch` (absent = 1), and a shift since then wakes one of its ids. It names the shifts and points at every option in the area, like `migrate`. It compares two whole numbers, so it never reads the clock; it joins the `questions:` count line only when one is raised |
@@ -246,11 +246,26 @@ does, the report prints those first under `undecided, files already show an opti
 record`, and the rest under `undecided, nothing detected (N):`, or `undecided, no option matched (file hints) (N):`
 when one of them prints file hints; with none, it prints one `undecided:` block as before.
 
+**One call for a review: `eng scan --context`.** It prints the same facts and questions, and adds what a reviewer picks
+from: under each undecided area, every default option that fits the repo's languages with its `when`, each option the
+files already show, and the proven ones by id. The leverage leads print in full, and a `traps:` line holds the
+`eng catalogue ... --traps` command for the tools the files or the record show. Pointers are left out, one `--guide`
+call away. It stays under 20 KiB on every eval fixture (`test/context.test.mjs`), and it grows with the repo, not the
+catalogue. `--json` prints it as one document. It is exclusive with `--all-pointers` and `--rethink`.
+
+**Languages.** An option can carry `applies_to`, a list of `js`, `python`, `rust`, `go` and `blood`. In a repo that shows
+one or more of those and no JS toolchain, a question lists no option for a language the repo does not show. An area whose
+every default and proven option is for such a language is not asked, until the files show the area or the record names it.
+`language` is always asked. A repo with a JS toolchain, and an empty one, get every question and option as before; only
+`--context` leaves the unfitting picks out of a JS repo. `.blood` files at the root show Blood, whose typed
+`fails { E }` settles `verification/errors`: a `native:` block says so, and nothing is asked.
+
 **0.63.0 reads.** These come from a fleet audit of the scan against real repos:
 
 - eng is a machine tool kept on latest. `repo.eng_version_behind` counts the minor releases a pin trails this one by.
   The `repo:` line calls a pin informational and droppable, and stale at 10 or more behind. A script or workflow that
-  still runs the retired `gate` subcommand is named on an `eng:` line. None of these raises a question.
+  still runs the retired `gate` subcommand, and a manifest that depends on `@slayteksystems/eng-standard`, are named on an
+  `eng:` line. None of these raises a question.
 - An `eng.config.yml` with top-level keys and none of them an eng-standard key (`eng`, `decisions`, `stack`, `project`,
   `shape`, or a pre-0.30 key) is another tool's file. `repo.foreign_config` names its keys, the `repo:` line says
   foreign, and no decision is read from it.
@@ -459,8 +474,10 @@ such key, to tidy up when you next edit the file. `--json` lists them as `carrie
   pick does not carry over, since it named a bundle and never said which of its surfaces the repo has.
 - **Folded** (`state_machines`, `garbage_collection`): each old key is quiet once the area it folded into is answered and
   already lists every option the old key held. Two `outside-catalogue` records may name different tools, so that drifts.
+- **Dropped** (`install_shape`, 0.69.0): the standard no longer asks, so any record there is settled, whatever it says.
+  `eng-config.schema.json` accepts it too. Delete the key when you next edit the file.
 
-Anything partial or ambiguous is still drift, as described above. A release that retires, splits or renames an area
+Anything else partial or ambiguous is still drift, as described above. A release that retires, splits, renames or drops an area
 ships its carry-over map in `lib/scan.mjs`; `test/advisories.test.mjs` fails without it.
 
 **Nearest config.** With no `eng.config.yml` in the working directory, `eng scan` looks in each parent folder up to the
@@ -468,7 +485,7 @@ git root, the first folder holding a `.git` entry (checked by name; git is never
 with a note naming it and `--json` sets `nearest_config` to its relative path, so a scan from `src/` never passes for
 an empty repo. Otherwise `nearest_config` is null.
 
-**PStack and verification skills.** `verification/agent_workflow` adopts `pstack-verification-loop`. The `verification`
+**PStack and verification skills.** `verification/agent_workflow`, an optional area, adopts `pstack-verification-loop`. The `verification`
 facts list the repo's own skills by folder name across its skill folders (`skills/`, `.agents/skills/`, `.claude/skills/`,
 `.cursor/skills/` and the rest): `repo_verify_skills` (`verify-*`, `verification*`, `*-verification*`),
 `repo_formal_verify_skills` (`formal-verify*`, `*formal-verification*`, `model-check` or `model-check-*`, `verify-<topic>-formal`) and `repo_pstack_skills` (PStack's own six,
@@ -572,9 +589,9 @@ sentence that starts `Direction:` and gives the date it was checked. `--json` pr
 
 `eng catalogue` prints all three domains, or one domain (`stack`, `verification`, `delivery`), or one area, bare or as `domain/area`. Each area
 shows its question; each option shows its id, state, `when`, `why` and pointers. `--json` prints the same graph as one
-document. An unknown domain or area is a usage error that lists both, and exits 2. Read it widest first: `eng scan`,
-then `--areas` or `--find <topic>`, then `--summary`, then `eng catalogue <domain/area>` for the areas in play, then
-one option in full for its contract and traps. Each view stays small however many options the catalogue holds.
+document. An unknown domain or area is a usage error that lists both, and exits 2. Start from `eng scan --context`, which
+holds the picks that fit the repo, then pull `--traps` and `--guide` for the options in play. `--areas`, `--find` and
+`--summary` browse the whole catalogue.
 
 - **`--areas`** prints one line per area under a line per domain,
   `<domain>/<area> — <question> (<n> default, <n> proven, <n> experimental, <n> superseded, <n> rejected)`, zero counts
@@ -589,8 +606,11 @@ one option in full for its contract and traps. Each view stays small however man
   the area has no default (an area with neither gets `<domain>/<area> (no default yet)`). Experimental, superseded and
   rejected options are left out, and its last line says so and names the drill-downs that list them. `--summary --all`
   prints the full line for every option instead. Why this cut: see [Option states](#option-states-and-the-agent-first-scorecard).
+- **`--guide`** prints, for each area or option named, its `why`, `guide`, `contract` and pointers; **`--traps`** prints
+  only its traps and advisories. Each takes any number of areas and options in one call and no whole domain. An area gives
+  its default and proven options; an option named in full is shown in any state. `--json` prints `{version, options}`.
 - Targets narrow `--areas`, `--find` and `--summary` the way they narrow the listing. `--areas`, `--find`, `--summary`,
-  `--failures` and an option lookup are exclusive; `--json` goes with any of them but `--summary`; `--all` goes only
+  `--failures`, `--guide`, `--traps` and an option lookup are exclusive; `--json` goes with any of them but `--summary`; `--all` goes only
   with `--summary`. A broken combination is a one-line usage error, exit 2.
 
 **Optional areas.** An area with `optional: true` is workload-scoped: most repos never need it (an analytics store,
@@ -630,7 +650,7 @@ the daily drift check watches). The one-option view prints them; the listings an
 urgent fix, such as a security advisory or a bug that hides a warning, ships as soon as its checks are green. Other
 user-visible work ships when it is done, bundled only with work already in flight that shares a real fixed cost.
 
-**Failure modes.** `eng catalogue --failures` prints `standard/failure-modes.yml`, the registry of ways coding agents
+**Failure modes.** `eng catalogue --failures` prints `standard/failure-modes.json`, the registry of ways coding agents
 degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-case, unique), one line each for the
 `failure`, the `sensor` that catches it mechanically and the prose `guide` to use until a sensor exists (and how to
 promote it out of prose), `covered_by` (the `<domain>/<area>/<option>` ids that cover it), `sources` (https URLs) and
@@ -647,17 +667,36 @@ as a release. The `eng` CLI never reads the watch.
 
 It reads the bundled `standard/` folder and nothing in the repo.
 
-**Layout and schemas.** Each domain is a folder, `standard/<domain>/`: `_domain.yml` lists its areas in the order every
-listing prints them, and each area is its own file, `standard/<domain>/<area>.yml` (`standard/stack/data.yml`). The
-failure-mode registry stays at `standard/failure-modes.yml`. `schemas/` holds a JSON Schema for each of these files and
-for a repo's `eng.config.yml`. Each standard file names its schema on its first line
-(`# yaml-language-server: $schema=...`), so an editor with the YAML language server, or an agent, sees a wrong field as
-it types. In a repo, add the same line atop `eng.config.yml`, pointing at `schemas/eng-config.schema.json` in the
+**Layout and schemas.** Each domain is a folder, `standard/<domain>/`: `_domain.json` lists its areas in the order every
+listing prints them, and each area is its own file, `standard/<domain>/<area>.json` (`standard/stack/data.json`), one
+question with its options. An area with `multi: true` is a checklist: a repo records every option it runs as
+`choices: [...]`, not one `choice`. The failure-mode registry is `standard/failure-modes.json`. Up to 0.68 these files were
+YAML. `schemas/` holds a JSON Schema for each of them and for a repo's `eng.config.yml`. Each standard file names its
+schema in its first key (`$schema`), so an editor, or an agent, sees a wrong field as it types. In a repo, add
+`# yaml-language-server: $schema=...` atop `eng.config.yml`, pointing at `schemas/eng-config.schema.json` in the
 installed release (`~/.local/lib/eng-standard/<version>/schemas/eng-config.schema.json`). It knows every area id and
 the option ids each area takes, and wants a reason on every record. The schemas carry ids, states, epochs and the
-checklist flag, never catalogue prose, and `node scripts/schemas.mjs --write` rebuilds them; `npm test` fails while
-they differ from the catalogue. The CLI stays the authority: it checks what a schema cannot, such as an area file's
-name and folder, and how many shifts an epoch needs.
+checklist flag, never catalogue prose. The CLI stays the authority: it checks what a schema cannot, such as an area
+file's name and folder, and how many shifts an epoch needs.
+
+**What a command reads.** `standard/signals.txt` says which area files to open, so a command costs what the repo needs and
+not what the catalogue holds. It is sorted plain text, one `<key><tab><value>` per line, so any language can find a key by
+binary search:
+
+| Key | Value | For |
+|---|---|---|
+| `area:<id>` | its place in catalogue order, a tab, then `<domain>/<id>` | finding an area's file by its id |
+| `asked` | `<domain>/<id>` | the areas `eng scan` asks every repo about (not optional) |
+| `advisory:<npm package>` | `<domain>/<id>` | the areas with an advisory for that package |
+| `gain:<npm package>` | `<domain>/<id>` | the areas with a `gains` row for it |
+
+`eng catalogue` with an area or option opens only those files. `eng scan` opens the asked areas and the optional ones the
+files show, the record names or an installed package points to. A whole domain, a listing, `--summary` or `--find` with no area
+reads the whole catalogue. So a new area is `optional` unless every repo must answer it; `test/store.test.mjs` pins the list of asked
+areas. The catalogue needs no YAML parser: `eng` loads one only for a repo's own YAML files.
+
+After an edit to `standard/`, `node scripts/schemas.mjs --write` rebuilds `schemas/` and `signals.txt` and puts each file in
+the one form they all share (two-space JSON, each text on one line). `npm test` fails while any of them is out of step.
 
 **Paradigm shifts.** An area can carry `epoch` (a whole number, 1 when absent) and `shifts`, one per step above 1, each
 `{release, note, wakes?}`: the `X.Y.0` release that raised it, one line on what changed, and optionally the option ids

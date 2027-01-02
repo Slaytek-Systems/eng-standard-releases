@@ -12,16 +12,16 @@
 
 ## Review a repo
 
-1. From the target repo root, run `eng scan`, then `eng catalogue --areas` or `eng catalogue --find <topic>`, then `eng catalogue --summary` (one line per default option with its `when`, and proven ones by id; experimental, superseded and rejected ones are in `eng catalogue <domain>/<area>`, `--find` and `--summary --all`). Read the skill named on the `mechanic:` line when present.
-2. Run `eng catalogue <domain/area>` for the areas in play. For each relevant choice, run `eng catalogue <domain>/<area>/<option>` for its contract and traps. Check the installed release, read its guide and follow the upstream links. If the docs disagree with the installed release, follow the installed release and report the gap.
+1. From the target repo root, run `eng scan --context`: the repo's facts, the questions, and each default pick that fits with its `when`. Read the skill named on the `mechanic:` line when present. `eng catalogue --areas`, `--find <topic>` and `--summary` browse the rest.
+2. Run the command on the scan's `traps:` line, and `eng catalogue <area or option> ... --guide` for the choices in play. Check the installed release, read its guide and follow the upstream links. If the docs disagree with the installed release, follow the installed release and report the gap.
 3. Inspect source and tests. Use `eng catalogue --failures` to identify missing checks. A quiet scan proves nothing about runtime behavior.
 4. Cite files and lines, explain the consequence and propose a way to verify each recommendation. Keep the repo read-only until the owner approves changes.
 
 ## Catalogue sources
 
-- [Stack](standard/stack/) — What to build with. One file per area, listed in `standard/stack/_domain.yml`.
-- [Verification](standard/verification/) — How to catch regressions. One file per area, listed in `standard/verification/_domain.yml`.
-- [Delivery](standard/delivery/) — How changes reach production. One file per area, listed in `standard/delivery/_domain.yml`.
-- [Failure modes](standard/failure-modes.yml) — Common agent mistakes and what catches them.
+- [Stack](standard/stack/) — What to build with. One file per area, listed in `standard/stack/_domain.json`.
+- [Verification](standard/verification/) — How to catch regressions. One file per area, listed in `standard/verification/_domain.json`.
+- [Delivery](standard/delivery/) — How changes reach production. One file per area, listed in `standard/delivery/_domain.json`.
+- [Failure modes](standard/failure-modes.json) — Common agent mistakes and what catches them.
 
 Published by [Slaytek Systems](https://github.com/Slaytek-Systems) under the [MIT license](LICENSE).

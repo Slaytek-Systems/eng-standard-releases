@@ -463,18 +463,20 @@ export const MAX_LOGGED_ARGS = 4000;
 // it writes with `dd` in one non-blocking write: a full FIFO or one with no reader fails at once, never hangs the
 // agent's command. A plain log file is appended to. When the write fails, the shim reports the call on stderr.
 // eng answers 0, or 2 for a usage error (lib/cli.mjs). On any other status the shim asks for `eng --version`, which loads
-// every module eng has and reads no repo, from / and without the agent's NODE_OPTIONS. When that fails too, eng could not
-// run (a package that does not load, no Node, no eng.mjs), and the status is logged with a `!`.
+// every module of eng's own and reads no repo, then for the yaml package a scan loads, from / and without the agent's
+// NODE_OPTIONS. When either fails too, eng could not run (a package that does not load, no Node, no eng.mjs), and the
+// status is logged with a `!`.
 export function shimScript(log, fifo) {
   const write = fifo
     ? `dd of=${JSON.stringify(fifo)} oflag=nonblock conv=nocreat,notrunc bs=4096 count=1 iflag=fullblock status=none 2>/dev/null`
     : `cat 2>/dev/null >> ${JSON.stringify(log)}`;
-  const eng = `${JSON.stringify(fs.realpathSync(process.execPath))} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))}`;
+  const node = JSON.stringify(fs.realpathSync(process.execPath)), eng = `${node} ${JSON.stringify(path.join(REPO, 'bin', 'eng.mjs'))}`;
+  const probe = `cd / && export NODE_OPTIONS= && ${eng} --version && ${node} --input-type=module -e 'import(process.argv[1]).then(m => m.loadYaml())' ${JSON.stringify(path.join(REPO, 'lib', 'yaml.mjs'))}`;
   return `#!/bin/sh
 ${eng} "$@"
 status=$?
 broken=
-case $status in 0|2) ;; *) (cd / && NODE_OPTIONS= ${eng} --version) >/dev/null 2>&1 || broken=! ;; esac
+case $status in 0|2) ;; *) (${probe}) >/dev/null 2>&1 || broken=! ;; esac
 clip=+
 n=$(printf '%s' "$*" | wc -c) && [ "$n" -le ${MAX_LOGGED_ARGS} ] 2>/dev/null && clip=
 clip=$broken$clip
@@ -554,7 +556,7 @@ function preflight(run, where) {
     const r = run('eng', args);
     if (!r.error && r.status === 0) return [];
     const lines = (r.stderr ?? '').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith(SHIM_MARK));
-    return [`eng ${args.join(' ')}: ${r.error?.message ?? `exit ${r.status}`}${lines.length ? `, ${lines.find(l => /Error\b/.test(l)) ?? lines.at(-1)}` : ''}`];
+    return [`eng ${args.join(' ')}: ${r.error?.message ?? `exit ${r.status}`}${lines.length ? `, ${lines.find(l => /^\w*Error\b.*: /.test(l)) ?? lines.at(-1)}` : ''}`];
   });
   if (!failed.length) return;
   const modules = path.join(REPO, 'node_modules');

@@ -69,11 +69,11 @@ test('no doc or code names the old repo owner (moved to Slaytek-Systems, 24 Oct 
 
 // 0.55.0: catalogue grew --areas, --find and --all. Its help names every flag the command accepts and says which
 // combine, and a doc that shows `eng catalogue --<flag>` names a real one.
-const CATALOGUE_FLAGS = ['--json', '--areas', '--find', '--summary', '--all', '--failures'];
+const CATALOGUE_FLAGS = ['--json', '--areas', '--find', '--summary', '--all', '--guide', '--traps', '--failures'];
 test('eng catalogue --help names every catalogue flag and its exclusivity, and docs name only real catalogue flags', () => {
   const catalogueHelp = spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), 'catalogue', '--help'], { encoding: 'utf8' }).stdout;
   for (const flag of CATALOGUE_FLAGS) assert.ok(catalogueHelp.includes(flag), `${flag} in eng catalogue --help`);
-  assert.match(catalogueHelp, /--areas, --find, --summary, --failures and an option lookup are exclusive/);
+  assert.match(catalogueHelp, /--areas, --find, --summary, --guide, --traps, --failures and an option lookup are exclusive/);
   assert.match(catalogueHelp, /--json goes with any of them but --summary/);
   assert.match(catalogueHelp, /--all goes only with --summary/);
   const bad = [];

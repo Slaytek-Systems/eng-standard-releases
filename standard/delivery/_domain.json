@@ -1,0 +1,20 @@
+{
+  "$schema": "../../schemas/standard-domain.schema.json",
+  "version": 1,
+  "domain": "delivery",
+  "areas": [
+    "ci_gate",
+    "ci_runners",
+    "environments",
+    "observability",
+    "notifications",
+    "product_analytics",
+    "feature_flags",
+    "release_cutting",
+    "review_triage",
+    "delivery_roles",
+    "pre_prod_gates",
+    "reversibility",
+    "upstream_brain"
+  ]
+}

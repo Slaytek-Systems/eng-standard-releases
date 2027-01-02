@@ -1,0 +1,168 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "stack",
+  "area": "web_ui",
+  "question": "Which web UI stack should this repo use?",
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.67.0",
+      "note": "`sveltekit` is now a default beside `react-vite-tanstack`: an app already on SvelteKit stays on it, and a new embed, small owned app or app with a tight JS budget starts there, so a repo that recorded `react-vite-tanstack` before building on React checks whether `sveltekit` now fits.",
+      "wakes": [
+        "react-vite-tanstack"
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "react-vite-tanstack",
+      "name": "React 19 + Compiler on Vite+ and TanStack (Router, Query, Start 1.0); Tailwind v4 tokens; Base UI behind a repo-owned components/ui; Effect UI is a pilot.",
+      "state": "default",
+      "when": "A new JS/TS product web app with interactive workflows that is not an embed, small owned app or tight-JS-budget app; or an app already on React.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "React 19 with the Compiler removes most hand-written memoization, and Base UI gives unstyled, accessible primitives the repo owns behind components/ui. Vite+ runs dev, build, test and lint from one toolchain, and TanStack gives typed routing and server-state caching. When the app needs server rendering or server code beside its routes, TanStack Start (stable since 1.0 on 13 Oct 2026) adds them through explicit functions, `createServerFn` for code that runs only on the server and `createIsomorphicFn` for code with a client and a server form, so where each line runs is visible in the code; its React Server Components support is experimental and opt-in. New product apps start here rather than on `sveltekit`, the other app default, because Oxlint reads the whole of a React `.tsx` file, while it lints only the `<script>` block of a `.svelte` file, never its template, and Oxlint's JS plugins, which carry the repo's own lint rules, do not run on Svelte files yet.",
+      "how": {
+        "guide": "Base UI ships its docs as Markdown in `node_modules/@base-ui/react/docs/`, and `npx @tanstack/intent@latest list` lists the agent skills that installed TanStack packages ship.",
+        "contract": "Wire the React Compiler, TanStack Router and Query, Tailwind v4 and a repo-owned `components/ui` over Base UI into the Vite+ build; for example, the compiler through `reactCompilerPreset()` with `@rolldown/plugin-babel`, routes through `@tanstack/router-plugin`, and styles through `@tailwindcss/vite`.",
+        "traps": [
+          "`@vitejs/plugin-react` 6 has no `babel` option and ignores one at runtime, and TypeScript catches it only in some shapes of config, so do not rely on the type check. Add the compiler as `babel({ presets: [reactCompilerPreset()] })` from `@rolldown/plugin-babel`, with `@babel/core` and `babel-plugin-react-compiler` installed.",
+          "`react({ compiler: true })` (plugin-react 6.1+) runs Oxc's Rust port of the compiler instead, and both call it experimental; plugin-react 6.3.1 accepts `oxc-transform-react` only below 0.157.0 while npm's latest is 0.163.0, so a bare install lands outside the supported range. Keep the Babel preset unless a trial pins `oxc-transform-react` inside the peer range.",
+          "TanStack Start 1.x needs Vite 8 when built with Vite, and its 1.0 rename turned `.inputValidator()` into `.validator()` on server functions, so release-candidate code from memory does not compile.",
+          "Tailwind v4 no longer detects a JavaScript `tailwind.config.js`; load a legacy one with `@config` in the CSS, and drop `corePlugins`, `safelist` and `separator`, which v4 does not support.",
+          "Base UI 1.x composes with a `render` prop, not Radix's `asChild`: the rendered component must forward `ref` and spread every prop, a part that defaults to a native button needs `nativeButton={false}` when it renders another element, and state attributes vary by part (`data-open`, `data-popup-open` and others, never Radix's `data-state`), so read the part's own docs.",
+          "TanStack Router treats preloaded route data as fresh for 30 seconds (`defaultPreloadStaleTime`); when TanStack Query owns the cache, set it to `0` so Query decides freshness."
+        ],
+        "verified_on": "2026-12-20"
+      },
+      "gains": [
+        {
+          "package": "tailwindcss",
+          "since": "4.0.0",
+          "gain": "New engine; in Tailwind's own benchmark against v3.4, full rebuilds are over 3.5x faster and incremental builds over 8x.",
+          "source": "https://tailwindcss.com/blog/tailwindcss-v4"
+        }
+      ],
+      "signal": {
+        "source": "Layer 1 decision (27 Nov 2026); 20 Dec 2026: TanStack Start 1.0 docs, plugin-react 6.3.1 README, Oxc React Compiler docs. Direction: on staging in one app, not yet in production (checked 23 Dec 2026)"
+      },
+      "pointers": {
+        "docs": [
+          "https://react.dev/",
+          "https://react.dev/learn/react-compiler/installation",
+          "https://tailwindcss.com/docs/installation/using-vite",
+          "https://tailwindcss.com/docs/theme",
+          "https://tailwindcss.com/docs/upgrade-guide",
+          "https://base-ui.com/",
+          "https://base-ui.com/react/handbook/composition",
+          "https://tanstack.com/router/latest/docs/installation/with-vite",
+          "https://tanstack.com/router/latest/docs/guide/preloading",
+          "https://tanstack.com/blog/tanstack-start-1-0",
+          "https://tanstack.com/start/latest/docs/framework/react/guide/server-functions",
+          "https://tanstack.com/start/latest/docs/framework/react/guide/environment-functions",
+          "https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md",
+          "https://oxc.rs/docs/guide/usage/transformer/react-compiler",
+          "https://good-css.com/"
+        ],
+        "llms_txt": [
+          "https://react.dev/llms.txt",
+          "https://base-ui.com/llms.txt",
+          "https://tanstack.com/router/latest/llms.txt",
+          "https://tanstack.com/query/latest/llms.txt"
+        ],
+        "skill": [
+          "https://github.com/TanStack/router/tree/main/packages/router-core/skills"
+        ],
+        "tooling": [
+          "https://viteplus.dev/",
+          "https://voidzero.dev/",
+          "https://tanstack.com/"
+        ]
+      },
+      "recheck_when": "Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts, or the web_ui/effect-ui head-to-head picks Effect UI."
+    },
+    {
+      "id": "astro",
+      "name": "Astro, with islands for the interactive pieces.",
+      "state": "default",
+      "when": "Static or content-first marketing site.",
+      "why": "Astro can generate static HTML and hydrate only the interactive islands. The rest of the page requires no client JavaScript. Content collection schemas validate entry data during the build, and islands can reuse React components from the product.",
+      "signal": {
+        "source": "Layer 5 hosting decision (27 Nov 2026): marketing/Astro on Cloudflare static assets"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.astro.build/",
+          "https://docs.astro.build/en/concepts/islands/",
+          "https://docs.astro.build/en/guides/content-collections/",
+          "https://good-css.com/"
+        ],
+        "tooling": "https://astro.build/"
+      },
+      "recheck_when": "A site needs app-level interactivity or per-request data on every page; then the web app pick applies and Astro keeps only its content pages."
+    },
+    {
+      "id": "sveltekit",
+      "name": "SvelteKit",
+      "state": "default",
+      "when": "An app already on SvelteKit that is not being rebuilt, or a new embed, small owned app or app with a tight JS budget.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Svelte 5 compiles components to small JavaScript with no virtual DOM runtime, which helps embeds, tight JS budgets and small owned apps, and an app that already works on it gains nothing from a port. Its limit is lint coverage: Oxlint lints only the `<script>` block of a `.svelte` file, never its template, and Oxlint's JS plugins, which carry the repo's own lint rules, do not run on Svelte files yet, so a new larger product app starts on `react-vite-tanstack`.",
+      "signal": {
+        "source": "Layer 1 decision (27 Nov 2026); Matt, 23 Dec 2026: default; in the code of six Slaytek production repos (checked 23 Dec 2026)"
+      },
+      "pointers": {
+        "docs": "https://svelte.dev/docs/kit",
+        "skill": "https://github.com/sveltejs/ai-tools/tree/main/tools/skills"
+      },
+      "recheck_when": "Oxlint JS plugins run on Svelte files and type-aware rules run on `.svelte` scripts."
+    },
+    {
+      "id": "effect-ui",
+      "name": "Effect UI (effect/ui, on npm in effect 4.2.1)",
+      "state": "experimental",
+      "when": "One internal greenfield build, head-to-head with the default.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Effect UI would put UI state on the same Effect model as the backend, with an Elm-style state machine, Story and Scene Command tests, and MCP devtools an agent can drive. Not enough evidence yet to make it a default: it needs one real greenfield build compared head-to-head with the React default.",
+      "signal": {
+        "source": "Layer 1 decision (27 Nov 2026); effect 4.2.1 released on npm (6 Dec 2026); effectcn at 0.0.0 on pkg.pr.new snapshots (8 Dec 2026); Effect-TS/ui archived, `effect/ui` modules marked @stability experimental (verified 9 Dec 2026)"
+      },
+      "pointers": {
+        "docs": "https://ui.effect.website/",
+        "tooling": [
+          "https://github.com/Effect-TS/effect/tree/main/packages/effect/src/ui",
+          "https://github.com/Effect-TS/effect/releases"
+        ],
+        "muse": "https://github.com/Effect-TS/effectcn"
+      },
+      "recheck_when": "Effect UI leaves @stability experimental."
+    },
+    {
+      "id": "ui-sdk-behaviors",
+      "name": "UI SDK (@ui-sdk/core): zero-dep headless WAI-ARIA behaviors with APG tests and an agent snapshot of state and actions",
+      "state": "experimental",
+      "when": "Custom interactive behaviors Base UI does not cover, or one headless behavior layer across multiple UI frameworks.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "`@ui-sdk/core` builds components from small tested behaviors (focus, keyboard navigation, selection, popups, typeahead, drag and drop) with no runtime dependencies, and React, Vue, Svelte, Solid, Angular and Web Components bindings render the same behavior. `@ui-sdk/core/testing` checks a rendered widget against its WAI-ARIA Authoring Practices pattern (roles, names, states and keys), and `@ui-sdk/core/agent` gives an agent a snapshot of the page's components, their state and the actions it can call, instead of driving the page through browser tools. It is not the default: it overlaps Base UI, so adopting both gives a repo two primitive layers, and it is a Vercel Labs beta (0.1.0-beta.24) whose APIs may still change.",
+      "signal": {
+        "source": "Verified 9 Dec 2026: vercel-labs/ui (Apache-2.0), @ui-sdk/core 0.1.0-beta.24 with no runtime dependencies"
+      },
+      "pointers": {
+        "docs": [
+          "https://ui-sdk.dev/docs",
+          "https://ui-sdk.dev/docs/agents"
+        ],
+        "tooling": "https://github.com/vercel-labs/ui"
+      },
+      "recheck_when": "@ui-sdk/core leaves beta, or a real repo proves it alongside or in place of Base UI."
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { CARRY_OVER, scan, summary } from '../lib/scan.mjs';
+import { CARRY_OVER, DROPPED_KEYS, scan, summary } from '../lib/scan.mjs';
 import { advisoryRows, compareVersions, loadCatalogue, parseDomain } from '../lib/catalogue.mjs';
 import { engIn } from './support/eng-cli.mjs';
 import { memfs } from './support/memfs.mjs';
@@ -330,7 +330,7 @@ const NO_ROW = {
 };
 test('every GHSA id standard/ names has a row or a stated reason', () => {
   const rows = new Set(ROWS.map(row => row.id)), named = new Set();
-  for (const file of fs.readdirSync(path.join(ROOT, 'standard'), { recursive: true }).filter(f => f.endsWith('.yml')))
+  for (const file of fs.readdirSync(path.join(ROOT, 'standard'), { recursive: true }).filter(f => f.endsWith('.json')))
     for (const [id] of fs.readFileSync(path.join(ROOT, 'standard', file), 'utf8').matchAll(/GHSA(?:-[0-9a-z]{4}){3}/g)) named.add(id);
   assert.ok(named.size >= 10);
   assert.deepEqual([...named].filter(id => !rows.has(id) && !Object.hasOwn(NO_ROW, id)), [], 'add an advisories: row to the option, or a reason to NO_ROW');
@@ -406,7 +406,27 @@ const SHIPPED = `
 test('a release that retires, splits or renames an area ships its carry-over map', () => {
   const live = CATALOGUE.areas.map(area => area.id);
   assert.deepEqual(live.filter(id => !SHIPPED.includes(id)), [], 'a new area: add it to SHIPPED');
-  assert.deepEqual(SHIPPED.filter(id => !live.includes(id)).sort(), Object.keys(CARRY_OVER).sort(), 'a key that is gone needs an entry in RENAMED_AREAS, FOLDED_AREAS or SPLIT_AREAS');
+  assert.deepEqual(SHIPPED.filter(id => !live.includes(id)).sort(), Object.keys(CARRY_OVER).sort(), 'a key that is gone needs an entry in RENAMED_AREAS, FOLDED_AREAS, SPLIT_AREAS or DROPPED_AREAS');
   for (const [key, into] of Object.entries(CARRY_OVER))
-    assert.ok(into.length && into.every(id => live.includes(id)), `${key} goes to live areas: ${into}`);
+    assert.ok((into.length > 0) !== DROPPED_KEYS.includes(key) && into.every(id => live.includes(id)), `${key} goes to live areas, or is dropped: ${into}`);
+});
+
+// 0.69.0 dropped stack/install_shape. Every existing record there, in any shape, stays quiet: no question, one line.
+test('any record under a dropped area key raises nothing and is listed to delete', () => {
+  for (const [record, answer] of [
+    ['    choice: one-standard-machine-tool\n    reason: "synthetic"\n', 'one-standard-machine-tool'],
+    ['    choice: not-applicable\n    reason: "synthetic"\n', 'not-applicable'],
+    ['    choice: outside-catalogue\n    using: "SyntheticTool"\n    reason: "synthetic"\n', 'outside-catalogue'],
+    ['    choice: one-standard-machine-tool\n', 'one-standard-machine-tool'],
+    ['    reviewed_epoch: 9\n', null],
+  ]) {
+    const result = scan(repo({ 'eng.config.yml': `decisions:\n  install_shape:\n${record}` }), CATALOGUE);
+    const bare = scan(repo({ 'eng.config.yml': 'decisions: {}\n' }), CATALOGUE);
+    assert.deepEqual(result.questions.map(q => [q.area, q.kind]), bare.questions.map(q => [q.area, q.kind]), record);
+    assert.deepEqual(result.carried_over.map(c => [c.key, c.into]), [['install_shape', []]]);
+    if (answer) assert.equal(result.carried_over[0].answer, answer);
+    assert.match(summary(result, '.'), /^ {2}decisions\.install_shape.*: the standard no longer asks this; delete it$/m);
+  }
+  for (const text of ['one-standard-machine-tool', '[]', 'null'])
+    assert.deepEqual(scan(repo({ 'eng.config.yml': `decisions:\n  install_shape: ${text}\n` }), CATALOGUE).questions.filter(q => /install_shape/.test(JSON.stringify(q))), [], text);
 });

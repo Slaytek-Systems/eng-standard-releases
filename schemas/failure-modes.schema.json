@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "eng-standard failure modes",
-  "description": "standard/failure-modes.yml: the ways coding agents degrade a repo, each with its sensor, prose guide, covering options and sources.",
+  "description": "standard/failure-modes.json: the ways coding agents degrade a repo, each with its sensor, prose guide, covering options and sources.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,6 +9,9 @@
     "failure_modes"
   ],
   "properties": {
+    "$schema": {
+      "type": "string"
+    },
     "version": {
       "const": 1
     },
@@ -82,7 +85,6 @@
                 "stack/package_manager/pnpm-viteplus",
                 "stack/package_manager/uv",
                 "stack/package_manager/bun",
-                "stack/install_shape/one-standard-machine-tool",
                 "stack/tool_manager/mise",
                 "stack/app_config/effect-config-schema",
                 "stack/secrets/platform-native-secrets",
@@ -180,7 +182,7 @@
                 "delivery/product_analytics/umami",
                 "delivery/feature_flags/db-backed-flags",
                 "delivery/feature_flags/posthog-flags",
-                "delivery/release_cutting/changesets-semver",
+                "delivery/release_cutting/semver-tags-on-judgment",
                 "delivery/review_triage/review-triage",
                 "delivery/delivery_roles/four-role-stateless-lander",
                 "delivery/pre_prod_gates/tier-1",

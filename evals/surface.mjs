@@ -1,11 +1,11 @@
 // The model-visible surface of the evals, as one SHA-256: the mechanic skill files, what `eng catalogue --summary`,
 // `--areas` and `--failures` print, what each drill-down a scenario's golden run looks up prints, and for each scenario
-// the prompt as sent (folders as placeholders), its fixture files, obligations and what `eng scan`, with and without
-// `--leverage`, prints on the
+// the prompt as sent (folders as placeholders), its fixture files, obligations and what `eng scan`, alone and with
+// `--leverage` or `--context`, prints on the
 // fixture. A live run that passes records a receipt at evals/receipts/<hash>.json; npm test requires a
 // passing receipt for the current hash, so a change to anything an agent sees in a run needs a fresh live run, and any
-// other change needs none. The CLI output is hashed as rendered, not the YAML behind it, because the agent only ever
-// sees the rendered text (and the public export drops internal YAML keys the output never shows). Node stdlib only.
+// other change needs none. The CLI output is hashed as rendered, not the JSON behind it, because the agent only ever
+// sees the rendered text (and the public export drops internal keys the output never shows). Node stdlib only.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -61,6 +61,7 @@ export function surfaceParts() {
       parts[`scenario/${s.id}`] = sha(JSON.stringify({ id: s.id, track: s.track, prompt: agentPrompt('<repo>', '<skill>/SKILL.md', s.prompt), files, obligations }));
       parts[`scan/${s.id}`] = sha(cli(['scan'], dir, catalogue));
       parts[`leverage/${s.id}`] = sha(cli(['scan', '--leverage'], dir, catalogue));
+      parts[`context/${s.id}`] = sha(cli(['scan', '--context'], dir, catalogue));
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

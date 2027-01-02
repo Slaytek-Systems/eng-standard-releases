@@ -1,0 +1,143 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "stack",
+  "area": "language",
+  "question": "Which language should this repo use?",
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.56.0",
+      "note": "`python-stdlib` is adopted for Python CLI, automation and operations repos, so a repo that recorded Python as outside-catalogue checks whether it now fits that option.",
+      "wakes": [
+        "outside-catalogue"
+      ],
+      "applies_to": "python"
+    }
+  ],
+  "options": [
+    {
+      "id": "typescript-effect",
+      "name": "TypeScript (strict) + Effect",
+      "state": "default",
+      "when": "The work is a JS/TS app.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Expected failures stay in the `Effect` error type until handled. A boundary that requires `E = never` rejects any remaining typed failures. Structured concurrency, timeouts and `Schedule` retries replace hand-rolled timer and backoff code. Live and test `Layer`s supply external services, so tests swap services without brittle module mocks such as `vi.mock`. Effect 4.0 (30 Sep 2026) is the first major with long-term support, bug and security fixes until at least September 2029; the one `effect` package has no runtime dependencies and now holds what were platform, rpc, cluster, cli, sql, workflow and ai, and Effect's own benchmarks report a minimal bundle 5 times smaller and 86% less heap per fiber than 3.x.",
+      "how": {
+        "guide": "Read `node_modules/effect/AGENTS.md`, which the `effect` package ships and which matches `LLMS.md` at the installed release's tag (such as `effect@4.2.1`), with the examples in `node_modules/effect/ai-docs/`; Effect's own skills repository points at the same file. The Effect website has no `llms.txt`.",
+        "contract": "Write inline code in `Effect.gen` and reusable functions with `Effect.fn`; define expected failures as `Schema.TaggedError`; define a service as a class extending `Context.Service` with its `Layer`, and acquire resources with `Effect.acquireRelease`; run the program once at its entrypoint with `NodeRuntime.runMain`, building that Effect with `Layer.launch` when the app is composed as layers; and test with `@effect/vitest` `it.effect` and `TestClock`.",
+        "traps": [
+          "`effect` 4.x has no `Context.Tag` or `Effect.Service`: a service extends `Context.Service` and builds its layer with `Layer.effect`, so v3 code written from memory does not compile.",
+          "`@effect/vitest` 4.2.1 needs Vitest 5 (`>=5.0.0 <6.0.0`), and in 4.x `TestClock` is imported from `effect/testing`.",
+          "Node.js 26 before 26.15.1 (CVE-2026-143945, CVSS 9.8) can crash when `JSON.parse()`, including a framework's body parser, rejects certain deeply nested malformed JSON, and Node's security team reproduced code execution from it in a minimal HTTP app; catching the `SyntaxError` does not help. Run Node 24 LTS, or 26.15.1 or later in the 26.x line; Node 22 and 24 are not affected."
+        ],
+        "verified_on": "2026-12-20"
+      },
+      "gains": [
+        {
+          "package": "typescript",
+          "since": "7.0.2",
+          "gain": "tsc is now a native Go port; TypeScript says full builds are typically 8x to 12x faster than before.",
+          "source": "https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/"
+        },
+        {
+          "package": "effect",
+          "since": "4.0.0",
+          "gain": "Effect says 4.0 cuts the minimal bundle 5x (35.6 kB to 7.1 kB) and heap per fiber by 86% compared with 3.x.",
+          "source": "https://effect.website/blog/releases/effect/40"
+        }
+      ],
+      "signal": {
+        "source": "Layers 1-3 decisions (27 Nov 2026); 20 Dec 2026: Effect 4.0 release post and notes, effect 4.2.1 package contents"
+      },
+      "pointers": {
+        "docs": [
+          "https://www.typescriptlang.org/docs/",
+          "https://github.com/Effect-TS/effect/blob/main/migration/v3-to-v4.md",
+          "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+          "https://effect.website/blog/releases/effect/40"
+        ],
+        "llms_txt": "https://github.com/Effect-TS/effect/blob/main/LLMS.md",
+        "tooling": "https://effect.website/",
+        "skill": "https://github.com/Effect-TS/skills"
+      },
+      "recheck_when": "The work is not a JS/TS app."
+    },
+    {
+      "id": "python-stdlib",
+      "name": "Python 3.12+ standard library for CLI, automation and operations repos: zero production dependencies, with a locked dev-only toolchain",
+      "state": "default",
+      "when": "A CLI, automation or operations repo with no web UI, where Node and TypeScript are the wrong fit.",
+      "applies_to": [
+        "python"
+      ],
+      "why": "Operations scripts run on hosts where installing a runtime and its packages is itself a risk, and Python 3.12 or later is already there. Scripts that import only the standard library (`argparse`, `subprocess`, `json`, `sqlite3`, `pathlib`) run with the system interpreter and no install step, so they have no production dependency to pin, audit or patch. Linters, type checker and test runner stay in a locked dev-only environment (`stack/package_manager/uv`) that production never loads. A JS/TS app keeps `typescript-effect`.",
+      "how": {
+        "contract": "Each entry point is a `python3` script or `python3 -m` module that imports only the standard library: `argparse` for flags, `subprocess.run` with an argument list, `check=True` and a `timeout` for commands, `pathlib` for paths, `json` or `tomllib` for config and `sqlite3` for local state.",
+        "traps": [
+          "`subprocess.run` defaults to `check=False`, so a failing command returns quietly unless `check=True` is passed or `returncode` is read; with `shell=True` the caller must quote every argument, so pass a list instead.",
+          "`tomllib` (3.11+) only reads TOML, from a file opened in binary mode (`open(path, \"rb\")`); writing TOML needs a third-party package, so a stdlib-only repo writes JSON."
+        ],
+        "verified_on": "2026-12-17"
+      },
+      "signal": {
+        "source": "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+      },
+      "pointers": {
+        "docs": "https://docs.python.org/3/"
+      },
+      "recheck_when": "The repo grows a web UI or a long-running service, or needs a third-party package in production."
+    },
+    {
+      "id": "rust",
+      "name": "Rust",
+      "state": "proven",
+      "when": "The core is already Rust, or a Layer 6 surface names it (GPUI, Tauri, Ratatui).",
+      "applies_to": [
+        "rust"
+      ],
+      "why": "Rust fits a core that is already Rust, or a native surface built on a Rust toolkit, but it puts a JS/TS team on two toolchains. It is not the default: no measured build compares it with the TypeScript default for the same kind of app.",
+      "signal": {
+        "source": "Layers 1-3 decisions (27 Nov 2026)"
+      },
+      "pointers": {
+        "docs": "https://www.rust-lang.org/learn",
+        "muse": [
+          "https://www.gpui.rs/",
+          "https://tauri.app/",
+          "https://ratatui.rs/"
+        ]
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "blood",
+      "name": "Blood: a memory-safe systems language for native code and WebAssembly, with typed effects, compile-time ownership and no garbage collector.",
+      "state": "experimental",
+      "when": "A small offline CLI or agent hook runs often enough that start-up time and memory matter, it needs no cryptography, TLS or secrets, a tested fallback stays in place, and the team accepts a pre-alpha language that will change before 1.0. Not yet for a networked or general service.",
+      "applies_to": [
+        "blood"
+      ],
+      "why": "Blood is a systems language with a self-hosting compiler. Its compiler, standard library (`std/`) and first-party packages (`pkg/`) are public under the MIT license since v0.0.19 (22 Dec 2026), its first public pre-alpha release. Release archives cover macOS 15+ on arm64 and Linux x86-64 (glibc 2.27+, Clang 16+) and arm64 (glibc 2.27+, Clang 18+); Windows x86-64 is experimental, and it also compiles to WebAssembly. Three internal command-line tools were built or ported in v0.0.19 and timed against Bun, Python or Node versions of the same tool, on a busy machine (medians of alternating runs). A log summary took 2.2 ms and 1.4 MiB against Bun's 20.8 ms and 32.2 MiB. A permission check that runs on every agent tool call took 1.2 ms and 1.9 MiB against 44 ms and 15.6 MiB in Python, most of it start-up, with the same answers on 65,470 real requests. A port of this `eng` CLI scanned a small repo in 6.3 ms against 155 ms for the Node original, and 29 ms for the fastest JavaScript build of it; on a large repo it took 19.6 ms against 317 and 169 ms. It matched the original on 180 of 180 real scans and 8,123 of 8,125 made-up cases, in about twice the lines of code. These are short offline programs, so the numbers say nothing about web services or work that mostly waits on a database, and none of the three runs live yet. A function declares the services it `needs` and the errors it `fails` with, so code that may only read the disk cannot compile if it reaches for anything else, and a test swaps a service with `provide`, with no mocks. Ownership is checked at compile time, with no garbage collector and no lifetime parameters. `blood check` and `blood test` are incremental, and tests can generate input and shrink a failure to a small example. The repository also ships libraries for native UI (`ui`), SQL (`sql`, `bsqlite`, a PostgreSQL client in `pg`) and HTTP, and an agent skill at `skills/blood/SKILL.md`; each compiler archive bundles a copy matched to its version. Traps met in v0.0.19: `blood check` can pass where `blood build` fails, so build before calling a change done; there is no formatter yet; a reader that closes the pipe early (`| head -1`) kills the program with SIGPIPE unless it ignores the signal first; `Map.update_or_insert` does not run the update on a value it has just inserted, so use `Map.ensure`, then `Map.with_value_mut`; `trim` strips only ASCII spaces, and a `str` cannot hold half a surrogate pair, which JSON allows; `priv` functions share one namespace across a package's files; a copy inside a loop turns long input into seconds or gigabytes; and recursion overflows the stack at roughly 10,000 levels, so parse nested input with a list. When porting, compare bytes and exit codes with the original, test very long input, and prove the comparison can fail; for a check that guards something, have the port reviewed too, since review found crashes that 65,470 real requests had not. Use the latest release, and never one before 0.0.30: only the latest gets security fixes. In 0.0.29 and earlier, safe code could overwrite a value while a view still pointed into it (GHSA-q6xh-4cr9-gqgc). In 0.0.28 and earlier, `sql.or_all` after a tenant check could match rows outside it (GHSA-g7fm-gc7q-44g5), `pkg/tls/awslc` accepted SHA-1 and short RSA certificates (GHSA-mq3g-3x9j-x2rh, critical), and one HTTP/2 or gRPC client could exhaust a server's memory (GHSA-fh5c-w35h-j4m2). In 0.0.26 and earlier a fetched package that declares no capabilities could use yours through derived code (GHSA-cjp6-mwgm-9966, and more directly in 0.0.23 and earlier, GHSA-2vp4-jg9f-vfq2), and a small protobuf message with many map entries could stall a server until its bindings are regenerated with 0.0.27's `bproto` (GHSA-xh9g-vrx9-f333). In 0.0.23 and earlier, building an untrusted repository on macOS could load its library into the linker (GHSA-xwp3-m7f9-496g), and `blood check` accepted safe code that reads or frees memory it no longer owns (GHSA-8f2p-m5hr-pj66, GHSA-7v7q-6j9q-867j, GHSA-grfh-x6xf-757m, GHSA-g3q9-9p8c-499c, GHSA-3fm7-8g2x-5g6g). In 0.0.22 and earlier, building a cloned repository on Linux could run its author's code (GHSA-jg86-mxm3-g2xj), `blood check` could overwrite one of your own files through a link planted in `.blood/` (GHSA-hx98-jqvw-jc2w), and a fetched package could replace trusted runtime helpers and corrupt the program's memory (GHSA-6hgx-547f-566m). 0.0.23 also moves the build cache out of the checkout. It stays experimental because its own security policy draws hard limits: it is early pre-alpha with no backward compatibility before 1.0; the ownership checker still accepts some unsafe programs; its cryptography and TLS (`std.crypto`, `pkg/tls`, `pkg/jwt` and others) are unaudited, so terminate TLS in front of Blood or link an audited native library, and never use real secrets in a `--dev` build; a `.blood/` build cache that came with an untrusted repository must be deleted, not reused; untrusted keys belong in `std.SecureMap`, because `std.Map` has a predictable hash; and the archives come from a private CI and are not byte-for-byte reproducible, so check each against the release's `SHA256SUMS.txt`. Of the CLI tools written in Blood, only `bdu` runs in production, for bounded disk sizing: its release binary is pinned by SHA-256, GNU `du` is the fallback, and no shim puts it on a shared `PATH` unless a host opts in.",
+      "signal": {
+        "source": "Live check 22 Dec 2026: v0.0.19 release notes, README.md, .github/SECURITY.md and skills/blood/SKILL.md in github.com/anomalyco/blood, blood-lang.org and its llms.txt; announced 7 Nov 2026; production use of bdu recorded 16 Dec 2026; three internal CLIs built and measured on v0.0.19, 22 and 23 Dec 2026; v0.0.23 release notes and advisories read 25 Dec 2026; five high advisories fixed in 0.0.24 and SECURITY.md read 29 Dec 2026; six more high advisories, the last fixed in 0.0.27, read 31 Dec 2026; ten more advisories (two critical), the last fixed in 0.0.30, read 1 Jan 2027"
+      },
+      "pointers": {
+        "docs": [
+          "https://blood-lang.org/",
+          "https://github.com/anomalyco/blood/blob/dev/.github/SECURITY.md"
+        ],
+        "llms_txt": "https://blood-lang.org/llms.txt",
+        "skill": "https://github.com/anomalyco/blood/blob/dev/skills/blood/SKILL.md",
+        "tooling": [
+          "https://github.com/anomalyco/blood",
+          "https://github.com/anomalyco/blood/releases/tag/v0.0.19",
+          "https://github.com/anomalyco/blood/releases/tag/v0.0.30"
+        ]
+      },
+      "recheck_when": "One of the measured ports (the agent permission check or the `eng` CLI) replaces its original in daily use, or Blood ships a stable compiler (late 0.x or 1.0) with audited cryptography and TLS and no known ownership-checker gaps."
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "stack",
+  "area": "crons",
+  "question": "How should this repo schedule recurring jobs?",
+  "optional": true,
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.59.0",
+      "note": "systemd user timers are adopted for a Linux single-host server or operations repo. Every outside-catalogue record re-weighs once: one that runs user timers on its own host records `systemd-user-timers` instead, and any other scheduler stays outside-catalogue with a fresh reviewed_epoch.",
+      "wakes": [
+        "outside-catalogue"
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "cloudflare-workers-crons",
+      "name": "One Cloudflare Workers `scheduled` handler, a switch per task, with its own timeout and span.",
+      "state": "proven",
+      "when": "The app runs on Cloudflare Workers and needs platform-level prunes or periodic jobs.",
+      "why": "A `scheduled` handler runs on Cloudflare's cron triggers with no extra service, and a switch per task keeps each job isolated, so one slow prune cannot delay the others and each gets its own timeout and span. Idempotent platform prunes fit it; a per-tenant schedule does not, so that needs a Durable Object plus a queue instead of an account-level trigger. It is not the default: no app has measured overlapping runs and a missed run's recovery.",
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics (every inspected production stack uses `scheduled` crons)"
+      },
+      "pointers": {
+        "docs": "https://developers.cloudflare.com/workers/configuration/cron-triggers/",
+        "skill": "https://github.com/cloudflare/skills/tree/main/skills/cloudflare"
+      },
+      "recheck_when": "One app's cron overlap and missed-run recovery are measured."
+    },
+    {
+      "id": "convex-scheduler",
+      "name": "Convex scheduled functions and cron jobs, with the Crons component for schedules users set.",
+      "state": "default",
+      "when": "The store is Convex and a job runs on a fixed or user-set schedule.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Convex runs cron jobs declared in `convex/crons.ts` and functions scheduled from a mutation, and a function scheduled from a mutation is scheduled only if that mutation commits, so a rolled-back write never leaves a stray job. The Crons component registers schedules at runtime, so a per-user schedule needs no deploy. Cap the length of a cron string a user supplies before registering it, or offer intervals only: `@convex-dev/crons` 0.2.4 uses cron-parser 4.x, which expands an oversized string without limit (GHSA-r9w7-75q6-r884), and no fixed release of it exists yet. No extra service is needed beside the store.",
+      "signal": {
+        "source": "Research 10 Dec 2026: Convex scheduling docs and @convex-dev/crons 0.2.4; 26 Dec 2026: the cron-parser advisory and the npm dependency of 0.2.4"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.convex.dev/scheduling/cron-jobs",
+          "https://www.convex.dev/components/crons",
+          "https://github.com/advisories/GHSA-r9w7-75q6-r884"
+        ],
+        "skill": "https://github.com/convex/agent-skills/tree/main/skills/convex-crons"
+      },
+      "recheck_when": "A Convex app measures a missed or doubled scheduled run, or @convex-dev/crons ships cron-parser 5.10.1 or later."
+    },
+    {
+      "id": "systemd-user-timers",
+      "name": "systemd user timers: one `.timer` and one oneshot `.service` per job, run by the service user's own manager.",
+      "state": "default",
+      "when": "A Linux single-host server or operations repo whose jobs run on that host, not on a managed platform that has its own scheduler.",
+      "why": "A timer unit names its schedule, and its service unit names the command, so the host's own service manager runs each job with no extra daemon. `Persistent=true` runs a job missed while the host was down once the timer starts again (still after any `RandomizedDelaySec=` delay), `RandomizedDelaySec=` spreads jobs that share a schedule, and every run lands in the journal under the unit's name with its exit status. A user manager runs the jobs as the service user, so a job needs no root.",
+      "how": {
+        "contract": "Commit one `<job>.timer` and one `<job>.service` per job, with `Type=oneshot`, `OnCalendar=` and `Persistent=true`, install them into the user's systemd folder and enable the timer with `systemctl --user enable --now <job>.timer`, and enable lingering for the service user.",
+        "traps": [
+          "A user manager runs only while the user has a session, so without `loginctl enable-linger <user>` the timers stop at logout and do not start at boot.",
+          "`Persistent=` applies only to `OnCalendar=` timers; a monotonic timer such as `OnUnitActiveSec=` does not catch up after downtime.",
+          "A `Type=oneshot` service has no start timeout by default, so a hung job blocks its next run until `TimeoutStartSec=` is set; `RuntimeMaxSec=` does not apply to a oneshot service.",
+          "`AccuracySec=` defaults to one minute: systemd may elapse the timer anywhere in that window after its scheduled time so wake-ups coalesce, after any `RandomizedDelaySec=` delay, so a schedule is the earliest start, not an exact one; a job that needs exact timing does not belong on a timer."
+        ],
+        "verified_on": "2026-12-18"
+      },
+      "signal": {
+        "source": "Production use for an operations host's recurring jobs, measured 18 Dec 2026"
+      },
+      "pointers": {
+        "docs": [
+          "https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html",
+          "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html",
+          "https://man7.org/linux/man-pages/man1/loginctl.1.html"
+        ]
+      },
+      "recheck_when": "The jobs move to a managed platform, or the work spreads beyond one host."
+    }
+  ]
+}

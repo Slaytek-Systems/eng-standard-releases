@@ -399,8 +399,8 @@ test('a release alone does not move the surface hash, and any other change to th
 test('the surface hash moves with what an agent sees and nothing else, and receipts carry no machine path', () => {
   const parts = surface();
   assert.ok(['skill/SKILL.md', 'skill/brownfield.md', 'skill/greenfield.md', 'cli/catalogue --summary', 'cli/catalogue --failures', 'cli/catalogue --areas'].every(p => p in parts));
-  for (const s of SCENARIOS) assert.ok(parts[`scenario/${s.id}`] && parts[`scan/${s.id}`] && parts[`leverage/${s.id}`], s.id);
-  for (const call of ['catalogue stack/secrets/varlock', 'catalogue verification/verification/e2e-runner', 'catalogue verification/boundaries', 'catalogue stack/language'])
+  for (const s of SCENARIOS) assert.ok(parts[`scenario/${s.id}`] && parts[`scan/${s.id}`] && parts[`leverage/${s.id}`] && parts[`context/${s.id}`], s.id);
+  for (const call of SCENARIOS.flatMap(s => s.goldenCalls ?? []).filter(c => c.startsWith('catalogue ')))
     assert.ok(parts[`cli/${call}`], `the ${call} drill-down a scenario looks up is hashed`);
   assert.notEqual(surfaceHash({ ...parts, 'skill/SKILL.md': 'other' }), surfaceHash(parts));
   const results = SCENARIOS.map(s => liveResult(s, { engCalls: [{ args: 'scan /tmp/w-AbC123/repo' }], root: '/tmp/w-AbC123',
@@ -833,7 +833,7 @@ test('a live run refuses before any model call when eng cannot run in the jail, 
     fs.rmSync(box.base, { recursive: true, force: true });
     if (!link) continue;
     assert.deepEqual([ran.code, ran.log], [1, []]);
-    assert.match(ran.error.join('\n'), /^eval-mechanic: refused: eng does not run inside the bwrap jail, so no agent was started: eng scan: exit 1, .*'yaml'.*; eng catalogue --summary: exit 1, /);
+    assert.match(ran.error.join('\n'), /^eval-mechanic: refused: eng does not run inside the bwrap jail, so no agent was started: eng scan: exit 1, .*'yaml'/);
     assert.ok(ran.error[0].includes(`node_modules is a symlink to ${fs.realpathSync(path.join(REPO, 'node_modules'))}, outside this repo`), ran.error[0]);
   }
 });
