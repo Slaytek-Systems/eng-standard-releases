@@ -33,7 +33,42 @@ test('--here drops an advisory and its trap once the fix is installed, keeps the
   // A trap with no applies entry always prints, and so does one whose clean-up outlives the upgrade.
   const named = (full.how.applies ?? []).map(entry => entry.trap);
   for (const text of full.how.traps.filter(t => !named.some(words => t.includes(words)))) assert.ok(fixed.options[0].traps.includes(text));
-  assert.ok(named.every(words => !words.includes('GHSA-q747-mqgr-4gh7')));
+  const kept = fixed.options[0].traps;
+  assert.ok(kept.some(text => text.includes('clear every saved number whose `phoneNumberVerified` is not true')));
+  assert.ok(!kept.some(text => text.includes('GHSA-q747-mqgr-4gh7')));
+  // An expo app keeps the trap that tells it to rotate its secret, whatever version it runs now.
+  assert.ok(here(npm({ 'better-auth': '1.7.32', '@better-auth/expo': '1.7.32' }), AUTH).options[0].traps.some(text => text.includes('rotate the application secret')));
+});
+
+test('--here drops a Node.js or Bun trap only when every version the files state rules it out', () => {
+  const NODE = 'stack/language/typescript-effect', BUN = 'stack/package_manager/bun';
+  const node = files => here({ 'package.json': {}, ...files }, NODE).options[0].traps.some(text => text.includes('CVE-2026-143945'));
+  const engines = range => ({ 'package.json': { engines: { node: range } } });
+  const ci = line => ({ '.github/workflows/ci.yml': `on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/setup-node@v6\n        with:\n          ${line}\n` });
+  for (const range of ['>=24.8.0 <25', '^22.23.4 || ^24.22.1', '24', '24.x', '~24.1', '>=26.15.1 <27', '<26', '<=25']) assert.equal(node(engines(range)), false, range);
+  for (const range of ['>=22.18.0', '26', '^26.1.0', '>=20', '*', 'lts/*', '22 - 26', '>24', '<=26', '^22 || >=24', '26.15.1-rc.1', '']) assert.equal(node(engines(range)), true, range);
+  assert.equal(node({}), true);
+  const pinned = engines('^24.1.0');
+  for (const [files, kept] of [[{ '.nvmrc': 'v24.1.0\n' }, false], [{ '.nvmrc': 'lts/*' }, true], [{ '.node-version': '26.1.0' }, true], [{ '.tool-versions': 'nodejs 24.1.0 26.2.0\n' }, true], [{ '.tool-versions': 'nodejs 24.1.0 # ok\n' }, false],
+    [{ 'mise.toml': '[tools]\nnode = "24"\n' }, false], [{ 'mise.toml': '[tools]\nnode = ["24", "26"]\n' }, true], [{ 'api/Dockerfile': 'FROM --platform=linux/amd64 node:24-slim AS base\nFROM base\n' }, false],
+    [{ 'api/Dockerfile': 'FROM docker.io/library/node:26.3-alpine\n' }, true], [{ 'api/Dockerfile': 'FROM node@sha256:abc\n' }, true], [{ 'api/Dockerfile': 'FROM node:${V}\n' }, true], [{ 'api/package.json': { engines: { node: '>=18' } } }, true],
+    [ci("node-version: '24' # LTS"), false], [ci('node-version: ${{ matrix.node }}'), true], [ci('node-version: [24, 26]'), true], [ci('node-version-file: .nvmrc'), false]]) assert.equal(node({ ...pinned, ...files }), kept, JSON.stringify(files));
+  const bun = (version, files = {}) => here({ 'package.json': { packageManager: `bun@${version}` }, 'bun.lock': '{ "packages": {} }', ...files }, BUN).options[0];
+  const old = bun('1.4.3'), now = bun('1.4.5');
+  assert.equal(old.advisories.length, optionAt(BUN).advisories.length);
+  assert.deepEqual(now.advisories, []);
+  assert.deepEqual([old, now].map(entry => entry.traps.some(text => text.startsWith('Never run Bun older'))), [true, false]);
+  assert.ok(now.traps.some(text => text.startsWith('Upgrading Bun does not fix a program it already built')));
+  assert.ok(bun('1.4.5', { Dockerfile: 'FROM oven/bun:1.4.3-slim AS bun\n' }).advisories.length);
+  assert.ok(bun('1.4.5', ci('bun-version: latest')).advisories.length);
+  assert.ok(bun('1.4.5', { '.bun-version': '1.4.2' }).advisories.length);
+});
+
+test('in a subfolder, the version the git root states counts too', () => {
+  const out = [], files = { '/r/.git': { dir: true }, '/r/.git/HEAD': 'ref: refs/heads/main\n', '/r/.nvmrc': '26.1.0', '/r/app/package.json': JSON.stringify({ engines: { node: '^24.1.0' } }) };
+  const run = io => { out.length = 0; assert.equal(main(['catalogue', 'stack/language/typescript-effect', '--traps', '--here'], { cwd: '/r/app', home: '/home/none', now: new Date(2027, 0, 2), io, out: text => out.push(text), err: text => out.push(text) }), 0, out.join()); return out.join('\n').includes('CVE-2026-143945'); };
+  assert.equal(run(memfs(files)), true);
+  assert.equal(run(memfs({ ...files, '/r/.nvmrc': '24.1.0' })), false);
 });
 
 test('--here keeps a trap about another tool only where the repo has that tool', () => {
@@ -95,6 +130,15 @@ test('a Bun repo is offered Bun supply-chain settings and not pnpm\'s, a pnpm re
   assert.deepEqual(offered({ 'package.json': pkg, 'pnpm-lock.yaml': '' }), ['pnpm-supply-chain-defaults']);
   assert.deepEqual(offered({ 'package.json': pkg, 'package-lock.json': {} }), ['pnpm-supply-chain-defaults']);
   assert.deepEqual(offered({ 'package.json': pkg }), ['pnpm-supply-chain-defaults', 'bun-supply-chain-defaults']);
+  // All three settings name the option, whichever audit tool runs beside them; two of the three do not, nor does a record.
+  const ci = run => ({ '.github/workflows/ci.yml': JSON.stringify({ on: 'push', jobs: { t: { 'runs-on': 'ubuntu-latest', steps: [{ run }] } } }) });
+  const set = { 'package.json': { ...pkg, trustedDependencies: [] }, 'bun.lock': '{}', 'bunfig.toml': '[install]\nminimumReleaseAge = 259200 # 3 days\n', ...ci('bun install --frozen-lockfile && osv-scanner scan -r .') };
+  const detected = files => JSON.parse(ok(files, 'scan', '--json')).questions.find(q => q.area === 'supply_chain')?.detected?.options ?? [];
+  assert.deepEqual(detected(set).sort(), ['bun-supply-chain-defaults', 'osv-scanner']);
+  for (const run of ['bun ci', 'bash scripts/with-tools.sh bun install --frozen-lockfile']) assert.ok(detected({ ...set, ...ci(run) }).includes('bun-supply-chain-defaults'), run);
+  for (const less of [{ 'package.json': pkg }, { 'bunfig.toml': '[install]\n# minimumReleaseAge = 1\n' }, { 'bunfig.toml': '[test]\nminimumReleaseAge = 1\n' }, ci('bun install'), ci('echo bun ci'), ci('bash -c "true" bun ci')]) assert.ok(!detected({ ...set, ...less }).includes('bun-supply-chain-defaults'), JSON.stringify(less));
+  const recorded = { ...set, 'eng.config.yml': JSON.stringify({ decisions: { supply_chain: { choices: ['osv-scanner'], reason: 'synthetic' } } }) };
+  assert.ok(!JSON.parse(ok(recorded, 'scan', '--json')).questions.some(q => q.area === 'supply_chain'));
   assert.deepEqual(offered({ 'package.json': pkg, 'bun.lock': '{}', 'pnpm-lock.yaml': '' }), ['pnpm-supply-chain-defaults', 'bun-supply-chain-defaults']);
   const text = ok({ 'package.json': pkg, 'bun.lock': '{}' }, 'scan', '--context');
   assert.match(text, /proven: bun-supply-chain-defaults/);

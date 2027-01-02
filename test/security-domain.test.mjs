@@ -70,10 +70,11 @@ test('an experimental-only carry-over moves the pick and still asks for the defa
   const asked = result.questions.find(q => q.area === 'supply_chain');
   assert.deepEqual([asked.kind, asked.recorded.choices, asked.note], ['undecided', ['install-firewall'], 'install-firewall, carried over, is only experimental, so the default is still unanswered']);
   assert.deepEqual(result.carried_over[0].still_asked, ['security/supply_chain']);
-  const run = decisions => spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), 'scan', '--context'],
+  const run = (decisions, ...more) => spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), 'scan', '--context', ...more],
     { cwd: scratch(t, { ...js, 'eng.config.yml': json({ decisions }) }), encoding: 'utf8' }).stdout;
   const view = run({ security: { choices: ['install-firewall'], reason: 'synthetic' } });
-  assert.match(view, /^traps: .*security\/supply_chain\/pnpm-supply-chain-defaults/m);
+  assert.match(view, /^traps: eng catalogue --traps --here$/m);
+  assert.ok(JSON.parse(run({ security: { choices: ['install-firewall'], reason: 'synthetic' } }, '--json')).traps.includes('security/supply_chain/pnpm-supply-chain-defaults'));
   assert.match(view, /and answer the default security\/supply_chain still asks about$/m);
   // A pick with a default beside it, a pick in an area with no default, and one recorded under the new key say enough.
   for (const decisions of [{ security: { choices: ['install-firewall', 'osv-scanner'], reason: 'synthetic' } },

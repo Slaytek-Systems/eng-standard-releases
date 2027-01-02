@@ -95,6 +95,11 @@ test('repeated-install: two jobs of one PR workflow install the same dependencie
   only(quiet(jobs(setup('voidzero-dev/setup-vp@v1'), setup('voidzero-dev/setup-vp@v1', { 'run-install': true }))), 'repeated-install ci.yml:a,b');
   only(quiet(jobs(setup('pnpm/action-setup@v4', { run_install: true }), setup('pnpm/action-setup@v4', { run_install: true }))), 'repeated-install ci.yml:a,b');
   silent(quiet(jobs(setup('pnpm/action-setup@v4'), setup('pnpm/action-setup@v4'))));
+  // The same jobs installing in two folders are one lead that names both; another set of jobs is its own.
+  const two = 'npm ci\ncd web && npm ci';
+  only(runs(two, two), 'repeated-install ci.yml:a,b');
+  assert.equal(leadsOf(runs(two, two))[0].seen, '2 jobs each run npm ci and npm ci in web; separate runners may need it');
+  only(runs(two, two, 'npm ci'), ['repeated-install ci.yml:a,b,c', 'repeated-install ci.yml:a,b']);
   silent(quiet(jobs(setup('voidzero-dev/setup-vp@v1', { 'run-install': false }), setup('voidzero-dev/setup-vp@v1', { 'run-install': '${{ inputs.install }}' }))));
   for (const pair of [['npm ci', 'npm test'], ['npm install -g kit', 'npm install -g kit'], ['npm install kit', 'npm install kit'], ['yarn --version', 'yarn --version'],
     ['cd web && npm ci', 'cd api && npm ci'], ['cd ${{ matrix.dir }} && npm ci', 'cd ${{ matrix.dir }} && npm ci'], ['echo npm ci', 'echo npm ci'], ['npm ci\nnpm ci', 'npm test']]) silent(runs(...pair));

@@ -33,7 +33,19 @@
           "`@effect/vitest` 4.2.1 needs Vitest 5 (`>=5.0.0 <6.0.0`), and in 4.x `TestClock` is imported from `effect/testing`.",
           "Node.js 26 before 26.15.1 (CVE-2026-143945, CVSS 9.8) can crash when `JSON.parse()`, including a framework's body parser, rejects certain deeply nested malformed JSON, and Node's security team reproduced code execution from it in a minimal HTTP app; catching the `SyntaxError` does not help. Run Node 24 LTS, or 26.15.1 or later in the 26.x line; Node 22 and 24 are not affected."
         ],
-        "verified_on": "2026-12-20"
+        "verified_on": "2026-12-20",
+        "applies": [
+          {
+            "trap": "Node.js 26 before 26.15.1",
+            "to": [
+              {
+                "package": "node",
+                "introduced": "26.0.0",
+                "fixed": "26.15.1"
+              }
+            ]
+          }
+        ]
       },
       "gains": [
         {

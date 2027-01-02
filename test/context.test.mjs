@@ -69,7 +69,8 @@ test('eng scan --context: each undecided area with its fitting defaults and thei
     for (const key of ['advisories', 'leverage', 'experimental', 'superseded', 'outside_catalogue', 'recheck_due', 'carried_over']) assert.deepEqual(view[key], plain[key], `${name}: ${key}`);
     const { leverage: { workflow_leads: leads, gains } } = plain;
     for (const gain of gains) assert.ok(text.includes(`  ${gain.package} `), `${name}: the ${gain.package} gain needs no second scan`);
-    assert.equal(/^leverage: /m.test(text), leads.length + gains.length > 0);
+    // A count always prints, so none found never reads as not checked.
+    assert.match(text, new RegExp(`^leverage: ${leads.length} workflow leads, ${gains.length} upgrade gains\\.`, 'm'), name);
     assert.equal(ok(files, 'scan', '--context', '--leverage'), text, '--leverage adds nothing, since the leads are in');
     for (const q of view.questions.filter(entry => entry.defaults)) {
       const area = CATALOGUE.areas.find(entry => entry.id === q.area);
@@ -79,12 +80,12 @@ test('eng scan --context: each undecided area with its fitting defaults and thei
       }
     }
     // The command it prints for traps runs as printed.
-    const command = /^traps: eng (catalogue .* --traps --here)$/m.exec(text)?.[1];
+    const command = /^traps: eng (catalogue --traps --here)$/m.exec(text)?.[1];
     assert.equal(Boolean(command), view.traps.length > 0);
     const bare = ok(files, 'catalogue', '--traps', '--here');
     if (!command) assert.match(bare, /^eng catalogue --traps --here: 0 options\.\nno tool this repo's files or record show has a trap/, `${name}: a repo with nothing to warn of says so`);
     if (command) {
-      assert.equal(bare, ok(files, ...command.split(' ')), `${name}: with no target, --here covers the traps: line`);
+      assert.equal(bare, ok(files, 'catalogue', ...view.traps, '--traps', '--here'), `${name}: with no target, --here covers every tool in traps`);
       const shown = JSON.parse(ok(files, ...command.split(' '), '--json'));
       assert.equal(shown.options.length + shown.left_out.options.length, view.traps.length, `${name}: every option is shown or named as left out`);
     }
