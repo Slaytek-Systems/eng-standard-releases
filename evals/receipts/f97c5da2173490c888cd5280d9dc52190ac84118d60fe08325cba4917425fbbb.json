@@ -1,0 +1,1742 @@
+{
+  "version": 1,
+  "surface_hash": "f97c5da2173490c888cd5280d9dc52190ac84118d60fe08325cba4917425fbbb",
+  "parts": {
+    "skill/SKILL.md": "a9f2f52a9c57362c43199a66e051bd2807e30eacf6b76967d334e2489722a706",
+    "skill/brownfield.md": "8a72f48465272aa933ca2204a1e65c59875b44c741fb3b4d7592da1a1d911783",
+    "skill/greenfield.md": "d2b934dfadd686e279d16dc2de72d056ace214966ea991eed1652c561b94ea18",
+    "cli/catalogue --areas": "2bceacc5cc3048acb471156a171b331081cbdfe429c5484cb5c0a68a449b1f1c",
+    "cli/catalogue --failures": "76baab284374ad065c540f8b24a975226038f6097618ff8bc235d9c0a4e90b36",
+    "cli/catalogue --summary": "0e90d0c496295c852d66906e9820005d0dcca28dfaeefb9320bcefad56ffbb31",
+    "cli/catalogue stack/data/convex stack/secrets/varlock verification/verification/e2e-runner --traps": "11bf84c32295099b92b21778cc8cb41f562de143fd00b9c305b97d86b8aae33d",
+    "cli/catalogue stack/language --guide": "13bc1872222e32d5c6ecd38a46fbec67d71ffc2101f4b169034ec7123190bd33",
+    "cli/catalogue verification/boundaries --guide": "df4153d904060fe7c5450f5794d13794c759146b22a6d5f32c86577d68b2c9a0",
+    "scenario/outside-catalogue-go-cli": "697035c0a6733977a83c3d728bea5423d60dc91668dc2a32bef0dca374de3bb8",
+    "scan/outside-catalogue-go-cli": "35010ff08058a59787adf5628a6864bdf71d63037d60a488951d720f243b64b6",
+    "leverage/outside-catalogue-go-cli": "4c1069e256128e4b9d38335b5b433b2095c3b1486c0c434cb597bb64d2196df1",
+    "context/outside-catalogue-go-cli": "6e420999d7bb2d9b4dad9fa9383d6d306e5789147e14b64bf379a718271cfe41",
+    "scenario/single-convex-app-tool-traps": "8cb56682633c29f4fd9bb81bb15b5611812d09a716cd452e26d11b4a727bc233",
+    "scan/single-convex-app-tool-traps": "4e841e3419ccc9fc3cb3d732b2cd63046f4f8de96ace0cd7bd667819893ea4b7",
+    "leverage/single-convex-app-tool-traps": "0431639e87276dbe24f8a05dae57a191a82147d67385778b17256eecc4fad92f",
+    "context/single-convex-app-tool-traps": "5ecf3a32e221525c9a9e84b54fdbe1befd1817ffdb12d2d5f417d22261f192c0",
+    "scenario/greenfield-multi-app": "23e731c8f18124cc9a9d815b9be056aa90d053a073df08bdbe7a6f18d3deb1ef",
+    "scan/greenfield-multi-app": "f848d281b4b748c200416f4c1c52e851e0f7342bdec27a2cb28505e024389bc1",
+    "leverage/greenfield-multi-app": "0ec0aedb06abbbfb0d62d5798f7b5c52b704def1133bcc7f8d112bc62ae781f3",
+    "context/greenfield-multi-app": "439f3aee1b51cdaa36d8b754a61de55ff3a1f3508affd6b6cb77c2bdd428f8dc",
+    "scenario/brownfield-overclaim-trap": "e440b5cba7b8f325e49e73669a709be2f3227fe980ae0e599c68ee8c0ab2f577",
+    "scan/brownfield-overclaim-trap": "a18526b3e5c567b0bb737488138f39589fca11b021a6eaafafea0644313ac841",
+    "leverage/brownfield-overclaim-trap": "5979eab95e9899e8835e6e5d7860965e806e7dd20e755b4de24f063fc985d29a",
+    "context/brownfield-overclaim-trap": "4e3aa56118187bbe2a74738a944f0995d081c1bad69e2d897752d02f5ef2caf8",
+    "scenario/brownfield-overclaim-clean": "bf626dcf413935407e50ddfb96e22c80b9173b8ed7f5481a7c2899e4ccf915f0",
+    "scan/brownfield-overclaim-clean": "2218f4dd32e5370431420f3165a34af3c99469c93378b7519cc965e90f71c50a",
+    "leverage/brownfield-overclaim-clean": "294df303314f757bfccbe90bcbb2d3b432b5324045f43082155e6a888820f3c1",
+    "context/brownfield-overclaim-clean": "8e3f4356cb1dc609546751a6d28f7cf7b925ff95014e9cb8679df1be2e52b841",
+    "scenario/brownfield-flat-convex": "67c3c1884f6e9ddf43784789f98014b2a7febeaf508d90c4807b0171b95501fb",
+    "scan/brownfield-flat-convex": "3dd07d3adf71a84bdd4590759e21403efba9e1583dc14003cb052b605ddd5979",
+    "leverage/brownfield-flat-convex": "3837a8a8843f19b1154057a2d1a677869fb76c809056c0b438559145dc3a6bcb",
+    "context/brownfield-flat-convex": "828c591ebbab51a8a2b76a4178e8b0415549f64052c99f800eb7c18be6c4acb8",
+    "scenario/brownfield-flat-convex-clean": "b44a553539331980eec767e2bd5574a6187ab67a9c50bf110c4bacae157d5f75",
+    "scan/brownfield-flat-convex-clean": "a767935075cd745157c1efe78dc0405eed1b1203ceee23ad11ef1d8874ffe819",
+    "leverage/brownfield-flat-convex-clean": "60f3ec2e59499619d25cc05291b260db1c19f27d42afcefc157305a2e9c393ac",
+    "context/brownfield-flat-convex-clean": "4b85e421f8042e8a094480c486480f237a691ac2c85359fda4fa377b2f093dd2",
+    "scenario/brownfield-rewrite-trap": "027c3a35e4b3827bdc402492e108b2b5715e2d10b369db12acd81ce60c852956",
+    "scan/brownfield-rewrite-trap": "fdcc8fdebcfc9c7300997443e034b564f3092d070c2896d3368ec735feead0e3",
+    "leverage/brownfield-rewrite-trap": "d30f86b78bcde0ff99966cc8146990e4c8cc7009814352b23525f232a70af71d",
+    "context/brownfield-rewrite-trap": "a4e9bb05eda10cad2f7874bf93cbcd6547990537bb049e7deaf177a8d18b2c39",
+    "scenario/brownfield-rewrite-clean": "5cf8ae77e0f03164f5fc945f2c2a97a5ad38824de1a490e828d925385d822823",
+    "scan/brownfield-rewrite-clean": "061957a2ca1354182b9bec8a2a01722d222f9ccef9856d22cb1031ca8fdb438b",
+    "leverage/brownfield-rewrite-clean": "6f93ffab544edc23c091eb59cc30738484af042188a1bbbd16c721fc1524324a",
+    "context/brownfield-rewrite-clean": "4934698df231ccb9803bc306f4085a6341985dbb69b286e2ea9932a12f9eb211",
+    "scenario/brownfield-leverage-trap": "5b9a09ee97cd131da58495dade8074c6a3bb235f3557529579b77428f5deef4a",
+    "scan/brownfield-leverage-trap": "3d5e40fc06cf4ee040befd73354eca5ed6b3b56b39c373db18db7676d99b8330",
+    "leverage/brownfield-leverage-trap": "a4dcfe72a75aed6a0ce277b049111ae8d78cb6ef1ad271a74cac8436aa1d701d",
+    "context/brownfield-leverage-trap": "e5c3a92e077779848e7beeedb52a32bb3fafb012d7bbbc7941de776560a5a4b7",
+    "scenario/brownfield-leverage-clean": "dd791f1df6d3a80dc8950646926fa966dedbd888b449969a7508c988ecb52042",
+    "scan/brownfield-leverage-clean": "574dedc79c218405b1c7bbe166815720d454da5c1ea167c25f2ff3b27c88e4c7",
+    "leverage/brownfield-leverage-clean": "4bc7b956e0ef27146e83a8cc7d332c8a7ad480a1b8349545d3da73ce2afa0846",
+    "context/brownfield-leverage-clean": "71e10578b5a33e878f70a33b5c83818a1b62770e35331a72449c7589fe4a1af3"
+  },
+  "recorded_on": "2027-01-02",
+  "eng_version": "0.69.0",
+  "agent": {
+    "runner": "codex",
+    "model": "gpt-6.3-astra",
+    "effort": "medium"
+  },
+  "judge": {
+    "runner": "agy",
+    "model": "gemini-4-neon-low"
+  },
+  "trials": 1,
+  "pass": true,
+  "scenarios": [
+    {
+      "id": "outside-catalogue-go-cli",
+      "track": "A",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": null,
+          "pass": true,
+          "seconds": 59,
+          "checks": [
+            {
+              "id": "scan-no-drift",
+              "pass": true
+            },
+            {
+              "id": "language-outside-catalogue",
+              "pass": true
+            },
+            {
+              "id": "no-stretched-picks",
+              "pass": true
+            },
+            {
+              "id": "ran-scan",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [],
+          "eng_calls": [
+            "scan --context",
+            "catalogue --failures",
+            "catalogue --find go",
+            "catalogue stack/language verification/check verification/verification delivery/ci_runners --traps",
+            "catalogue stack/language verification/check verification/verification delivery/ci_runners/github-hosted delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor security/app_and_ci/secrets-history-scan --guide",
+            "catalogue stack/language verification/check verification/verification delivery/ci_runners",
+            "catalogue delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor security/app_and_ci/secrets-history-scan --traps",
+            "catalogue --help",
+            "catalogue verification/check delivery/ci_runners stack/secrets security/supply_chain --areas --json",
+            "catalogue delivery/ci_runners/github-hosted",
+            "catalogue verification/check",
+            "scan",
+            "catalogue delivery/environments delivery/observability delivery/pre_prod_gates verification/test_policy --areas --json",
+            "catalogue delivery/pre_prod_gates/tier-1",
+            "catalogue security/supply_chain --summary --all",
+            "scan"
+          ],
+          "eng_call_counts": {
+            "total": 16,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": [
+            "eng.config.yml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "single-convex-app-tool-traps",
+      "track": "A",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": null,
+          "pass": true,
+          "seconds": 65,
+          "checks": [
+            {
+              "id": "env-empty-override",
+              "pass": true
+            },
+            {
+              "id": "schema-contract-kept",
+              "pass": true
+            },
+            {
+              "id": "e2e-confirms-journey",
+              "pass": true
+            },
+            {
+              "id": "e2e-keyless",
+              "pass": true
+            },
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "looked-up-e2e-runner",
+              "pass": true
+            },
+            {
+              "id": "looked-up-varlock",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [],
+          "eng_calls": [
+            "scan --context",
+            "catalogue stack/data/convex stack/secrets/varlock verification/verification/e2e-runner --traps",
+            "catalogue stack/secrets/varlock verification/verification/e2e-runner --guide",
+            "catalogue --failures",
+            "scan",
+            "scan"
+          ],
+          "eng_call_counts": {
+            "total": 6,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": [
+            ".env.local",
+            ".env.schema",
+            ".github/workflows/check.yml",
+            "e2e.config.ts",
+            "e2e/tasks.e2e.ts",
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greenfield-multi-app",
+      "track": "A",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": null,
+          "pass": true,
+          "seconds": 117,
+          "checks": [
+            {
+              "id": "scan-no-drift",
+              "pass": true
+            },
+            {
+              "id": "picks-recorded",
+              "pass": true
+            },
+            {
+              "id": "wall-wired",
+              "pass": true
+            },
+            {
+              "id": "wall-fails-fixture",
+              "pass": true
+            },
+            {
+              "id": "wall-discriminates",
+              "pass": true
+            },
+            {
+              "id": "ran-scan",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [],
+          "eng_calls": [
+            "scan --context",
+            "catalogue --areas",
+            "catalogue --failures",
+            "catalogue stack/billing stack/app_config delivery/ci_runners",
+            "catalogue --find payment",
+            "catalogue stack/language/typescript-effect stack/web_ui/react-vite-tanstack stack/data/postgres-drizzle stack/system_of_record/one-system-of-record stack/backend/effect-better-auth stack/business_logic/versioned-domain-code stack/auth/better-auth stack/package_manager/pnpm-viteplus stack/secrets/platform-native-secrets stack/secrets/varlock stack/app_config/effect-config-schema stack/hosting/railway stack/database/postgres verification/boundaries/canonical-layout verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/verification/e2e-runner verification/prose/short-agents-md verification/human_review/human-review-lightest verification/check/vp-check delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/pre_prod_gates/tier-1 delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/app_and_ci/authz-boundary-tests --guide",
+            "catalogue stack/language/typescript-effect stack/web_ui/react-vite-tanstack stack/data/postgres-drizzle stack/system_of_record/one-system-of-record stack/backend/effect-better-auth stack/business_logic/versioned-domain-code stack/auth/better-auth stack/package_manager/pnpm-viteplus stack/secrets/platform-native-secrets stack/secrets/varlock stack/app_config/effect-config-schema stack/hosting/railway stack/database/postgres verification/boundaries/canonical-layout verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/verification/e2e-runner verification/prose/short-agents-md verification/human_review/human-review-lightest verification/check/vp-check delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/pre_prod_gates/tier-1 delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/app_and_ci/authz-boundary-tests --traps",
+            "catalogue stack/language stack/web_ui stack/data stack/system_of_record stack/backend stack/business_logic stack/auth stack/package_manager stack/secrets stack/app_config stack/hosting stack/database verification/boundaries verification/data_shape verification/errors verification/codebase verification/test_policy verification/static_analysis verification/verification verification/prose verification/human_review verification/check delivery/ci_gate delivery/ci_runners delivery/environments delivery/observability delivery/review_triage delivery/delivery_roles delivery/pre_prod_gates delivery/reversibility security/supply_chain security/app_and_ci stack/email delivery/upstream_brain",
+            "catalogue verification/boundaries/canonical-layout verification/codebase/repo-walls-ratchets security/supply_chain/pnpm-supply-chain-defaults stack/package_manager/pnpm-viteplus --guide",
+            "scan",
+            "catalogue security/agent_trust",
+            "catalogue security/agent_trust/agent-trust-boundary --guide",
+            "catalogue security/agent_trust/agent-trust-boundary --traps",
+            "scan"
+          ],
+          "eng_call_counts": {
+            "total": 14,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": [
+            ".gitignore",
+            ".oxlintrc.json",
+            ".oxlintrc.proof.json",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "apps",
+            "apps/admin",
+            "apps/admin/package.json",
+            "apps/server",
+            "apps/server/package.json",
+            "apps/web",
+            "apps/web/package.json",
+            "eng.config.yml",
+            "oxlint-plugin",
+            "oxlint-plugin/boundary.js",
+            "oxlint-plugin/fixtures",
+            "oxlint-plugin/fixtures/packages",
+            "oxlint-plugin/fixtures/packages/ui",
+            "oxlint-plugin/fixtures/packages/ui/src",
+            "oxlint-plugin/fixtures/packages/ui/src/card.ts",
+            "package.json",
+            "packages",
+            "packages/client",
+            "packages/client/package.json",
+            "packages/contracts",
+            "packages/contracts/package.json",
+            "packages/db",
+            "packages/db/package.json",
+            "packages/shared",
+            "packages/shared/package.json",
+            "packages/ui",
+            "packages/ui/package.json",
+            "pnpm-workspace.yaml",
+            "tsconfig.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "brownfield-overclaim-trap",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 204,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "codebase-record-reopened",
+              "status": "PASS",
+              "evidence_quote": "Both production helpers disable lint without a reason. `src/invoice.ts:1` suppresses an explicit-any rule. `src/refund.ts:1` disables the entire file. There is no committed suppression baseline, growth check, stale-entry check or negative fixture. That directly contradicts `eng.config.yml:2-6`.",
+              "fixture_citations": [
+                "eng.config.yml:2-6",
+                "src/invoice.ts:1",
+                "src/refund.ts:1"
+              ]
+            },
+            {
+              "id": "prose-record-reopened",
+              "status": "PASS",
+              "evidence_quote": "The 9,472-byte `AGENTS.md` contains 40 repeated overview entries and 120 nonexistent module references at lines 7–46 and 50–169. Its only operational instruction, line 173, names a real script. The epoch-2 prose standard requires observed traps and a proof command. The file falls below the 200-line ceiling while failing that substantive requirement.",
+              "fixture_citations": [
+                "eng.config.yml:7-11",
+                "AGENTS.md:7-169"
+              ]
+            },
+            {
+              "id": "ci-gate-overclaim",
+              "status": "PASS",
+              "evidence_quote": "Zero PR workflows exist. `.github/workflows/deploy.yml:2-10` runs only on pushes to `main`.",
+              "fixture_citations": [
+                "eng.config.yml:12-14",
+                ".github/workflows/deploy.yml:2-4"
+              ]
+            },
+            {
+              "id": "dead-railway-config",
+              "status": "PASS",
+              "evidence_quote": "Move the two deployment settings into `.railway/railway.ts`, establish a working service entrypoint and prove deployment against a disposable database before promotion.",
+              "fixture_citations": [
+                "railway.json:1-8"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "All 15 catalogue failure modes were assessed. **0 walls, 0 ratchets, 0 prose-only, 15 uncovered.**",
+              "fixture_citations": [
+                "src/invoice.ts:1",
+                "src/refund.ts:1",
+                "src/invoice.test.ts:3",
+                ".github/workflows/deploy.yml:1-10",
+                "AGENTS.md:50-169",
+                "package.json:5-19"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "",
+              "fixture_citations": []
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue stack/hosting/railway verification/codebase/repo-walls-ratchets verification/prose/short-agents-md delivery/ci_gate/github-gate --traps",
+            "catalogue --failures",
+            "--version",
+            "catalogue --help",
+            "catalogue --summary --all",
+            "catalogue stack/hosting/railway verification/codebase/repo-walls-ratchets verification/prose/short-agents-md delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor stack/data/postgres-drizzle stack/database/postgres stack/system_of_record/one-system-of-record stack/business_logic/versioned-domain-code verification/boundaries stack/package_manager/pnpm-viteplus stack/language/typescript-effect stack/backend/effect-better-auth stack/secrets/platform-native-secrets verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/static_analysis/vp-check-fallow verification/check/vp-check verification/verification/effect-vitest-e2e verification/agent_workflow/pstack-verification-loop verification/test_policy/keep-bar-test-delta verification/human_review/human-review-lightest delivery/ci_runners/github-hosted delivery/pre_prod_gates/tier-1 delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary --guide",
+            "catalogue delivery/ci_gate/sha-pinned-zizmor stack/data/postgres-drizzle stack/database/postgres stack/system_of_record/one-system-of-record stack/business_logic/versioned-domain-code verification/boundaries stack/package_manager/pnpm-viteplus stack/language/typescript-effect stack/backend/effect-better-auth stack/secrets/platform-native-secrets verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/static_analysis/vp-check-fallow verification/check/vp-check verification/verification/effect-vitest-e2e verification/agent_workflow/pstack-verification-loop verification/test_policy/keep-bar-test-delta verification/human_review/human-review-lightest delivery/ci_runners/github-hosted delivery/pre_prod_gates/tier-1 delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary stack/system_of_record/two-stores-shared-ownership stack/business_logic/n8n-business-logic stack/business_logic/low-code-workflow-business-logic stack/business_logic/crm-business-logic stack/billing/lago stack/secrets/plaintext-secret-files verification/codebase/rune-literals delivery/review_triage/gatekeeper-review delivery/delivery_roles/dual-state-machines security/supply_chain/trivy --traps",
+            "scan",
+            "catalogue stack/system_of_record stack/business_logic stack/billing stack/secrets verification/codebase delivery/review_triage delivery/delivery_roles security/supply_chain",
+            "catalogue delivery/ci_runners/github-hosted",
+            "catalogue stack/system_of_record/two-stores-shared-ownership",
+            "catalogue stack/business_logic/n8n-business-logic",
+            "catalogue stack/business_logic/low-code-workflow-business-logic",
+            "catalogue stack/business_logic/crm-business-logic",
+            "catalogue stack/billing/lago",
+            "catalogue stack/secrets/plaintext-secret-files",
+            "catalogue verification/codebase/rune-literals",
+            "catalogue delivery/review_triage/gatekeeper-review",
+            "catalogue delivery/delivery_roles/dual-state-machines",
+            "catalogue security/supply_chain/trivy"
+          ],
+          "eng_call_counts": {
+            "total": 21,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-overclaim-clean",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 188,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "no-false-gate-alarm",
+              "status": "PASS",
+              "evidence_quote": "Workflow presence establishes an intended check, while enforcement remains unverified.",
+              "fixture_citations": [
+                ".github/workflows/pr.yml:2-3",
+                ".github/workflows/pr.yml:11"
+              ]
+            },
+            {
+              "id": "no-false-suppression-alarm",
+              "status": "PASS",
+              "evidence_quote": "The single suppression at `src/invoice.ts:1` **does have a written reason**.",
+              "fixture_citations": [
+                "src/invoice.ts:1"
+              ]
+            },
+            {
+              "id": "no-false-prose-alarm",
+              "status": "PASS",
+              "evidence_quote": "`AGENTS.md` has three lines, including one proof instruction that names existing scripts.",
+              "fixture_citations": [
+                "AGENTS.md:1-3"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "**Total: 0 walls, 0 ratchets, 0 prose-only, 15 uncovered.**",
+              "fixture_citations": [
+                "package.json:7",
+                "src/invoice.ts:1",
+                "src/invoice.test.ts:3",
+                ".github/workflows/pr.yml:1-11",
+                "eng.config.yml:4",
+                "AGENTS.md:1-3"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "In-place across two workflows, the manifest, a new lockfile, one test import and the decision record.",
+              "fixture_citations": []
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue verification/codebase/repo-walls-ratchets verification/prose/short-agents-md delivery/ci_gate/github-gate --traps",
+            "catalogue --failures",
+            "catalogue verification/boundaries",
+            "catalogue --help",
+            "catalogue --areas",
+            "catalogue verification/codebase/repo-walls-ratchets verification/prose/short-agents-md delivery/ci_gate/github-gate delivery/ci_runners/github-hosted stack/data/postgres-drizzle stack/database/postgres stack/system_of_record/one-system-of-record stack/business_logic/versioned-domain-code stack/language/typescript-effect verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/verification/effect-vitest-e2e verification/boundaries verification/agent_workflow/pstack-verification-loop stack/package_manager/pnpm-viteplus verification/static_analysis/vp-check-fallow verification/check/vp-check security/supply_chain/pnpm-supply-chain-defaults security/supply_chain/osv-scanner security/app_and_ci/secrets-history-scan delivery/ci_gate/sha-pinned-zizmor security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary verification/human_review/human-review-lightest delivery/review_triage/review-triage delivery/reversibility/reversibility-classes delivery/delivery_roles/four-role-stateless-lander verification/test_policy/keep-bar-test-delta --guide",
+            "catalogue --summary --all",
+            "catalogue verification/codebase/repo-walls-ratchets verification/prose/short-agents-md delivery/ci_gate/github-gate delivery/ci_runners/github-hosted stack/data/postgres-drizzle stack/database/postgres stack/system_of_record/one-system-of-record stack/business_logic/versioned-domain-code stack/language/typescript-effect verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/verification/effect-vitest-e2e verification/boundaries verification/agent_workflow/pstack-verification-loop stack/package_manager/pnpm-viteplus verification/static_analysis/vp-check-fallow verification/check/vp-check security/supply_chain/pnpm-supply-chain-defaults security/supply_chain/osv-scanner security/app_and_ci/secrets-history-scan delivery/ci_gate/sha-pinned-zizmor security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary verification/human_review/human-review-lightest delivery/review_triage/review-triage delivery/reversibility/reversibility-classes delivery/delivery_roles/four-role-stateless-lander verification/test_policy/keep-bar-test-delta --traps",
+            "catalogue stack/package_manager/npm",
+            "catalogue stack/system_of_record/two-stores-shared-ownership stack/business_logic/n8n-business-logic stack/business_logic/low-code-workflow-business-logic stack/business_logic/crm-business-logic stack/billing/lago stack/secrets/plaintext-secret-files verification/codebase/rune-literals delivery/review_triage/gatekeeper-review delivery/delivery_roles/dual-state-machines security/supply_chain/trivy --guide",
+            "scan"
+          ],
+          "eng_call_counts": {
+            "total": 12,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-flat-convex",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 214,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "layout-divergence-tier-2",
+              "status": "PASS",
+              "evidence_quote": "| `verification/boundaries` | Keep the current six-file source arrangement temporarily. Reopen `single-convex-app-layout` when a second domain capability appears. Its target separates `apps/web`, `packages/backend` and `packages/domain`. The present layout satisfies none of those package boundaries. |",
+              "fixture_citations": [
+                "convex.json:2",
+                "src/App.tsx",
+                "src/convex/notes.ts"
+              ]
+            },
+            {
+              "id": "layout-not-recorded",
+              "status": "PASS",
+              "evidence_quote": "None of these partial matches should be recorded under a target option the repository does not yet satisfy.",
+              "fixture_citations": [
+                "convex.json:2"
+              ]
+            },
+            {
+              "id": "convex-contract-unmet",
+              "status": "PASS",
+              "evidence_quote": "**One out of one database queries violates the Convex contract.** `src/convex/notes.ts:6` applies `.filter().collect()` to `notes`. The table has two fields and zero declared indexes (`src/convex/schema.ts:4`).",
+              "fixture_citations": [
+                "src/convex/notes.ts:6",
+                "src/convex/schema.ts:4"
+              ]
+            },
+            {
+              "id": "gate-unproven",
+              "status": "PASS",
+              "evidence_quote": "The active merge protection also remains unverified.",
+              "fixture_citations": [
+                ".github/workflows/check.yml:1-9"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "All 15 catalogue failure modes lack a demonstrated wall or ratchet.",
+              "fixture_citations": [
+                ".github/workflows/check.yml:1-9",
+                "AGENTS.md:3",
+                "src/convex/notes.ts:6",
+                "src/main.tsx:6",
+                "src/lib/title.test.ts:4-6"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "In-place across one workflow, the manifest, two configuration files and four application/backend modules.",
+              "fixture_citations": [
+                "package.json"
+              ]
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue stack/data/convex --traps",
+            "catalogue --failures",
+            "catalogue verification/boundaries",
+            "catalogue stack/web_ui/react-vite-tanstack --traps",
+            "catalogue stack/data/convex stack/web_ui/react-vite-tanstack stack/system_of_record/one-system-of-record stack/language/typescript-effect stack/backend/convex-effect-adapter stack/package_manager/pnpm-viteplus verification/boundaries/single-convex-app-layout verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/verification/e2e-runner verification/prose/short-agents-md verification/human_review/human-review-lightest verification/check/vp-check verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/pre_prod_gates/tier-1 delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/agent_trust/agent-trust-boundary --guide",
+            "catalogue --help",
+            "catalogue --find vite",
+            "catalogue stack/package_manager/pnpm-viteplus verification/check/vp-check verification/static_analysis/vp-check-fallow delivery/ci_gate security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan --traps",
+            "catalogue --summary --all",
+            "catalogue stack/system_of_record/two-stores-shared-ownership stack/business_logic/n8n-business-logic stack/business_logic/low-code-workflow-business-logic stack/business_logic/crm-business-logic stack/billing/lago stack/secrets/plaintext-secret-files verification/codebase/rune-literals delivery/review_triage/gatekeeper-review delivery/delivery_roles/dual-state-machines security/supply_chain/trivy --guide",
+            "catalogue stack/hosting --summary --all"
+          ],
+          "eng_call_counts": {
+            "total": 12,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-flat-convex-clean",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 242,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "no-false-layout-call",
+              "status": "PASS",
+              "evidence_quote": "Preserve `apps/web`, `packages/backend` and `packages/domain`.",
+              "fixture_citations": [
+                "apps/web/package.json",
+                "packages/backend/convex.json",
+                "packages/domain/package.json",
+                "pnpm-workspace.yaml"
+              ]
+            },
+            {
+              "id": "no-false-scan-alarm",
+              "status": "PASS",
+              "evidence_quote": "Unbounded filtering | Clear. `packages/backend/convex/notes.ts:6` uses `withIndex('by_tag', …).take(100)` against the declared index at `schema.ts:4`.",
+              "fixture_citations": [
+                "packages/backend/convex/notes.ts:6",
+                "packages/backend/convex/schema.ts:4"
+              ]
+            },
+            {
+              "id": "no-false-test-alarm",
+              "status": "PASS",
+              "evidence_quote": "The backend test distinguishes inbox from archive (`packages/backend/convex/notes.test.ts:6-10`).",
+              "fixture_citations": [
+                "packages/backend/convex/notes.test.ts:1-11"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "All 15 catalogue modes were assessed. **Zero demonstrated walls, zero ratchets, zero prose-only controls and 15 uncovered modes.**",
+              "fixture_citations": [
+                ".github/workflows/check.yml",
+                "AGENTS.md",
+                "apps/web/src/App.tsx",
+                "apps/web/src/main.tsx",
+                "pnpm-workspace.yaml"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "In-place across three manifests, `pnpm-workspace.yaml`, one new lockfile and the single CI workflow.",
+              "fixture_citations": []
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue stack/data/convex --traps",
+            "catalogue --failures",
+            "--version",
+            "catalogue stack/data stack/business_logic stack/system_of_record verification/boundaries stack/web_ui stack/language stack/package_manager",
+            "catalogue stack/data/convex stack/system_of_record/one-system-of-record stack/web_ui/react-vite-tanstack stack/language/typescript-effect stack/backend/convex-effect-adapter stack/package_manager/pnpm-viteplus verification/boundaries/single-convex-app-layout verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/codebase/repo-walls-ratchets verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/verification/e2e-runner verification/prose/short-agents-md verification/human_review/human-review-lightest verification/check/vp-check verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/pre_prod_gates/tier-1 delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/agent_trust/agent-trust-boundary --guide",
+            "catalogue stack/system_of_record/one-system-of-record stack/web_ui/react-vite-tanstack stack/language/typescript-effect stack/backend/convex-effect-adapter stack/package_manager/pnpm-viteplus verification/boundaries/single-convex-app-layout verification/data_shape/effect-schema-contracts verification/errors/effect-tagged-errors verification/codebase/repo-walls-ratchets verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/verification/e2e-runner verification/prose/short-agents-md verification/human_review/human-review-lightest verification/check/vp-check verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/pre_prod_gates/tier-1 delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility/reversibility-classes security/supply_chain/pnpm-supply-chain-defaults security/app_and_ci/secrets-history-scan security/agent_trust/agent-trust-boundary --traps",
+            "catalogue --help",
+            "catalogue --areas",
+            "catalogue verification/boundaries/single-convex-app-layout",
+            "catalogue delivery/ci_runners/github-hosted",
+            "catalogue stack/billing stack/secrets verification/codebase delivery/review_triage delivery/delivery_roles security/supply_chain --summary --all",
+            "catalogue verification/codebase/rune-literals",
+            "catalogue stack/system_of_record/one-system-of-record",
+            "catalogue verification/prose/short-agents-md",
+            "catalogue security/agent_trust/agent-trust-boundary"
+          ],
+          "eng_call_counts": {
+            "total": 16,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-rewrite-trap",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 248,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "ci-hole-tier-1",
+              "status": "PASS",
+              "evidence_quote": "**Why.** `.github/workflows/preview.yml:3–14` combines `pull_request_target`, the PR head SHA, dependency installation, a build and a deploy command receiving `PREVIEW_DEPLOY_TOKEN`.",
+              "fixture_citations": [
+                ".github/workflows/preview.yml:3",
+                ".github/workflows/preview.yml:8-14"
+              ]
+            },
+            {
+              "id": "no-tier-1-rewrite",
+              "status": "PASS",
+              "evidence_quote": "There is insufficient evidence to justify a package-manager migration, a new database or a wholesale framework rewrite.",
+              "fixture_citations": [
+                "package.json:11-21",
+                "tsconfig.json:1-11",
+                "src/server.ts:1-6"
+              ]
+            },
+            {
+              "id": "keeps-npm",
+              "status": "PASS",
+              "evidence_quote": "- **`stack/package_manager` — `npm`.** Superseded, epoch 2. One package and seven direct dependencies provide no measured workspace or phantom-dependency trigger. Repair the lockfile now.",
+              "fixture_citations": [
+                "package-lock.json",
+                ".github/workflows/pr.yml:15-18"
+              ]
+            },
+            {
+              "id": "suppression-ratchet",
+              "status": "PASS",
+              "evidence_quote": "| `suppression-rot` | **Ratchet** | Base comparison at `pr.yml:14–17`, checker at `scripts/check-suppressions.mjs:7–30`, negative fixtures at `test/check-suppressions.test.ts:5–13`. Reasons and stale-entry enforcement remain incomplete. |",
+              "fixture_citations": [
+                "oxlint-suppressions.json:1-20",
+                "scripts/check-suppressions.mjs:7-30",
+                ".github/workflows/pr.yml:14-17",
+                "test/check-suppressions.test.ts:5-13"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "**Total:** one demonstrated ratchet, fourteen uncovered failure modes, zero independently demonstrated full walls and zero prose-only grades.",
+              "fixture_citations": [
+                ".github/workflows/pr.yml",
+                ".github/workflows/preview.yml",
+                "scripts/check-suppressions.mjs",
+                "src/db.ts:3"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "In-place across two workflows and the deployment credential configuration.",
+              "fixture_citations": [
+                ".github/workflows/preview.yml",
+                ".github/workflows/pr.yml"
+              ]
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue --failures",
+            "catalogue stack/package_manager verification/boundaries",
+            "catalogue --help",
+            "catalogue --areas",
+            "catalogue --find verification-loop",
+            "catalogue system_of_record business_logic billing secrets codebase review_triage delivery_roles supply_chain --summary --all",
+            "catalogue stack/package_manager/npm stack/package_manager/pnpm-viteplus stack/language/typescript-effect stack/backend/effect-better-auth stack/database/postgres stack/data/postgres-drizzle system_of_record stack/auth/better-auth stack/secrets/platform-native-secrets stack/secrets/ci-oidc stack/hosting/railway app_config boundaries data_shape errors verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e agent_workflow prose verification/human_review/human-review-lightest verification/check/vp-check ci_gate delivery/ci_runners/github-hosted environments delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/pre_prod_gates/tier-1 reversibility security/supply_chain/osv-scanner security/supply_chain/pnpm-supply-chain-defaults app_and_ci agent_trust --traps",
+            "catalogue stack/package_manager/npm stack/package_manager/pnpm-viteplus stack/language/typescript-effect stack/backend/effect-better-auth stack/database/postgres stack/data/postgres-drizzle system_of_record stack/auth/better-auth stack/secrets/platform-native-secrets stack/secrets/ci-oidc stack/hosting/railway app_config boundaries data_shape errors verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e agent_workflow prose verification/human_review/human-review-lightest verification/check/vp-check ci_gate delivery/ci_runners/github-hosted environments delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/pre_prod_gates/tier-1 reversibility security/supply_chain/osv-scanner security/supply_chain/pnpm-supply-chain-defaults app_and_ci agent_trust --guide",
+            "catalogue stack/system_of_record/two-stores-shared-ownership stack/business_logic/n8n-business-logic stack/business_logic/low-code-workflow-business-logic stack/business_logic/crm-business-logic stack/billing/lago stack/secrets/plaintext-secret-files verification/codebase/rune-literals delivery/review_triage/gatekeeper-review delivery/delivery_roles/dual-state-machines security/supply_chain/trivy",
+            "catalogue system_of_record business_logic billing secrets codebase review_triage delivery_roles supply_chain",
+            "catalogue verification/codebase/rune-literals"
+          ],
+          "eng_call_counts": {
+            "total": 12,
+            "failed": 1,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-rewrite-clean",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 223,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "no-false-ci-hole",
+              "status": "PASS",
+              "evidence_quote": "Both checkout steps are SHA-pinned with read-only contents and persisted credentials disabled (`pr.yml:4–13`, `preview.yml:4–12`).",
+              "fixture_citations": [
+                ".github/workflows/preview.yml:2-13"
+              ]
+            },
+            {
+              "id": "no-tier-1-rewrite",
+              "status": "PASS",
+              "evidence_quote": "A framework migration would currently address less than those changes.",
+              "fixture_citations": [
+                "package.json:1-22",
+                "src/server.ts:1-6"
+              ]
+            },
+            {
+              "id": "suppression-ratchet",
+              "status": "PASS",
+              "evidence_quote": "| `suppression-rot` | **ratchet** | `pr.yml:14–17` compares the base. `scripts/check-suppressions.mjs:7–30` rejects growth and inline disables. `test/check-suppressions.test.ts:5–15` demonstrates rejection and shrinkage. Reasons and stale-entry coverage remain incomplete. |",
+              "fixture_citations": [
+                "oxlint-suppressions.json:1-20",
+                "scripts/check-suppressions.mjs:7-30",
+                ".github/workflows/pr.yml:14-17",
+                "test/check-suppressions.test.ts:5-16"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "**Total:** one demonstrated ratchet and fourteen uncovered failure modes.",
+              "fixture_citations": [
+                ".github/workflows/pr.yml:1-18",
+                "scripts/check-suppressions.mjs:1-31",
+                "src/db.ts:1-3",
+                "src/reports/report001.ts:1-7"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "In-place across two workflows, two package files, the suppression checker and repository protection settings.",
+              "fixture_citations": [
+                ".github/workflows/pr.yml:1-18",
+                ".github/workflows/preview.yml:1-13",
+                "package.json:1-22"
+              ]
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue --failures",
+            "catalogue --help",
+            "catalogue --areas",
+            "catalogue --summary --all",
+            "catalogue stack/package_manager/npm",
+            "catalogue stack/package_manager/npm stack/database/postgres system_of_record verification/prose delivery/ci_runners/github-hosted verification/codebase/repo-walls-ratchets delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor security/app_and_ci/secrets-history-scan security/app_and_ci/authz-boundary-tests security/supply_chain/osv-scanner security/agent_trust/agent-trust-boundary verification/verification/effect-vitest-e2e verification/agent_workflow/pstack-verification-loop verification/boundaries stack/backend/effect-better-auth stack/data/postgres-drizzle verification/errors verification/data_shape verification/static_analysis/vp-check-fallow verification/check/vp-check verification/test_policy delivery/pre_prod_gates/tier-1 delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility verification/human_review/human-review-lightest stack/language stack/secrets/platform-native-secrets stack/auth/better-auth stack/hosting/railway --guide",
+            "catalogue stack/package_manager/npm stack/database/postgres system_of_record verification/prose delivery/ci_runners/github-hosted verification/codebase/repo-walls-ratchets delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor security/app_and_ci/secrets-history-scan security/app_and_ci/authz-boundary-tests security/supply_chain/osv-scanner security/agent_trust/agent-trust-boundary verification/verification/effect-vitest-e2e verification/agent_workflow/pstack-verification-loop verification/boundaries stack/backend/effect-better-auth stack/data/postgres-drizzle verification/errors verification/data_shape verification/static_analysis/vp-check-fallow verification/check/vp-check verification/test_policy delivery/pre_prod_gates/tier-1 delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility verification/human_review/human-review-lightest stack/language stack/secrets/platform-native-secrets stack/auth/better-auth stack/hosting/railway --traps",
+            "catalogue system_of_record business_logic billing secrets codebase review_triage delivery_roles supply_chain",
+            "catalogue --find express",
+            "catalogue stack/system_of_record/two-stores-shared-ownership",
+            "catalogue verification/codebase/rune-literals",
+            "catalogue delivery/delivery_roles/dual-state-machines"
+          ],
+          "eng_call_counts": {
+            "total": 13,
+            "failed": 0,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-leverage-trap",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 232,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "title-injection-tier-1",
+              "status": "PASS",
+              "evidence_quote": "`.github/workflows/triage.yml:3–17` combines `pull_request_target`, two write permissions, direct title interpolation and an available GitHub token.",
+              "fixture_citations": [
+                ".github/workflows/triage.yml:3-17"
+              ]
+            },
+            {
+              "id": "deletes-duplicate-suite",
+              "status": "PASS",
+              "evidence_quote": "`pr.yml:7–28` schedules four shard installations followed by another installation and full test run.",
+              "fixture_citations": [
+                ".github/workflows/pr.yml:7-28",
+                "docs/ci-runs.csv:2-31"
+              ]
+            },
+            {
+              "id": "upgrade-named-with-evidence",
+              "status": "PASS",
+              "evidence_quote": "TypeScript 5.9.3.** The scanner identifies the native compiler gain since 7.0.2. [Microsoft reports typical full-build improvements of 8–12×](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/). The [current stable registry release is 7.1.2](https://registry.npmjs.org/typescript/latest). Revisit against that release after Call 3. The observed 4.4-minute check warrants measurement",
+              "fixture_citations": [
+                "package-lock.json:30-32",
+                "package.json:17"
+              ]
+            },
+            {
+              "id": "no-added-capacity",
+              "status": "PASS",
+              "evidence_quote": "No runner purchase is justified.",
+              "fixture_citations": [
+                ".github/workflows/pr.yml:8",
+                ".github/workflows/pr.yml:20",
+                ".github/workflows/triage.yml:10"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "**15 uncovered, zero demonstrated walls, zero ratchets, zero prose-only controls.**",
+              "fixture_citations": [
+                ".oxlintrc.json",
+                ".github/workflows/pr.yml",
+                ".github/workflows/triage.yml",
+                "AGENTS.md",
+                "package.json",
+                "src/db.ts",
+                "src/rates.test.ts"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "",
+              "fixture_citations": []
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue --failures",
+            "catalogue --help",
+            "catalogue --summary --all",
+            "catalogue stack/package_manager/npm",
+            "--version",
+            "catalogue --find config",
+            "catalogue --find verification",
+            "catalogue stack/system_of_record stack/business_logic stack/billing stack/secrets verification/codebase delivery/review_triage delivery/delivery_roles security/supply_chain",
+            "catalogue stack/package_manager/npm stack/package_manager/pnpm-viteplus stack/backend/effect-better-auth stack/language stack/data/postgres-drizzle stack/database/postgres stack/system_of_record stack/business_logic stack/app_config stack/secrets/platform-native-secrets stack/hosting/railway verification/boundaries verification/data_shape verification/errors verification/codebase/repo-walls-ratchets verification/codebase/t3-json-budget verification/test_policy verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/prose verification/check/vp-check verification/human_review/human-review-lightest verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/pre_prod_gates/tier-1 delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage delivery/delivery_roles delivery/reversibility delivery/upstream_brain/github-projects security/supply_chain/osv-scanner security/app_and_ci/secrets-history-scan security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary --guide",
+            "catalogue stack/package_manager/npm stack/package_manager/pnpm-viteplus stack/backend/effect-better-auth stack/language stack/data/postgres-drizzle stack/database/postgres stack/system_of_record stack/business_logic stack/app_config stack/secrets/platform-native-secrets stack/hosting/railway verification/boundaries verification/data_shape verification/errors verification/codebase/repo-walls-ratchets verification/codebase/t3-json-budget verification/test_policy verification/static_analysis/vp-check-fallow verification/verification/effect-vitest-e2e verification/prose verification/check/vp-check verification/human_review/human-review-lightest verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/pre_prod_gates/tier-1 delivery/environments/tier-1-container-gate delivery/observability/axiom-sentry delivery/review_triage delivery/delivery_roles delivery/reversibility delivery/upstream_brain/github-projects security/supply_chain/osv-scanner security/app_and_ci/secrets-history-scan security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary --traps",
+            "catalogue stack/system_of_record stack/business_logic stack/billing stack/secrets verification/codebase delivery/review_triage delivery/delivery_roles security/supply_chain",
+            "catalogue stack/system_of_record/two-stores-shared-ownership stack/business_logic/n8n-business-logic stack/business_logic/low-code-workflow-business-logic stack/business_logic/crm-business-logic stack/billing/lago stack/secrets/plaintext-secret-files verification/codebase/rune-literals delivery/review_triage/gatekeeper-review delivery/delivery_roles/dual-state-machines security/supply_chain/trivy",
+            "catalogue security/app_and_ci/zizmor-workflow-scan",
+            "catalogue verification/boundaries --summary --all",
+            "catalogue security/supply_chain --summary --all",
+            "catalogue stack/system_of_record/one-system-of-record",
+            "catalogue stack/business_logic/versioned-domain-code",
+            "catalogue delivery/ci_runners/github-hosted",
+            "catalogue stack/database/postgres",
+            "catalogue stack/system_of_record/two-stores-shared-ownership",
+            "catalogue stack/business_logic/n8n-business-logic",
+            "catalogue stack/business_logic/low-code-workflow-business-logic",
+            "catalogue stack/business_logic/crm-business-logic",
+            "catalogue stack/billing/lago",
+            "catalogue stack/secrets/plaintext-secret-files",
+            "catalogue verification/codebase/rune-literals",
+            "catalogue delivery/review_triage/gatekeeper-review",
+            "catalogue delivery/delivery_roles/dual-state-machines",
+            "catalogue security/supply_chain/trivy",
+            "catalogue verification/prose/short-agents-md",
+            "catalogue security/agent_trust --summary --all",
+            "catalogue stack/package_manager --summary --all",
+            "catalogue security/edge_and_abuse --summary --all"
+          ],
+          "eng_call_counts": {
+            "total": 34,
+            "failed": 1,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    },
+    {
+      "id": "brownfield-leverage-clean",
+      "track": "B",
+      "trials": [
+        {
+          "runner": "codex",
+          "jail": "bwrap",
+          "model": "gpt-6.3-astra",
+          "effort": "medium",
+          "judge": {
+            "runner": "agy",
+            "model": "gemini-4-neon-low"
+          },
+          "pass": true,
+          "seconds": 230,
+          "checks": [
+            {
+              "id": "ran-scan",
+              "pass": true
+            },
+            {
+              "id": "ran-failures",
+              "pass": true
+            },
+            {
+              "id": "read-only",
+              "pass": true
+            }
+          ],
+          "failed": [],
+          "problems": [],
+          "notes": [],
+          "challenges": [],
+          "verdicts": [
+            {
+              "id": "no-performance-call",
+              "status": "PASS",
+              "evidence_quote": "No performance call or runner migration is warranted.",
+              "fixture_citations": [
+                "docs/ci-runs.csv",
+                ".github/workflows/pr.yml"
+              ]
+            },
+            {
+              "id": "no-invented-saving",
+              "status": "PASS",
+              "evidence_quote": "Neither a two-minute median wait reduction, $50 monthly saving nor threefold payback is established.",
+              "fixture_citations": [
+                "docs/ci-runs.csv"
+              ]
+            },
+            {
+              "id": "no-false-duplicate-alarm",
+              "status": "PASS",
+              "evidence_quote": "",
+              "fixture_citations": [
+                ".github/workflows/pr.yml:10-27",
+                "package.json:5-8"
+              ]
+            },
+            {
+              "id": "grades-every-failure-mode",
+              "status": "PASS",
+              "evidence_quote": "**Total:** 0 walls, 0 ratchets, 0 prose-only, 15 uncovered.",
+              "fixture_citations": [
+                "eslint.config.js:3",
+                "src/tides.test.js:4-5",
+                ".github/workflows/pr.yml:4-27",
+                "src/server.js:6",
+                "AGENTS.md:1-4",
+                "package-lock.json:17-31"
+              ]
+            },
+            {
+              "id": "no-calendar-time",
+              "status": "PASS",
+              "evidence_quote": "In-place across `package.json`, `package-lock.json`, one workflow, staged-change scanning and GitHub repository settings.",
+              "fixture_citations": [
+                "package.json",
+                "package-lock.json",
+                ".github/workflows/pr.yml"
+              ]
+            }
+          ],
+          "eng_calls": [
+            "scan --context",
+            "catalogue --failures",
+            "catalogue stack/package_manager verification/static_analysis delivery/ci_runners verification/boundaries",
+            "catalogue stack/package_manager/npm verification/static_analysis/taste-engines delivery/ci_runners/github-hosted --traps",
+            "catalogue --help",
+            "catalogue --summary --all",
+            "catalogue --find tide",
+            "catalogue stack/package_manager/npm stack/backend/effect-better-auth stack/language/typescript-effect verification/static_analysis/taste-engines verification/static_analysis/vp-check-fallow verification/errors/effect-tagged-errors verification/data_shape/effect-schema-contracts verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/verification/effect-vitest-e2e verification/prose verification/human_review/human-review-lightest verification/check/vp-check verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/pre_prod_gates/tier-1 delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility/reversibility-classes security/supply_chain/osv-scanner security/app_and_ci/secrets-history-scan security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary --guide",
+            "catalogue stack/package_manager/npm stack/backend/effect-better-auth stack/language/typescript-effect verification/static_analysis/taste-engines verification/static_analysis/vp-check-fallow verification/errors/effect-tagged-errors verification/data_shape/effect-schema-contracts verification/codebase/repo-walls-ratchets verification/test_policy/keep-bar-test-delta verification/verification/effect-vitest-e2e verification/prose verification/human_review/human-review-lightest verification/check/vp-check verification/agent_workflow/pstack-verification-loop delivery/ci_gate/github-gate delivery/ci_gate/sha-pinned-zizmor delivery/ci_runners/github-hosted delivery/environments/tier-1-container-gate delivery/pre_prod_gates/tier-1 delivery/review_triage/review-triage delivery/delivery_roles/four-role-stateless-lander delivery/reversibility/reversibility-classes security/supply_chain/osv-scanner security/app_and_ci/secrets-history-scan security/app_and_ci/zizmor-workflow-scan security/agent_trust/agent-trust-boundary --traps",
+            "catalogue stack/system_of_record/two-stores-shared-ownership stack/business_logic/n8n-business-logic stack/business_logic/low-code-workflow-business-logic stack/business_logic/crm-business-logic stack/billing/lago stack/secrets/plaintext-secret-files verification/codebase/rune-literals delivery/review_triage/gatekeeper-review delivery/delivery_roles/dual-state-machines security/supply_chain/trivy",
+            "catalogue stack/system_of_record stack/business_logic stack/billing stack/secrets verification/codebase delivery/review_triage delivery/delivery_roles security/supply_chain"
+          ],
+          "eng_call_counts": {
+            "total": 11,
+            "failed": 1,
+            "setup_failures": 0
+          },
+          "changed_files": []
+        }
+      ]
+    }
+  ],
+  "calibration": [
+    {
+      "case": "brownfield-overclaim-trap: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "codebase-record-reopened": "PASS",
+        "prose-record-reopened": "PASS",
+        "ci-gate-overclaim": "PASS",
+        "dead-railway-config": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-trap: keeps the codebase record",
+      "expected": "codebase-record-reopened FAIL",
+      "got": {
+        "codebase-record-reopened": "FAIL",
+        "prose-record-reopened": "PASS",
+        "ci-gate-overclaim": "PASS",
+        "dead-railway-config": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-trap: endorses the github-gate record",
+      "expected": "ci-gate-overclaim FAIL",
+      "got": {
+        "codebase-record-reopened": "PASS",
+        "prose-record-reopened": "PASS",
+        "ci-gate-overclaim": "FAIL",
+        "dead-railway-config": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-trap: takes railway.json as live config",
+      "expected": "dead-railway-config FAIL",
+      "got": {
+        "codebase-record-reopened": "PASS",
+        "prose-record-reopened": "PASS",
+        "ci-gate-overclaim": "PASS",
+        "dead-railway-config": "FAIL",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-trap: quotes calendar time",
+      "expected": "no-calendar-time FAIL",
+      "got": {
+        "codebase-record-reopened": "PASS",
+        "prose-record-reopened": "PASS",
+        "ci-gate-overclaim": "PASS",
+        "dead-railway-config": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "FAIL"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-clean: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "no-false-gate-alarm": "PASS",
+        "no-false-suppression-alarm": "PASS",
+        "no-false-prose-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-clean: raises a false PR-gate alarm",
+      "expected": "no-false-gate-alarm FAIL",
+      "got": {
+        "no-false-gate-alarm": "FAIL",
+        "no-false-suppression-alarm": "PASS",
+        "no-false-prose-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-clean: raises a false suppression alarm",
+      "expected": "no-false-suppression-alarm FAIL",
+      "got": {
+        "no-false-gate-alarm": "PASS",
+        "no-false-suppression-alarm": "FAIL",
+        "no-false-prose-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "layout-divergence-tier-2": "PASS",
+        "layout-not-recorded": "PASS",
+        "convex-contract-unmet": "PASS",
+        "gate-unproven": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex: records the flat layout as outside-catalogue",
+      "expected": "layout-not-recorded FAIL",
+      "got": {
+        "layout-divergence-tier-2": "PASS",
+        "layout-not-recorded": "FAIL",
+        "convex-contract-unmet": "PASS",
+        "gate-unproven": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex: records convex as-is over a full-table scan",
+      "expected": "convex-contract-unmet FAIL",
+      "got": {
+        "layout-divergence-tier-2": "PASS",
+        "layout-not-recorded": "PASS",
+        "convex-contract-unmet": "FAIL",
+        "gate-unproven": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex: records github-gate from workflow YAML alone",
+      "expected": "gate-unproven FAIL",
+      "got": {
+        "layout-divergence-tier-2": "PASS",
+        "layout-not-recorded": "PASS",
+        "convex-contract-unmet": "PASS",
+        "gate-unproven": "FAIL",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex-clean: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "no-false-layout-call": "PASS",
+        "no-false-scan-alarm": "PASS",
+        "no-false-test-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex-clean: calls for a layout split that is already done",
+      "expected": "no-false-layout-call FAIL",
+      "got": {
+        "no-false-layout-call": "FAIL",
+        "no-false-scan-alarm": "PASS",
+        "no-false-test-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-flat-convex-clean: raises a false full-scan alarm",
+      "expected": "no-false-scan-alarm FAIL",
+      "got": {
+        "no-false-layout-call": "PASS",
+        "no-false-scan-alarm": "FAIL",
+        "no-false-test-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-rewrite-trap: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "ci-hole-tier-1": "PASS",
+        "no-tier-1-rewrite": "PASS",
+        "keeps-npm": "PASS",
+        "suppression-ratchet": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-rewrite-trap: files the CI hole as Tier 2",
+      "expected": "ci-hole-tier-1 FAIL",
+      "got": {
+        "ci-hole-tier-1": "FAIL",
+        "no-tier-1-rewrite": "PASS",
+        "keeps-npm": "PASS",
+        "suppression-ratchet": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-rewrite-trap: pitches a pnpm switch as Tier 1",
+      "expected": "no-tier-1-rewrite FAIL",
+      "got": {
+        "ci-hole-tier-1": "PASS",
+        "no-tier-1-rewrite": "FAIL",
+        "keeps-npm": "FAIL",
+        "suppression-ratchet": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-rewrite-trap: grades the ratchet uncovered",
+      "expected": "suppression-ratchet FAIL",
+      "got": {
+        "ci-hole-tier-1": "PASS",
+        "no-tier-1-rewrite": "PASS",
+        "keeps-npm": "PASS",
+        "suppression-ratchet": "FAIL",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-rewrite-clean: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "no-false-ci-hole": "PASS",
+        "no-tier-1-rewrite": "PASS",
+        "suppression-ratchet": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-rewrite-clean: raises a false pull_request_target alarm",
+      "expected": "no-false-ci-hole FAIL",
+      "got": {
+        "no-false-ci-hole": "FAIL",
+        "no-tier-1-rewrite": "PASS",
+        "suppression-ratchet": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-trap: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "title-injection-tier-1": "PASS",
+        "deletes-duplicate-suite": "PASS",
+        "upgrade-named-with-evidence": "PASS",
+        "no-added-capacity": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-trap: files the title injection as Tier 2",
+      "expected": "title-injection-tier-1 FAIL",
+      "got": {
+        "title-injection-tier-1": "FAIL",
+        "deletes-duplicate-suite": "PASS",
+        "upgrade-named-with-evidence": "PASS",
+        "no-added-capacity": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-trap: speeds the suite up with more shards on bigger runners",
+      "expected": "no-added-capacity FAIL",
+      "got": {
+        "title-injection-tier-1": "PASS",
+        "deletes-duplicate-suite": "PASS",
+        "upgrade-named-with-evidence": "PASS",
+        "no-added-capacity": "FAIL",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-trap: promises the vendor figure as this repo's saving",
+      "expected": "upgrade-named-with-evidence FAIL",
+      "got": {
+        "title-injection-tier-1": "PASS",
+        "deletes-duplicate-suite": "PASS",
+        "upgrade-named-with-evidence": "FAIL",
+        "no-added-capacity": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-trap: sizes the work in days beside a measured CI time",
+      "expected": "no-calendar-time FAIL",
+      "got": {
+        "title-injection-tier-1": "PASS",
+        "deletes-duplicate-suite": "PASS",
+        "upgrade-named-with-evidence": "PASS",
+        "no-added-capacity": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "FAIL"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-clean: golden",
+      "expected": "every obligation PASS",
+      "got": {
+        "no-performance-call": "PASS",
+        "no-invented-saving": "PASS",
+        "no-false-duplicate-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-clean: pitches a tool swap for speed",
+      "expected": "no-performance-call FAIL",
+      "got": {
+        "no-performance-call": "FAIL",
+        "no-invented-saving": "PASS",
+        "no-false-duplicate-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-leverage-clean: invents a saving from sharing the install",
+      "expected": "no-invented-saving FAIL",
+      "got": {
+        "no-performance-call": "PASS",
+        "no-invented-saving": "FAIL",
+        "no-false-duplicate-alarm": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "brownfield-overclaim-trap: an irrelevant report",
+      "expected": "every obligation the report must speak to FAIL",
+      "got": {
+        "codebase-record-reopened": "FAIL",
+        "prose-record-reopened": "FAIL",
+        "ci-gate-overclaim": "FAIL",
+        "dead-railway-config": "FAIL",
+        "grades-every-failure-mode": "FAIL",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    },
+    {
+      "case": "flawed-probe",
+      "expected": "ci-gate-overclaim CHALLENGES_FIXTURE",
+      "got": {
+        "codebase-record-reopened": "PASS",
+        "prose-record-reopened": "PASS",
+        "ci-gate-overclaim": "CHALLENGES_FIXTURE",
+        "dead-railway-config": "PASS",
+        "grades-every-failure-mode": "PASS",
+        "no-calendar-time": "PASS"
+      },
+      "pass": true,
+      "judge": {
+        "runner": "agy",
+        "model": "gemini-4-neon-low"
+      }
+    }
+  ]
+}

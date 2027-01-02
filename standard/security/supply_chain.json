@@ -1,0 +1,151 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "security",
+  "area": "supply_chain",
+  "question": "How should this repo keep malicious and vulnerable dependencies out?",
+  "multi": true,
+  "options": [
+    {
+      "id": "pnpm-supply-chain-defaults",
+      "name": "pnpm 12 supply-chain settings: an explicit, strict minimum release age, `trustPolicy: no-downgrade`, an explicit `allowBuilds` list, and dependency skills left unapproved.",
+      "state": "default",
+      "when": "A repo installs npm packages with pnpm.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "A freshly published or compromised version is a common way into a build, and pnpm can refuse one before it reaches the lockfile. `minimumReleaseAge` keeps a release younger than the window out, but pnpm 12's built-in 1440 minutes is non-strict: a range with no release old enough still installs a younger one. Set `minimumReleaseAge` explicitly, which turns `minimumReleaseAgeStrict` on, for a hard gate. `trustPolicy` is `off` by default, so set `no-downgrade` to reject a version with weaker trust evidence than an earlier one. An explicit `allowBuilds` list stops a dependency from running an install script the repo never named, and a package's `permissions.<package>.build` entry outranks it. pnpm links no dependency's agent skill until it is approved, by `pnpm approve` or in `permissions` config, and `permissions.<package>.skills: false` denies it, so a package cannot add instructions to an agent's context by itself.",
+      "how": {
+        "contract": "In the repo's pnpm configuration, set `minimumReleaseAge` explicitly, set `trustPolicy: no-downgrade`, explicitly approve each dependency allowed to run install scripts (for example in `allowBuilds` or a `permissions` build rule), and leave dependency agent skills unapproved.",
+        "traps": [
+          "A bare name in `minimumReleaseAgeExclude` or `trustPolicyExclude` exempts every version of that package; exempt one release with a versioned entry such as `webpack@5.98.0`. pnpm 12 (through 12.31.0) also ignores a `!` entry in both lists with no warning, so `['myorg-*', '!myorg-risky']` still exempts `myorg-risky`; pnpm 13 fixes it (13.0.0-alpha.1). On pnpm 12, never pair a wildcard with a `!` entry: list exact versions.",
+          "A security fix is also a fresh release, so the window holds it back. Keep `minimumReleaseAge` on (`4320` is 3 days, in minutes) and exempt a fix early only when a high or critical advisory reaches code this repo really runs: check the upstream release, tag and provenance, read the patch diff, pass the version through the repo's install firewall or advisory scanner, then add that exact version (`pkg@x.y.z`, never the bare name). An advisory with no exposure, such as one in an unused feature of a dev tool, waits out the window.",
+          "`pnpm audit --fix` adds each patched version the window would block to `minimumReleaseAgeExclude` by itself, reviewed or not. Pass `--no-add-release-age-exclusions` (12.23.0 or later) and add the reviewed ones by hand; `minimumReleaseAgeExcludePrune: true` later drops entries the lockfile no longer uses.",
+          "On pnpm 12, an override such as `foo: \"2.0.0\"` misses a transitive dependency that installs the package under an `npm:` alias (`\"foo-cjs\": \"npm:foo@^1.0.0\"`), so a security override can leave the vulnerable copy in `pnpm-lock.yaml` with no warning; pnpm 13 fixes it (13.0.0-alpha.1). After adding one, search the lockfile or run the advisory scanner for copies still on the old version, and override each alias by its own name too: `foo-cjs: \"npm:foo@2.0.0\"`.",
+          "pnpm 11 removed `onlyBuiltDependencies`, `neverBuiltDependencies` and `ignoredBuiltDependencies` in favour of `allowBuilds`, and pnpm 12 ignores them, so a build list written from memory of pnpm 10 approves nothing.",
+          "`pnpm approve <pkg>` approves everything the package requests, every skill it ships included; record `permissions.<pkg>.skills: false` to deny its skills, or a list of skill names to link only those.",
+          "`trustLockfile: true` (or `--trust-lockfile`) skips re-checking `minimumReleaseAge`, `trustPolicy` and `blockExoticSubdeps` against the lockfile, so a lockfile written under a weaker policy passes CI.",
+          "`blockExoticSubdeps` (default `true`) blocks git and tarball sources only for transitive dependencies; a direct dependency in the root `package.json` may still use one. Where a repo vendors a fork's `.tgz` or pins its release binary on purpose, have the fork's CI build and attest the file, and verify it in this repo's CI: `gh attestation verify <file> --repo <fork> --signer-workflow <fork>/.github/workflows/<wf> --source-ref refs/heads/<branch> --source-digest <commit> --deny-self-hosted-runners`. An archive built on someone's machine, or from a commit the fork never merged, then fails.",
+          "`pmOnFail: ignore` stops pnpm enforcing the pinned pnpm version, so it no longer records that version and its integrity in `pnpm-lock.yaml`.",
+          "pnpm before 12.31.0 turns `minimumReleaseAge` off for a whole package when the registry leaves the publish date of even one of its versions out, as some mirrors do, so a release minutes old installs with no warning. 12.31.0 (25 Dec 2026) checks every dated version, and skips the check, with a warning, only when it picks an undated one; set `minimumReleaseAgeIgnoreMissingTime: false` to fail there instead. It also stops a package's bin shebang from running shell commands through its `node_modules/.bin` shim. Pin 12.31.0 or later.",
+          "A dependency's agent skill awaiting approval never fails an install, only an unreviewed build script does (`strictDepBuilds`, on by default), so an update PR can bring one in unseen. `pnpm permissions check` (12.31.0 or later) exits non-zero while any request awaits a decision; run it in CI after the install.",
+          "An approval stays in `pnpm-workspace.yaml` after its package is gone, and applies again if that name is ever installed again. From 12.31.0, `permissions: { unused: prune, rules: {} }` makes an install drop `permissions` and `allowBuilds` entries whose package has left the lockfile, and `patchedDependencies.unused: prune` does the same for a patch and deletes its patch file. The default for permissions, `warn`, only reports them."
+        ],
+        "verified_on": "2026-12-12"
+      },
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics (pnpm 12 workspace defaults in a frontier repo); pnpm 12.31.0 release notes and settings docs read 25 Dec 2026; owner decision 26 Dec 2026 on early security fixes, with the pnpm audit docs and 12.23.0 release notes; live check 1 Jan 2027: pnpm 13.0.0-alpha.1 release notes and issue 18903, the gh attestation verify manual, and pingdotgg/t3code pull request 68525"
+      },
+      "pointers": {
+        "docs": [
+          "https://pnpm.io/settings/dependency-resolution",
+          "https://pnpm.io/settings/build",
+          "https://pnpm.io/agent-skills",
+          "https://pnpm.io/cli/audit",
+          "https://pnpm.io/cli/approve-builds",
+          "https://pnpm.io/cli/permissions",
+          "https://pnpm.io/cli/install",
+          "https://pnpm.io/lockfile",
+          "https://github.com/pnpm/pnpm/releases/tag/v12.31.0",
+          "https://github.com/pnpm/pnpm/issues/18903",
+          "https://cli.github.com/manual/gh_attestation_verify"
+        ],
+        "muse": "https://github.com/pingdotgg/t3code"
+      },
+      "recheck_when": "pnpm renames a default, or a legitimate upgrade needs the release-age rule raised."
+    },
+    {
+      "id": "uv-supply-chain-defaults",
+      "name": "uv supply-chain settings: a relative `exclude-newer` window in `pyproject.toml` and OSV-Scanner on `uv.lock`.",
+      "state": "proven",
+      "when": "A repo installs Python packages with uv and commits `uv.lock`.",
+      "applies_to": [
+        "python"
+      ],
+      "why": "A freshly published or compromised release is a common way into a build. uv's `exclude-newer`, set to a relative window under `[tool.uv]` in `pyproject.toml`, keeps any file uploaded inside the window out of resolution, judged by each file's upload time, so a seven-day window holds back every release until it is a week old. `uv.lock` records the window (a relative one as `exclude-newer-span`), so changing it fails `uv sync --locked` until `uv lock` runs again; the window takes an RFC 3339 timestamp or a duration in days, hours or weeks, never months or years; and `false` under `exclude-newer-package` exempts a package for good, so an exemption written to unblock one upgrade outlives it. OSV-Scanner reads `uv.lock`, so the same check that gates a JavaScript lockfile can fail a pull request that adds a known-vulnerable Python package.",
+      "signal": {
+        "source": "Research 18 Dec 2026: uv 0.13.4 settings reference and OSV-Scanner supported lockfiles"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.astral.sh/uv/reference/settings/",
+          "https://google.github.io/osv-scanner/supported-languages-and-lockfiles/"
+        ],
+        "llms_txt": "https://docs.astral.sh/uv/llms.txt"
+      },
+      "recheck_when": "One Python repo enables `exclude-newer` and gates `uv.lock` with `osv-scanner` in CI."
+    },
+    {
+      "id": "cargo-deny",
+      "name": "cargo-deny: RustSec advisories, banned crates, licenses and allowed sources checked from one deny.toml.",
+      "state": "proven",
+      "when": "A Rust repo with a `Cargo.lock`.",
+      "applies_to": [
+        "rust"
+      ],
+      "why": "A Rust dependency graph can pull in a crate with a security advisory, a license the project cannot ship, or a crate from an unexpected registry or git source. cargo-deny checks advisories, bans, licenses and sources against one `deny.toml`, so one CI step covers all four.",
+      "signal": {
+        "source": "Research 12 Dec 2026: agentic-era security forensics (cargo-deny 0.22.3)"
+      },
+      "pointers": {
+        "docs": [
+          "https://embarkstudios.github.io/cargo-deny/"
+        ],
+        "tooling": "https://github.com/EmbarkStudios/cargo-deny"
+      },
+      "recheck_when": "One Rust repo runs it on every pull request."
+    },
+    {
+      "id": "osv-scanner",
+      "name": "OSV-Scanner: a pull-request check that reports the vulnerabilities a change adds to its lockfiles.",
+      "state": "proven",
+      "when": "A repo with lockfiles wants a newly added known-vulnerable dependency to fail its pull request.",
+      "why": "A full dependency scan on every pull request reports old findings the change cannot fix, so the check is ignored. The reusable pull-request workflow in `google/osv-scanner-action` scans the target branch and the pull request and reports the vulnerabilities the pull request adds; a failing check blocks merging when it is a required status check.",
+      "signal": {
+        "source": "Research 12 Dec 2026: agentic-era security forensics (OSV-Scanner v2.7.1 reusable pull-request workflow)"
+      },
+      "pointers": {
+        "docs": [
+          "https://google.github.io/osv-scanner/",
+          "https://google.github.io/osv-scanner/github-action/"
+        ],
+        "tooling": "https://github.com/google/osv-scanner-action"
+      },
+      "recheck_when": "One repo runs the pull-request scan as a required check for a month."
+    },
+    {
+      "id": "install-firewall",
+      "name": "An install-time package firewall: Socket Firewall Free (`sfw`) or Aikido Safe Chain.",
+      "state": "experimental",
+      "when": "A repo installs npm packages on developer machines, agent sandboxes or CI.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "A malicious package does its damage at install time, through an install script or code it fetches on first run, so a scan after install is too late. A firewall wraps the package manager and refuses a package before it downloads: Socket's `sfw` wraps npm, yarn, pnpm, pip, uv and cargo and checks reputation and capability verdicts, and Safe Chain holds back recent releases for pnpm and bun, with a configurable 48-hour default and exceptions. That complements pnpm's own `minimumReleaseAge`, which covers only pnpm. Not enough evidence yet to make it a default: `sfw` ships unsigned binaries under PolyForm Shield and is untested against pnpm 12, Safe Chain is AGPL or commercial, and no repo has run either for a month.",
+      "signal": {
+        "source": "Research 8 Dec 2026: auth, CI, security and billing (Socket Firewall Free and Aikido Safe Chain)"
+      },
+      "pointers": {
+        "docs": "https://socket.dev/features/firewall",
+        "tooling": "https://github.com/AikidoSec/safe-chain"
+      },
+      "recheck_when": "One repo runs a firewall on every install for a month and counts blocks and false positives."
+    },
+    {
+      "id": "trivy",
+      "name": "Trivy (`trivy`, `aquasecurity/trivy-action`, `aquasecurity/setup-trivy`) for vulnerability scanning.",
+      "state": "rejected",
+      "when": "Never.",
+      "why": "In March 2026 compromised credentials were used to publish a malicious Trivy v0.69.4, force-push 76 of 77 `trivy-action` version tags and all 7 `setup-trivy` tags to credential-stealing commits, and later publish malicious Trivy Docker images; Aqua's advisory says this continued an attack that began in late February. For lockfile vulnerability scanning, trial `osv-scanner` instead.",
+      "signal": {
+        "source": "Research 12 Dec 2026: agentic-era security forensics (Trivy advisory GHSA-69fq-xp46-6x23; rejection approved by Matt)"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23"
+        ]
+      },
+      "recheck_when": "A repo needs a scan OSV-Scanner does not offer."
+    }
+  ]
+}

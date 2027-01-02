@@ -153,15 +153,6 @@
                 "verification/check/vp-check",
                 "verification/check/python-bash-check",
                 "verification/check/bun-check",
-                "verification/security/pnpm-supply-chain-defaults",
-                "verification/security/secrets-history-scan",
-                "verification/security/authz-boundary-tests",
-                "verification/security/zizmor-workflow-scan",
-                "verification/security/osv-scanner",
-                "verification/security/uv-supply-chain-defaults",
-                "verification/security/cargo-deny",
-                "verification/security/agent-trust-boundary",
-                "verification/security/opengrep",
                 "delivery/ci_gate/github-gate",
                 "delivery/ci_gate/sha-pinned-zizmor",
                 "delivery/ci_gate/split-build-oidc-publish",
@@ -192,7 +183,16 @@
                 "delivery/upstream_brain/the-core",
                 "delivery/upstream_brain/linear",
                 "delivery/upstream_brain/github-projects",
-                "delivery/upstream_brain/notion"
+                "delivery/upstream_brain/notion",
+                "security/supply_chain/pnpm-supply-chain-defaults",
+                "security/supply_chain/uv-supply-chain-defaults",
+                "security/supply_chain/cargo-deny",
+                "security/supply_chain/osv-scanner",
+                "security/app_and_ci/secrets-history-scan",
+                "security/app_and_ci/authz-boundary-tests",
+                "security/app_and_ci/zizmor-workflow-scan",
+                "security/app_and_ci/opengrep",
+                "security/agent_trust/agent-trust-boundary"
               ]
             }
           },

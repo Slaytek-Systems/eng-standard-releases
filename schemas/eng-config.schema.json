@@ -148,9 +148,6 @@
         "check": {
           "$ref": "#/definitions/check"
         },
-        "security": {
-          "$ref": "#/definitions/security"
-        },
         "ci_gate": {
           "$ref": "#/definitions/ci_gate"
         },
@@ -190,6 +187,18 @@
         "upstream_brain": {
           "$ref": "#/definitions/upstream_brain"
         },
+        "supply_chain": {
+          "$ref": "#/definitions/supply_chain"
+        },
+        "edge_and_abuse": {
+          "$ref": "#/definitions/edge_and_abuse"
+        },
+        "app_and_ci": {
+          "$ref": "#/definitions/app_and_ci"
+        },
+        "agent_trust": {
+          "$ref": "#/definitions/agent_trust"
+        },
         "state_machines": {
           "not": {},
           "description": "Retired: 0.60.0 folded it into verification/codebase. Every record here is refused; eng scan reports it as drift naming what to record instead: record that, then delete this key."
@@ -218,6 +227,80 @@
             ]
           },
           "description": "Retired: 0.65.0 split it into stack/mobile, stack/desktop, stack/terminal_ui. A not-applicable record still answers all of them; eng scan reports any other as drift naming what to record instead: record that, then delete this key."
+        },
+        "security": {
+          "type": "object",
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "choice": {
+              "enum": [
+                "pnpm-supply-chain-defaults",
+                "uv-supply-chain-defaults",
+                "cargo-deny",
+                "osv-scanner",
+                "install-firewall",
+                "trivy",
+                "unknown-path-shield",
+                "secrets-history-scan",
+                "authz-boundary-tests",
+                "zizmor-workflow-scan",
+                "opengrep",
+                "aikido-platform",
+                "agent-trust-boundary",
+                "agent-skill-integrity",
+                "sandchest",
+                "not-applicable"
+              ]
+            },
+            "reason": {
+              "$ref": "#/definitions/text"
+            },
+            "reviewed_epoch": {
+              "const": 1
+            },
+            "reviewed_on": {
+              "$ref": "#/definitions/day"
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "pnpm-supply-chain-defaults",
+                  "uv-supply-chain-defaults",
+                  "cargo-deny",
+                  "osv-scanner",
+                  "install-firewall",
+                  "trivy",
+                  "unknown-path-shield",
+                  "secrets-history-scan",
+                  "authz-boundary-tests",
+                  "zizmor-workflow-scan",
+                  "opengrep",
+                  "aikido-platform",
+                  "agent-trust-boundary",
+                  "agent-skill-integrity",
+                  "sandchest"
+                ]
+              }
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "choice"
+              ]
+            },
+            {
+              "required": [
+                "choices"
+              ]
+            }
+          ],
+          "description": "Retired: 0.70.0 split it into security/supply_chain, security/edge_and_abuse, security/app_and_ci, security/agent_trust. Its picks and a not-applicable record still answer them; eng scan reports any other as drift naming what to record instead. Move the record, then delete this key."
         },
         "install_shape": {
           "description": "Retired: 0.69.0 dropped it: the standard no longer asks this. Any record here is settled; delete this key."
@@ -2378,98 +2461,6 @@
         ]
       }
     },
-    "security": {
-      "type": "object",
-      "required": [
-        "reason"
-      ],
-      "properties": {
-        "choice": {
-          "enum": [
-            "pnpm-supply-chain-defaults",
-            "secrets-history-scan",
-            "authz-boundary-tests",
-            "unknown-path-shield",
-            "agent-skill-integrity",
-            "zizmor-workflow-scan",
-            "install-firewall",
-            "aikido-platform",
-            "osv-scanner",
-            "uv-supply-chain-defaults",
-            "cargo-deny",
-            "agent-trust-boundary",
-            "opengrep",
-            "sandchest",
-            "outside-catalogue",
-            "not-applicable"
-          ]
-        },
-        "choices": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "pnpm-supply-chain-defaults",
-              "secrets-history-scan",
-              "authz-boundary-tests",
-              "unknown-path-shield",
-              "agent-skill-integrity",
-              "zizmor-workflow-scan",
-              "install-firewall",
-              "aikido-platform",
-              "osv-scanner",
-              "uv-supply-chain-defaults",
-              "cargo-deny",
-              "agent-trust-boundary",
-              "opengrep",
-              "sandchest"
-            ]
-          }
-        },
-        "reason": {
-          "$ref": "#/definitions/text"
-        },
-        "using": {
-          "$ref": "#/definitions/text"
-        },
-        "reviewed_epoch": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1
-        },
-        "reviewed_on": {
-          "$ref": "#/definitions/day"
-        }
-      },
-      "if": {
-        "properties": {
-          "choice": {
-            "const": "outside-catalogue"
-          }
-        },
-        "required": [
-          "choice"
-        ]
-      },
-      "then": {
-        "required": [
-          "using"
-        ]
-      },
-      "oneOf": [
-        {
-          "required": [
-            "choice"
-          ]
-        },
-        {
-          "required": [
-            "choices"
-          ]
-        }
-      ]
-    },
     "ci_gate": {
       "type": "object",
       "required": [
@@ -3166,6 +3157,292 @@
           "choices"
         ]
       }
+    },
+    "supply_chain": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "pnpm-supply-chain-defaults",
+            "uv-supply-chain-defaults",
+            "cargo-deny",
+            "osv-scanner",
+            "install-firewall",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "pnpm-supply-chain-defaults",
+              "uv-supply-chain-defaults",
+              "cargo-deny",
+              "osv-scanner",
+              "install-firewall"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "edge_and_abuse": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "unknown-path-shield",
+            "swarm-resilience",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "unknown-path-shield",
+              "swarm-resilience"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "app_and_ci": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "secrets-history-scan",
+            "authz-boundary-tests",
+            "zizmor-workflow-scan",
+            "opengrep",
+            "aikido-platform",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "secrets-history-scan",
+              "authz-boundary-tests",
+              "zizmor-workflow-scan",
+              "opengrep",
+              "aikido-platform"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
+    },
+    "agent_trust": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "choice": {
+          "enum": [
+            "agent-trust-boundary",
+            "agent-skill-integrity",
+            "sandchest",
+            "outside-catalogue",
+            "not-applicable"
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "agent-trust-boundary",
+              "agent-skill-integrity",
+              "sandchest"
+            ]
+          }
+        },
+        "reason": {
+          "$ref": "#/definitions/text"
+        },
+        "using": {
+          "$ref": "#/definitions/text"
+        },
+        "reviewed_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "reviewed_on": {
+          "$ref": "#/definitions/day"
+        }
+      },
+      "if": {
+        "properties": {
+          "choice": {
+            "const": "outside-catalogue"
+          }
+        },
+        "required": [
+          "choice"
+        ]
+      },
+      "then": {
+        "required": [
+          "using"
+        ]
+      },
+      "oneOf": [
+        {
+          "required": [
+            "choice"
+          ]
+        },
+        {
+          "required": [
+            "choices"
+          ]
+        }
+      ]
     }
   }
 }

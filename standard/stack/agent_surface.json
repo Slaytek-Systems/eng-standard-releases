@@ -27,7 +27,7 @@
         "guide": "`npx @tanstack/intent@latest list` shows the skills installed packages ship, and the meta-skills bundled in `node_modules/@tanstack/intent/meta/` cover writing and checking new ones.",
         "contract": "Every CLI command takes `--json`, prints one JSON document on stdout, and exits non-zero on failure with a distinct code per failure class; skills live in `skills/<task>/SKILL.md` inside the package and are validated in CI.",
         "traps": [
-          "A skill shipped in a package is text an agent obeys, so it is reviewed like code and checked for hidden characters (see verification/security/agent-trust-boundary).",
+          "A skill shipped in a package is text an agent obeys, so it is reviewed like code and checked for hidden characters (see security/agent_trust/agent-trust-boundary).",
           "Progress, prompts and warnings go to stderr: one stray line on stdout breaks every agent that parses the `--json` output."
         ],
         "verified_on": "2026-12-21"

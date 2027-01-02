@@ -27,19 +27,22 @@
           "`railway.json` and `railway.toml` (Config as Code) are deprecated: new services cannot opt in, and existing files stop being read on 2027-01-01. Move them to `.railway/railway.ts` with `railway config migrate`, following Railway's migration guide, before deleting them.",
           "A server bound to `localhost`, or listening on a port other than the one its public domain targets, can make the domain answer \"Application failed to respond\" (502).",
           "The healthcheck runs only during a deploy, with a 300-second default timeout, from host `healthcheck.railway.app`, which a host allow-list must accept; it never monitors a live service.",
-          "In a legacy IPv6-only private network, a client that looks up only IPv4 addresses cannot reach `*.railway.internal`; Railway's Redis guide sets `family=0` for ioredis and BullMQ."
+          "In a legacy IPv6-only private network, a client that looks up only IPv4 addresses cannot reach `*.railway.internal`; Railway's Redis guide sets `family=0` for ioredis and BullMQ.",
+          "Removing a generated `*.up.railway.app` domain frees the name for anyone to claim, so old links, clients and scripts can end up at a stranger's service. Keep an unused name attached to a service and block its host with an edge rule, or lock it, and never delete it. Keep one list of every public address, and put staging, preview and admin ones behind sign-in: PR environments get public domains by themselves when the base environment uses Railway-provided ones."
         ],
         "verified_on": "2026-12-12"
       },
       "signal": {
-        "source": "Layer 5 decision (27 Nov 2026)"
+        "source": "Layer 5 decision (27 Nov 2026); domain removal, edge rules and PR environment domains read 2 Jan 2027"
       },
       "pointers": {
         "docs": [
           "https://docs.railway.com/",
           "https://docs.railway.com/infrastructure-as-code",
           "https://docs.railway.com/networking/troubleshooting/application-failed-to-respond",
-          "https://docs.railway.com/integrations/api"
+          "https://docs.railway.com/integrations/api",
+          "https://docs.railway.com/networking/edge-rules",
+          "https://docs.railway.com/environments"
         ],
         "llms_txt": "https://docs.railway.com/llms.txt",
         "skill": "https://github.com/railwayapp/railway-skills/tree/main/plugins/railway/skills/use-railway"

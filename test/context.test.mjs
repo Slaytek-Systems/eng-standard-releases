@@ -29,7 +29,7 @@ test('a pure Blood repo is asked nothing about JS or Effect, and its errors area
   for (const language of ['js', 'python', 'rust']) assert.deepEqual(offered.filter(id => optionsFor(language).includes(id)), [], `no ${language} option`);
   const asked = report.questions.map(q => q.area);
   for (const id of ['errors', 'boundaries', 'data_shape', 'package_manager', 'backend', 'data']) assert.ok(!asked.includes(id), `${id} is not asked`);
-  for (const id of ['language', 'prose', 'ci_gate', 'security']) assert.ok(asked.includes(id), `${id} is asked`);
+  for (const id of ['language', 'prose', 'ci_gate', 'supply_chain', 'app_and_ci']) assert.ok(asked.includes(id), `${id} is asked`);
   assert.deepEqual(report.native.map(entry => `${entry.domain}/${entry.area} ${entry.language}`), ['verification/errors blood']);
   const text = ok(BLOOD, 'scan', '--context');
   assert.match(text, /; blood yes;/);

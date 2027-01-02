@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.70.0 (2 Jan 2027)
+
+Security is now a domain of its own. `verification/security` is split into four checklists: `security/supply_chain`,
+`security/edge_and_abuse`, `security/app_and_ci` and `security/agent_trust`. Every option keeps its id. If a script names
+`verification/security/<option>`, change it to `security/<area>/<option>`; `eng catalogue security` now prints the whole domain.
+Your `eng.config.yml` still counts: with a reason, each pick under `decisions.security` carries over to its new area, and `eng scan`
+says where to move it. An area it had no pick for is asked as a new question. `edge_and_abuse` and `agent_trust` are asked only when a
+repo's files show they apply. New and experimental: `swarm-resilience`, for sign-in guessing spread over thousands of addresses, with limits
+that follow the account, a kept list of public addresses, and blocking that waits for nobody. Three new traps: a removed Railway domain is
+free for anyone to claim, Better Auth has no limit per account on password sign-in, and an alert by itself blocks nothing.
+`install-firewall` is offered only to repos with JavaScript, and `eng scan --context` names the experimental options of an area that has
+no default yet.
+
 ## 0.69.0 (2 Jan 2027)
 
 Breaking for links: every `standard/**/*.yml` catalogue file is now a `.json` file with the same content, so a link to a raw

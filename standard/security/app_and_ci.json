@@ -1,0 +1,121 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "security",
+  "area": "app_and_ci",
+  "question": "How should this repo find security holes in its own code, access rules, git history and CI workflows?",
+  "multi": true,
+  "options": [
+    {
+      "id": "secrets-history-scan",
+      "name": "betterleaks on commit, the same scan required in CI, and one history scan per repo.",
+      "state": "default",
+      "when": "Any repo with a git history and a CI gate.",
+      "why": "A secret that reaches a commit stays in the history after the file changes, so a scan of the working tree alone misses it. Scanning the staged diff before the commit stops the usual case, requiring the same scan in CI catches what a local hook skipped, and one scan of the full history finds what already landed. betterleaks is the maintained successor to Gitleaks, which moved to security fixes only.",
+      "how": {
+        "contract": "Scan staged changes before each commit, run the same scan as a required CI check over the commits the pull request adds, and scan the full history once. In betterleaks 2, the hook runs, under `set -o pipefail`, `git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ | betterleaks stdin --git-diff --redact` (the hook betterleaks ships runs exactly this), CI runs `betterleaks git . --revision=<base>..<head>`, and the history scan runs `betterleaks git .`.",
+        "traps": [
+          "betterleaks 2 has no `git --pre-commit --staged` and no `--log-opts`: the `git` source reads committed history only, so staged changes reach it only as a patch, `git diff --cached` piped into `betterleaks stdin --git-diff`, with `set -o pipefail` so a failed `git diff` fails the hook.",
+          "betterleaks 2 refuses a colored patch, and `color.ui=always` colors `git diff` even into a pipe, so the hook's `git diff` passes `--no-color`, plus `--no-ext-diff` and `--no-textconv` so a configured diff driver cannot rewrite the patch.",
+          "`betterleaks filesystem` (formerly `dir`) scans files on disk, not the Git index or history.",
+          "`actions/checkout` fetches one commit by default (`fetch-depth: 1`), so a CI history scan sees only what was fetched; fetch the commits the check claims to cover.",
+          "A `betterleaks git` scan walks merge commits but does not diff them, so a secret added while resolving a merge is missed unless the scan adds `--include=merges`.",
+          "betterleaks 2 never loads a config or an ignore file from the scanned repo or the working directory: pass `--config` (or `BETTERLEAKS_CONFIG`) and `--ignore-file` (or `BETTERLEAKS_IGNORE_FILE`) in both the hook and CI, or a `.betterleaksignore` that silenced a finding under v1 stops applying."
+        ],
+        "verified_on": "2026-12-16"
+      },
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics (betterleaks, MIT, successor to Gitleaks); rechecked 16 Dec 2026 against betterleaks v2.0.2 (docs/scanning.md, cmd/ flags, .pre-commit-hooks.yaml)"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/betterleaks/betterleaks",
+          "https://github.com/betterleaks/betterleaks/blob/main/docs/scanning.md",
+          "https://github.com/betterleaks/betterleaks/blob/main/docs/config.md"
+        ],
+        "llms_txt": "https://betterleaks.com/llms.txt"
+      },
+      "recheck_when": "The scanner stops shipping releases, or CI cannot run it on every pull request."
+    },
+    {
+      "id": "authz-boundary-tests",
+      "name": "Deny-by-default authorization tests at each server boundary, asserting the refusal and no side effect.",
+      "state": "default",
+      "when": "Any app with signed-in users or tenant-scoped data.",
+      "why": "A permission check that answers wrongly rarely shows up in a happy-path test, so each boundary gets its own denial tests: a request with no session, the wrong tenant or the wrong role must get the expected refusal and leave no write behind. Asserting both the refusal status and the absent side effect means a widened permission fails a check instead of reaching production.",
+      "how": {
+        "contract": "For each server boundary, call the real handler as a signed-out caller, a signed-in caller from another tenant and a signed-in caller without the role, and assert both the refusal and that nothing was written.",
+        "traps": [
+          "A signed-out request's 401 shows only that the anonymous caller was refused, not that the object check works; test cross-user and cross-tenant access with a signed-in caller who is not allowed asking for an object that exists.",
+          "A UI guard test or a stubbed policy leaves the server's own check untested; drive the exposed handler with a synthetic identity instead, such as `convex-test`'s `t.withIdentity(...)`.",
+          "Object denial tests do not cover role-restricted functions (broken function-level authorization) or protected fields (broken object property-level authorization); for a field write, assert the stored value, not just the response."
+        ],
+        "verified_on": "2026-12-12"
+      },
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics (tenant and role checks tested at the server boundary)"
+      },
+      "pointers": {
+        "docs": [
+          "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+          "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Testing_Automation_Cheat_Sheet.html",
+          "https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/",
+          "https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/",
+          "https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/"
+        ]
+      },
+      "recheck_when": "A new boundary, role or tenant scope has no denial test."
+    },
+    {
+      "id": "zizmor-workflow-scan",
+      "name": "Verify npm provenance for public packages, on top of the SHA pins and zizmor check in `delivery/ci_gate`.",
+      "state": "proven",
+      "when": "A public GitHub repo publishes a public npm package through a trusted publisher.",
+      "why": "A consumer cannot tell from a package alone which source and workflow built it. npm can attach provenance that lets consumers verify which workflow built a public package, so a release built outside that workflow stands out. Trial verification of the published attestation before requiring it. It is not the default: no repo has moved a publish to a trusted publisher and checked the attestation.",
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics (SHA pins plus zizmor; npm OIDC with provenance)"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/zizmorcore/zizmor",
+          "https://docs.npmjs.com/trusted-publishers"
+        ]
+      },
+      "recheck_when": "One repo runs zizmor on every pull request and publishes with a trusted publisher."
+    },
+    {
+      "id": "opengrep",
+      "name": "Opengrep: self-hosted SAST that runs Semgrep-format rules.",
+      "state": "proven",
+      "when": "A repo must run static application security testing without sending code to a vendor.",
+      "why": "Static application security testing matches code against rules for known flaw patterns, such as injection and unsafe deserialisation. Opengrep is an LGPL-2.1 fork that runs Semgrep-format rules entirely on the repo's own runner, so no code leaves it. Since 2.1.0 it no longer reads `.gitignore`, so paths to skip go in `.semgrepignore`. It is not the default: no repo has measured its false-positive rate against the boundary tests that already guard authorization.",
+      "signal": {
+        "source": "Research 8 Dec 2026: auth, CI, security and billing (Opengrep, LGPL-2.1)"
+      },
+      "pointers": {
+        "tooling": "https://github.com/opengrep/opengrep",
+        "skill": "https://github.com/opengrep/skills/blob/main/skills/opengrep/SKILL.md"
+      },
+      "recheck_when": "A customer or audit requires SAST with no vendor."
+    },
+    {
+      "id": "aikido-platform",
+      "name": "Aikido: one platform for dependency, code, secrets, IaC, container and cloud scanning, with an MCP server.",
+      "state": "experimental",
+      "when": "A team wants one hosted security scanner across code and cloud, not separate tools.",
+      "why": "Separate scanners for dependencies, code, secrets, infrastructure and containers each need their own setup and triage queue, and one platform puts every finding in a single queue. Aikido's MCP server lets an agent scan the paths it changed before it commits, so a finding reaches the agent while it can still fix it. Its in-app firewall, Zen, adds Sidequest (beta since 14 Dec 2026, for Node.js, Go, .NET, PHP and Java): once Aikido flags an IP for an attack wave, Zen answers it with decoys (a fake `.env` with dead credentials, a fake source map, nested encrypted backups, git folders of unrelated code) that spend an automated attacker's steps and tokens. Aikido's own pages disagree on whether decoys replace real responses or only 404s, and the only tests are its own. At the edge, Cloudflare's AI Labyrinth (beta, opt-in on Free, Pro and Business) serves decoy pages to crawlers that ignore no-crawl rules; it does not block them. Not enough evidence yet to make it a default: the free tier covers 10 repos and 2 users and rescans only every 3 days, and blocking a pull request starts on the $300 a month plan.",
+      "signal": {
+        "source": "Research 8 Dec 2026: auth, CI, security and billing (Aikido platform, MCP and pricing); 20 Dec 2026: Zen Sidequest docs and announcement, Cloudflare AI Labyrinth docs"
+      },
+      "pointers": {
+        "docs": [
+          "https://www.aikido.dev/",
+          "https://www.aikido.dev/pricing",
+          "https://help.aikido.dev/zen-firewall/zen-features/sidequest",
+          "https://developers.cloudflare.com/bots/additional-configurations/ai-labyrinth/"
+        ]
+      },
+      "recheck_when": "One repo trials it and compares its findings with the default scans."
+    }
+  ]
+}

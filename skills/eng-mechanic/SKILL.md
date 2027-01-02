@@ -124,7 +124,7 @@ decisions:
 ```
 
 `choice` is an option id from that area; a checklist area (`stack/secrets`, `stack/agent_surface`, `verification/codebase`,
-`verification/security`, `verification/verification`, `delivery/ci_gate`) lists every option it runs as `choices: [id, ...]`. `reason` is this
+`verification/verification`, `delivery/ci_gate` and every `security/` area) lists every option it runs as `choices: [id, ...]`. `reason` is this
 repo's evidence, one line, never the catalogue's `why` copied back. A choice with no reason keeps the question open.
 A repo that is not an app records a top-level `shape:` (`static-site`, `cli-ops`, `library-plugin` or `docs`) so areas it has no use for stay quiet.
 

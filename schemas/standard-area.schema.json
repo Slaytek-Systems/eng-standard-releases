@@ -22,7 +22,8 @@
       "enum": [
         "stack",
         "verification",
-        "delivery"
+        "delivery",
+        "security"
       ]
     },
     "area": {

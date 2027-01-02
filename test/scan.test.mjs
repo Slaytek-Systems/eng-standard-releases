@@ -1,4 +1,4 @@
-// eng scan reads deterministic facts from the working directory, raises questions against the three domain graphs, and
+// eng scan reads deterministic facts from the working directory, raises questions against the four domain graphs, and
 // lists live pointers. eng catalogue prints those graphs. Every fixture is synthetic, with invented names and reserved
 // hosts. These tests also prove both commands read only: every byte of a fresh fixture copy is the same before and after,
 // and the scanner opens no source file.
@@ -365,7 +365,7 @@ test('trivy named by a workflow step\'s uses: is a security migrate question; a 
     'docker://public.ecr.aws/aquasecurity/trivy']) {
     const facts = collectFacts(scratch({ '.github/workflows/scan.yml': workflow(`      - uses: ${uses}\n`) }));
     assert.deepEqual(facts.verification.security_tools, ['.github/workflows/scan.yml: trivy'], uses);
-    assert.match(find(questions(CATALOGUE, facts), 'security', 'migrate').note, /files show trivy: the standard rejects this option/);
+    assert.match(find(questions(CATALOGUE, facts), 'supply_chain', 'migrate').note, /files show trivy: the standard rejects this option/);
   }
   const quiet = collectFacts(scratch({ '.github/workflows/scan.yml': workflow(['      - run: trivy fs .', '      - run: echo trivy',
     '      - uses: example-org/scan-action@v1', '      - uses: docker://registry.example.test/trivy:1',
@@ -561,7 +561,7 @@ test('eng scan --json prints exactly its documented keys, and the human report h
     const optional = ['detected', 'multi', 'matched'].filter(key => Object.hasOwn(q, key));
     assert.equal(Object.hasOwn(q, 'matched'), q.kind === 'undecided', `${q.area}: only an undecided question says matched`);
     assert.deepEqual(Object.keys(q).sort(), ['area', 'domain', 'kind', 'note', 'options', 'question', 'recorded', ...optional].sort());
-    assert.equal(q.multi === true, ['secrets', 'codebase', 'verification', 'security', 'ci_gate'].includes(q.area), `${q.area}: only a checklist area says multi`);
+    assert.equal(q.multi === true, ['secrets', 'codebase', 'verification', 'supply_chain', 'edge_and_abuse', 'app_and_ci', 'agent_trust', 'ci_gate'].includes(q.area), `${q.area}: only a checklist area says multi`);
     assert.ok(['undecided', 'migrate', 'drift'].includes(q.kind), 'the fixture records no pick a shift wakes, so nothing revisits');
   }
   const human = engProcess(BUN, 'scan');
@@ -1008,16 +1008,19 @@ test('eng catalogue --summary prints default options in full and names proven on
   assert.match(tiered.stdout, /^stack\/language\/typescript-effect \[default\] — /m);
   assert.ok(lines.includes('  stack/crons [optional] proven: cloudflare-workers-crons'), 'proven options by id');
   assert.ok(lines.some(l => l.startsWith('delivery/product_analytics/posthog-first-party-proxy [default] [optional] — ')), 'a former no-default area now prints its defaults');
-  assert.ok(!lines.some(l => l.includes('(no default yet)')), 'no area is left without a default');
+  assert.deepEqual(lines.filter(l => l.includes('(no default yet)')), [
+    '  security/edge_and_abuse [optional] (no default yet)',
+    '  security/agent_trust [optional] (no default yet) proven: agent-trust-boundary',
+  ], 'only these two areas have no default');
   for (const hidden of ['zero', 'tanstack-db', 'blood', 'npm', 'trivy', 'lago'])
     assert.doesNotMatch(tiered.stdout, new RegExp(`(?:/|: |, )${hidden}(?=[ ,]|$)`, 'm'), `${hidden} stays off the first hop`);
   assert.equal(lines.at(-1), 'experimental, superseded and rejected options are left out: eng catalogue <domain>/<area>, --find <query> or --summary --all lists them.');
-  for (const domain of ['stack', 'verification', 'delivery']) assert.match(tiered.stdout, new RegExp(`^${domain}:$`, 'm'));
+  for (const domain of ['stack', 'verification', 'delivery', 'security']) assert.match(tiered.stdout, new RegExp(`^${domain}:$`, 'm'));
   assert.ok(Buffer.byteLength(tiered.stdout) < 20 * 1024, `--summary is ${Buffer.byteLength(tiered.stdout)} bytes`);
   const all = eng(BUN, 'catalogue', '--summary', '--all');
   assert.equal(all.status, 0, all.stderr);
   const empty = CATALOGUE.areas.filter(area => !area.options.length).length;
-  assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 3 + empty, 'one line per option, a header, three domain lines and each empty area');
+  assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 4 + empty, 'one line per option, a header, four domain lines and each empty area');
   assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[proven\] \[optional\] — /m);
   assert.match(all.stdout, /^stack\/data\/zero \[experimental\] — /m);
   const area = eng(BUN, 'catalogue', 'language', '--summary');
@@ -1034,7 +1037,7 @@ test('eng catalogue --areas prints one line per area with its counts, narrows by
   const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
   const lines = text.stdout.replace(/\n$/, '').split('\n');
   assert.equal(lines[0], `eng catalogue: ${CATALOGUE.areas.length} areas, ${options} options.`);
-  assert.equal(lines.length, 1 + 3 + CATALOGUE.areas.length, 'a header, three domain lines and one line per area');
+  assert.equal(lines.length, 1 + 4 + CATALOGUE.areas.length, 'a header, four domain lines and one line per area');
   const data = CATALOGUE.areas.find(area => area.id === 'data');
   const counts = STATE_ORDER.map(state => [state, data.options.filter(o => o.state === state).length]).filter(([, n]) => n);
   assert.ok(lines.includes(`  stack/data — ${data.question} (${counts.map(([state, n]) => `${n} ${state}`).join(', ')})`));
@@ -1098,6 +1101,7 @@ test('an optional area is marked in --areas, --summary, --summary --all and the 
       flags: { question: 'Which flags?', optional: false, options: [] } } },
     verification: { version: 1, domain: 'verification', areas: { checks: { question: 'Which checks?', options: [opt('lint', 'default', 'Always.'), opt('types', 'proven', 'Typed code.')] } } },
     delivery: { version: 1, domain: 'delivery', areas: { ship: { question: 'How to ship?', optional: true, options: [opt('tagged', 'default', 'Releases.')] } } },
+    security: { version: 1, domain: 'security', areas: {} },
   };
   const files = {};
   for (const [domain, graph] of Object.entries(graphs)) fs.writeFileSync(files[domain] = path.join(dir, `${domain}.yml`), JSON.stringify(graph));
@@ -1330,7 +1334,7 @@ test('eng catalogue merges multiple selections in plain, summary and JSON views'
 
 test('eng catalogue prints all, one domain or one area, and refuses an unknown one', () => {
   const all = JSON.parse(eng(BUN, 'catalogue', '--json').stdout);
-  assert.deepEqual(Object.keys(all.domains), ['stack', 'verification', 'delivery']);
+  assert.deepEqual(Object.keys(all.domains), ['stack', 'verification', 'delivery', 'security']);
   assert.ok(Object.keys(all.domains.stack.areas).includes('package_manager'));
   const domain = JSON.parse(eng(BUN, 'catalogue', 'verification', '--json').stdout);
   assert.deepEqual(Object.keys(domain.domains), ['verification']);
@@ -1516,12 +1520,12 @@ test('one in-process scan of the larger fixture, catalogue loading included, sta
 
 test('a checklist area records choices: every valid id is silent, listed in its block and pointed at', () => {
   assert.deepEqual(CATALOGUE.areas.filter(area => area.multi).map(area => `${area.domain}/${area.id}`),
-    ['stack/agent_surface', 'stack/secrets', 'verification/codebase', 'verification/verification', 'verification/security', 'delivery/ci_gate'], 'the checklist areas are marked multi: true');
+    ['stack/agent_surface', 'stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust'], 'the checklist areas are marked multi: true');
   const config = [
     'decisions:',
-    '  security:',
-    '    choices: [pnpm-supply-chain-defaults, install-firewall, opengrep]',
-    '    reason: "synthetic: pnpm defaults, a firewall trial and a static-analysis pass"',
+    '  supply_chain:',
+    '    choices: [pnpm-supply-chain-defaults, install-firewall]',
+    '    reason: "synthetic: pnpm defaults and a firewall trial"',
     '  ci_gate:',
     '    choices: [github-gate, sha-pinned-zizmor, merge-queue]',
     '    reason: "synthetic: protected branch, pinned actions and a merge queue"',
@@ -1530,28 +1534,28 @@ test('a checklist area records choices: every valid id is silent, listed in its 
   ].join('\n');
   const dir = scratch({ 'eng.config.yml': config });
   const result = scan(dir, CATALOGUE);
-  assert.deepEqual(result.questions.filter(q => ['security', 'ci_gate'].includes(q.area)), [], 'a reasoned checklist is silent');
+  assert.deepEqual(result.questions.filter(q => ['supply_chain', 'ci_gate'].includes(q.area)), [], 'a reasoned checklist is silent');
   // 0.48.0 demoted merge-queue (delivery/ci_gate epoch 2): a record not reviewed since wakes.
   const unstamped = scan(scratch({ 'eng.config.yml': config.replace('    reviewed_epoch: 2\n', '') }), CATALOGUE);
   assert.deepEqual(unstamped.questions.filter(q => q.area === 'ci_gate').map(q => [q.kind, q.epoch]), [['revisit', { current: 2, reviewed: 1 }]]);
   const withoutQueue = scan(scratch({ 'eng.config.yml': config.replace('    reviewed_epoch: 2\n', '').replace(', merge-queue]', ']') }), CATALOGUE);
   assert.deepEqual(withoutQueue.questions.filter(q => q.area === 'ci_gate'), [], 'the shift wakes only merge-queue');
-  assert.deepEqual(result.facts.delivery.record.decisions.security, {
-    choice: null, reason: 'synthetic: pnpm defaults, a firewall trial and a static-analysis pass',
-    choices: ['pnpm-supply-chain-defaults', 'install-firewall', 'opengrep'],
+  assert.deepEqual(result.facts.delivery.record.decisions.supply_chain, {
+    choice: null, reason: 'synthetic: pnpm defaults and a firewall trial',
+    choices: ['pnpm-supply-chain-defaults', 'install-firewall'],
   });
-  // opengrep and merge-queue are proven, so settled; install-firewall is experimental, so it is listed.
+  // merge-queue is proven, so settled; install-firewall is experimental, so it is listed.
   assert.deepEqual(result.experimental, [{
-    domain: 'verification', area: 'security', choice: 'install-firewall', source: 'recorded', note: 'recorded install-firewall is experimental, not a default',
+    domain: 'security', area: 'supply_chain', choice: 'install-firewall', source: 'recorded', note: 'recorded install-firewall is experimental, not a default',
   }]);
   assert.deepEqual(result.superseded, []);
-  const pointed = result.pointers.filter(p => ['security', 'ci_gate'].includes(p.area)).map(p => `${p.area}/${p.option}`);
+  const pointed = result.pointers.filter(p => ['supply_chain', 'ci_gate'].includes(p.area)).map(p => `${p.area}/${p.option}`);
   assert.deepEqual(pointed.sort(), ['ci_gate/github-gate', 'ci_gate/merge-queue', 'ci_gate/sha-pinned-zizmor',
-    'security/install-firewall', 'security/opengrep', 'security/pnpm-supply-chain-defaults']);
+    'supply_chain/install-firewall', 'supply_chain/pnpm-supply-chain-defaults']);
 
   // The single-choice forms still work on a checklist area.
-  const single = scan(scratch({ 'eng.config.yml': 'decisions:\n  security:\n    choice: secrets-history-scan\n    reason: "synthetic"\n  ci_gate:\n    choice: not-applicable\n    reason: "synthetic: no merge gate yet"\n' }), CATALOGUE);
-  assert.deepEqual(single.questions.filter(q => ['security', 'ci_gate'].includes(q.area)), []);
+  const single = scan(scratch({ 'eng.config.yml': 'decisions:\n  supply_chain:\n    choice: osv-scanner\n    reason: "synthetic"\n  ci_gate:\n    choice: not-applicable\n    reason: "synthetic: no merge gate yet"\n' }), CATALOGUE);
+  assert.deepEqual(single.questions.filter(q => ['supply_chain', 'ci_gate'].includes(q.area)), []);
 
   // A list with no reason still asks, naming every id.
   const unreasoned = scan(scratch({ 'eng.config.yml': 'decisions:\n  ci_gate:\n    choices: [github-gate, merge-queue]\n' }), CATALOGUE);
@@ -1560,7 +1564,7 @@ test('a checklist area records choices: every valid id is silent, listed in its 
     { choice: null, choices: ['github-gate', 'merge-queue'], reason: null });
 
   const human = eng(dir, 'scan').stdout;
-  assert.match(human, /^experimental: 1\.\n {2}verification\/security\/install-firewall: recorded install-firewall is experimental, not a default$/m);
+  assert.match(human, /^experimental: 1\.\n {2}security\/supply_chain\/install-firewall: recorded install-firewall is experimental, not a default$/m);
   assert.doesNotMatch(human, /^superseded:/m);
 });
 
@@ -1573,13 +1577,13 @@ test('choices is drift on a single-select area, and every bad checklist record i
   };
   assert.equal(drift('hosting', '    choices: [railway]\n'),
     'decisions.hosting.choices is for checklist areas, but stack/hosting takes one option: record choice: <id>');
-  assert.equal(drift('security', '    choices: [secrets-history-scan, no-such-scan]\n'),
-    'recorded no-such-scan is not in standard/verification/security.json');
-  assert.equal(drift('security', '    choices: []\n'), 'decisions.security.choices is not a list of option ids');
-  assert.equal(drift('security', '    choices: secrets-history-scan\n'), 'decisions.security.choices is not a list of option ids');
-  assert.equal(drift('security', '    choices: [secrets-history-scan, 3]\n'), 'decisions.security.choices is not a list of option ids');
-  assert.equal(drift('security', '    choices: [not-applicable]\n'),
-    'decisions.security.choices lists not-applicable: record choice: not-applicable on its own');
+  assert.equal(drift('app_and_ci', '    choices: [secrets-history-scan, no-such-scan]\n'),
+    'recorded no-such-scan is not in standard/security/app_and_ci.json');
+  assert.equal(drift('app_and_ci', '    choices: []\n'), 'decisions.app_and_ci.choices is not a list of option ids');
+  assert.equal(drift('app_and_ci', '    choices: secrets-history-scan\n'), 'decisions.app_and_ci.choices is not a list of option ids');
+  assert.equal(drift('app_and_ci', '    choices: [secrets-history-scan, 3]\n'), 'decisions.app_and_ci.choices is not a list of option ids');
+  assert.equal(drift('app_and_ci', '    choices: [not-applicable]\n'),
+    'decisions.app_and_ci.choices lists not-applicable: record choice: not-applicable on its own');
   assert.equal(drift('ci_gate', '    choices: [github-gate, github-gate]\n'), 'decisions.ci_gate.choices repeats github-gate');
   assert.equal(drift('ci_gate', '    choice: github-gate\n    choices: [merge-queue]\n'),
     'decisions.ci_gate records both choice and choices: keep one');
@@ -1588,11 +1592,11 @@ test('choices is drift on a single-select area, and every bad checklist record i
       'decisions.ci_gate records both choice and choices: keep one', `choice: ${stated} beside a list is still both keys`);
 
   // A self-referencing YAML alias is drift in both reports, never a crash in --json.
-  const alias = scratch({ 'eng.config.yml': 'decisions:\n  security:\n    choices: &p [*p]\n    reason: "synthetic"\n' });
+  const alias = scratch({ 'eng.config.yml': 'decisions:\n  app_and_ci:\n    choices: &p [*p]\n    reason: "synthetic"\n' });
   const aliasJson = eng(alias, 'scan', '--json');
   assert.equal(aliasJson.status, 0, aliasJson.stderr);
-  assert.equal(find(JSON.parse(aliasJson.stdout).questions, 'security', 'drift').note, 'decisions.security.choices is not a list of option ids');
-  assert.match(eng(alias, 'scan').stdout, /verification\/security: .*decisions\.security\.choices is not a list of option ids/);
+  assert.equal(find(JSON.parse(aliasJson.stdout).questions, 'app_and_ci', 'drift').note, 'decisions.app_and_ci.choices is not a list of option ids');
+  assert.match(eng(alias, 'scan').stdout, /security\/app_and_ci: .*decisions\.app_and_ci\.choices is not a list of option ids/);
 
   // A blank reason is no evidence: the checklist stays asked.
   const blank = questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': 'decisions:\n  ci_gate:\n    choices: [github-gate]\n    reason: "  "\n' })));
@@ -1603,12 +1607,12 @@ test('choices is drift on a single-select area, and every bad checklist record i
   // A rejected id in a checklist is drift, found by reading the graph rather than naming a fixed option.
   const catalogue = {
     ...CATALOGUE,
-    areas: CATALOGUE.areas.map(area => area.id === 'security'
+    areas: CATALOGUE.areas.map(area => area.id === 'app_and_ci'
       ? { ...area, options: [...area.options, { id: 'retired-scan', state: 'rejected', when: 'x', pointers: { docs: 'https://example.com' } }] }
       : area),
   };
-  const raised = questions(catalogue, collectFacts(scratch({ 'eng.config.yml': 'decisions:\n  security:\n    choices: [secrets-history-scan, retired-scan]\n    reason: "synthetic"\n' })));
-  assert.equal(find(raised, 'security', 'drift').note, 'recorded retired-scan is rejected by the standard');
+  const raised = questions(catalogue, collectFacts(scratch({ 'eng.config.yml': 'decisions:\n  app_and_ci:\n    choices: [secrets-history-scan, retired-scan]\n    reason: "synthetic"\n' })));
+  assert.equal(find(raised, 'app_and_ci', 'drift').note, 'recorded retired-scan is rejected by the standard');
 });
 
 test('a recorded superseded option is never a question and prints in its own superseded block', () => {
@@ -1943,8 +1947,8 @@ test('choice: outside-catalogue is drift without using or reason, inside choices
     ['  static_analysis:\n    choice: outside-catalogue\n    using: "oxlint"\n    reason: "  "\n', /recorded outside-catalogue needs reason:/],
     ['  static_analysis:\n    choice: outside-catalogue\n', /recorded outside-catalogue needs using and reason:/],
     ['  static_analysis:\n    choice: outside-catalogue\n    using: 7\n    reason: "why"\n', /needs using:/],
-    ['  security:\n    choices: [outside-catalogue]\n    using: "x"\n    reason: "y"\n', /decisions\.security\.choices lists outside-catalogue: record choice: outside-catalogue on its own/],
-    ['  security:\n    choice: outside-catalogue\n    choices: [install-firewall]\n    using: "x"\n    reason: "y"\n', /records both choice and choices: keep one/],
+    ['  app_and_ci:\n    choices: [outside-catalogue]\n    using: "x"\n    reason: "y"\n', /decisions\.app_and_ci\.choices lists outside-catalogue: record choice: outside-catalogue on its own/],
+    ['  app_and_ci:\n    choice: outside-catalogue\n    choices: [install-firewall]\n    using: "x"\n    reason: "y"\n', /records both choice and choices: keep one/],
   ];
   for (const [body, note] of cases) {
     const dir = record(body), area = /^ {2}(\w+):/.exec(body)[1];
@@ -2848,7 +2852,7 @@ test('the undecided block says "no option matched (file hints)" when an unmatche
   const hinted = eng(scratch({ 'package.json': json({ name: 'h', dependencies: { stripe: '20.0.0', astro: '6.0.0' } }) }), 'scan').stdout;
   assert.match(hinted, /^undecided, no option matched \(file hints\) \(\d+\):$/m);
   assert.doesNotMatch(hinted, /nothing detected/);
-  const bare = eng(scratch({ 'package.json': json({ name: 'b', dependencies: { astro: '6.0.0' } }), 'eng.config.yml': 'shape: app\n' }), 'scan').stdout;
+  const bare = eng(scratch({ 'package.json': json({ name: 'b', dependencies: { convex: '1.52.0' } }), 'eng.config.yml': 'shape: app\n' }), 'scan').stdout;
   assert.match(bare, /^undecided, nothing detected \(\d+\):$/m);
 
   const legacy = scratch({ 'package.json': json({ name: 'l', scripts: { gate: 'bunx eng gate --strict' } }),
@@ -3237,7 +3241,8 @@ test('0.63.0: a project of its own outside the workspace feeds no detection, as 
 test('0.63.0 invariant: option-naming detectors stay as in v0.62.1, and no new signal drifts a record', () => {
   const pinned = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'option-detectors-v0.62.1.json'), 'utf8'));
   const rows = internals.DETECTORS.filter(([, option]) => option).map(([area, option, source, matchers]) => [area, option, source, matchers.map(String)]);
-  assert.deepEqual(rows, pinned);
+  // 0.70.0 split the security area; its one pinned row (trivy) moved to supply_chain.
+  assert.deepEqual(rows, pinned.map(([area, ...row]) => [area === 'security' ? 'supply_chain' : area, ...row]));
   const quiet = (files, area, record) => assert.equal(recordedDrift(files, area, record), undefined, `${area}: ${record}`);
   // SvelteKit, beside a React on Vite record.
   quiet({ 'package.json': json({ name: 'w', dependencies: { '@sveltejs/kit': '3.0.0', react: '19.0.0' } }) }, 'web_ui', 'react-vite-tanstack');

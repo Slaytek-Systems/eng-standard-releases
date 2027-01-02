@@ -1,0 +1,53 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "security",
+  "area": "edge_and_abuse",
+  "question": "How should this repo's public addresses stand up to floods, mass guessing and scanning?",
+  "multi": true,
+  "optional": true,
+  "options": [
+    {
+      "id": "unknown-path-shield",
+      "name": "Unknown paths are refused from one generated route list, before any session, database, limiter or render.",
+      "state": "experimental",
+      "when": "Any repo that serves HTTP to the public internet.",
+      "why": "A flood of random unknown paths misses every cache, because each URL is new, so each request reaches the app. If the app renders a page, opens a session or writes a rate-limit row before it finds that no route matches, the caller sets the bill and the load. Read the Docs met this in June 2026: nearly ten days of traffic, 5.5 million requests a minute at its peak, much of it aimed at missing pages with unique paths and at uncached redirects. An app knows its own routes, so it can refuse everything else. Generate one route allowlist from the build and feed it to both the edge rule and the app's very first check, before the body read, session, database, limiter or render. Answer a miss with a small constant 404 that never echoes the path and leaves no row, map entry or log line per request. Give every catch-all or prefix route, auth above all, its own endpoint allowlist ahead of its rate limiter. Lock the origin so traffic cannot go around the edge: a tunnel, a client certificate only your zone holds, or a rotated secret header. Cloudflare's IP ranges and its global origin-pull certificate are shared by all its customers, so neither proves a request passed your rules. Traps: caching 404s helps only when paths repeat; Better Auth (1.6.33 and 1.7.32) runs its rate limiter before route lookup and keys it on IP plus path, so with database storage every random path under the auth prefix writes a row; axum's `Router::layer` also wraps the 404 fallback, while `route_layer` runs only on a matched route; a Vercel firewall rule that matches Route runs after middleware, which can still be billed, so match Request Path; and Cloudflare's single-page-app fallback answers unknown paths with 200. Prove it in-process with stand-ins that fail if called, never with real traffic. It does not cover floods of real routes, or of made-up ids under one, which need caching and normal limits. Not enough evidence yet to make it a default: no production repo here runs it. Once one proves the generated list, the refusal before any handler, the catch-all checks and the origin lock in CI and in production, it can become the default with a full contract.",
+      "signal": {
+        "source": "Owner decision 26 Dec 2026; live check 26 Dec 2026: Read the Docs post-mortem (8 Sep 2026), Cloudflare, Vercel and axum docs, and the published better-auth 1.6.33 and 1.7.32 packages; no production run yet"
+      },
+      "pointers": {
+        "docs": [
+          "https://about.readthedocs.com/blog/2026/09/2026-ddos-attack",
+          "https://developers.cloudflare.com/waf/custom-rules/",
+          "https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/",
+          "https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/",
+          "https://vercel.com/docs/vercel-firewall/vercel-waf/rule-configuration",
+          "https://docs.rs/axum/latest/axum/routing/struct.Router.html"
+        ]
+      },
+      "recheck_when": "A Slaytek public web/API repo proves the build-generated route allowlist, pre-handler constant-404 refusal, and origin lock in CI and production (ready to promote to default with a how contract), or frameworks ship built-in pre-render unknown-route refusal."
+    },
+    {
+      "id": "swarm-resilience",
+      "name": "Sign-in limits that follow the account, a kept list of public addresses, and blocking that needs nobody awake.",
+      "state": "experimental",
+      "when": "Any public app with a sign-in, or with staging, preview or admin addresses online.",
+      "why": "One automated attack can send millions of sign-in guesses from thousands of addresses in a night. Each address stays under a per-IP limit, so together they can try every six-digit code. Three defences answer it, and an app needs all three. First, count failures against the code and the account, not the address. Kill a code after about five wrong tries, slow or pause an account's sign-in across every address, and count across codes too, so asking for a new code does not reset the total. Keep codes to minutes, and leave no static shared key that skips sign-in. Prefer a growing delay to a hard lock, and keep live sessions and passkeys working, because an attacker can also lock an account on purpose. Agents are users: a signed-in person or an authenticated agent passes under its own limits, and only anonymous traffic is squeezed. Second, keep one list in the repo of every public address: production, staging, preview, admin and the host's own default names. Put staging, previews and admin behind sign-in. Park or lock an unused default hostname so it answers nothing useful, and do not delete it while any link, client or script may still use it: on Railway, removing a generated `*.up.railway.app` name frees it for anyone to claim. Third, detect and block without a person. A rise in failed sign-ins across addresses tightens anonymous limits or pauses the targeted account by itself, in the app or at the edge, and lifts by itself. Alerts and daily reports are for the review afterwards. Traps: Cloudflare counts by IP alone below its Advanced Rate Limiting plan, so account limits belong in the app; and blocking all automated traffic also blocks the agents your users sent. Prove it with a fake clock and a handful of made-up addresses in a test, never with real traffic. Not enough evidence yet to make it a default: no production repo here runs all three.",
+      "signal": {
+        "source": "Owner decision 29 Dec 2026; live check 2 Jan 2027: NIST SP 800-63B-4, OWASP, Railway and Cloudflare docs, and the published better-auth 1.7.32 package; no production run yet"
+      },
+      "pointers": {
+        "docs": [
+          "https://pages.nist.gov/800-63-4/sp800-63b.html",
+          "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+          "https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html",
+          "https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html",
+          "https://docs.railway.com/networking/edge-rules",
+          "https://developers.cloudflare.com/waf/rate-limiting-rules/"
+        ]
+      },
+      "recheck_when": "A public web/API repo proves identity-keyed auth lockout, a kept public-address inventory, and automated overnight blocking in CI and production (ready to promote to default with a how contract)."
+    }
+  ]
+}
