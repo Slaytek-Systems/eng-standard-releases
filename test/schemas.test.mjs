@@ -19,7 +19,7 @@ const AREA = schema('standard-area.schema.json');
 const DOMAIN = schema('standard-domain.schema.json');
 const FAILURES = schema('failure-modes.schema.json');
 const CONFIG = schema('eng-config.schema.json');
-const yamlOf = file => YAML.parse(fs.readFileSync(file, 'utf8'));
+const jsonOf = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const clone = value => JSON.parse(JSON.stringify(value));
 
 test('schemas/ is exactly what the catalogue builds: no stale and no extra file', () => {
@@ -97,9 +97,9 @@ test('every standard file names its schema on its first line and meets it', () =
         : [path.join(FILES[domain], name), '../../schemas/standard-area.schema.json', AREA]);
   assert.equal(files.length, 1 + DOMAINS.length + CATALOGUE.areas.length);
   for (const [file, ref, rules] of files) {
-    assert.equal(fs.readFileSync(file, 'utf8').split('\n')[0], `# yaml-language-server: $schema=${ref}`, file);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).$schema, ref, file);
     assert.ok(fs.existsSync(path.resolve(path.dirname(file), ref)), `${file}: the schema it names exists`);
-    assert.deepEqual(validate(rules, yamlOf(file)), [], file);
+    assert.deepEqual(validate(rules, jsonOf(file)), [], file);
   }
 });
 
@@ -129,8 +129,8 @@ const BROKEN_AREAS = [
 ];
 
 test('the area schema refuses each broken area file, as the loader does where the loader checks it', () => {
-  const file = path.join(FILES.stack, 'data.yml');
-  const original = yamlOf(file);
+  const file = path.join(FILES.stack, 'data.json');
+  const original = jsonOf(file);
   assert.deepEqual(validate(AREA, original), []);
   for (const [name, breakIt, loaderRefuses] of BROKEN_AREAS) {
     const doc = clone(original);
@@ -148,36 +148,36 @@ test('the area schema refuses each broken area file, as the loader does where th
   }
 });
 
-test('a domain folder loads only when _domain.yml lists exactly its area files, each naming its own domain and area', () => {
+test('a domain folder loads only when _domain.json lists exactly its area files, each naming its own domain and area', () => {
   const copy = () => { const dir = path.join(scratch(), 'stack'); fs.cpSync(FILES.stack, dir, { recursive: true }); return dir; };
   assert.deepEqual(readDomain(copy(), 'stack'), readDomain(FILES.stack, 'stack'));
   const refuses = (edit, pattern) => { const dir = copy(); edit(dir); assert.throws(() => readDomain(dir, 'stack'), pattern); };
-  refuses(dir => fs.writeFileSync(path.join(dir, 'extra.yml'), 'version: 1\n'), /extra\.yml: it is not an area file listed in _domain\.yml/);
+  refuses(dir => fs.writeFileSync(path.join(dir, 'extra.json'), '{}\n'), /extra\.json: it is not an area file listed in _domain\.json/);
   refuses(dir => fs.writeFileSync(path.join(dir, 'notes.txt'), 'x'), /notes\.txt: it is not an area file listed/);
-  refuses(dir => fs.renameSync(path.join(dir, 'olap.yml'), path.join(dir, 'olap.yaml')), /olap\.yaml: it is not an area file/);
-  refuses(dir => fs.rmSync(path.join(dir, 'crons.yml')), /it lists crons, but stack\/crons\.yml is missing/);
+  refuses(dir => fs.renameSync(path.join(dir, 'olap.json'), path.join(dir, 'olap.yml')), /olap\.yml: it is not an area file/);
+  refuses(dir => fs.rmSync(path.join(dir, 'crons.json')), /it lists crons, but stack\/crons\.json is missing/);
   const edit = (name, from, to) => dir => {
     const text = fs.readFileSync(path.join(dir, name), 'utf8');
     assert.ok(text.includes(from), `${name} holds ${from}`);
     fs.writeFileSync(path.join(dir, name), text.replace(from, to));
   };
-  refuses(edit('data.yml', 'area: data\n', 'area: database\n'), /stack\/data\.yml: area is not data/);
-  refuses(edit('data.yml', 'domain: stack\n', 'domain: delivery\n'), /stack\/data\.yml: domain is not stack/);
-  refuses(edit('data.yml', 'version: 1\n', 'version: 2\n'), /stack\/data\.yml: version is not 1/);
-  refuses(edit(DOMAIN_FILE, '  - olap\n', '  - olap\n  - olap\n'), /areas lists olap twice/);
-  refuses(edit(DOMAIN_FILE, 'domain: stack\n', 'domain: stack\nnote: x\n'), /note is not version, domain or areas/);
-  refuses(edit('data.yml', 'question:', 'question: " "\nquestion_was:'), /stack\.areas\.data\.question is not one line of text/);
+  refuses(edit('data.json', '"area": "data"', '"area": "database"'), /stack\/data\.json: area is not data/);
+  refuses(edit('data.json', '"domain": "stack"', '"domain": "delivery"'), /stack\/data\.json: domain is not stack/);
+  refuses(edit('data.json', '"version": 1', '"version": 2'), /stack\/data\.json: version is not 1/);
+  refuses(edit(DOMAIN_FILE, '"olap",', '"olap", "olap",'), /areas lists olap twice/);
+  refuses(edit(DOMAIN_FILE, '"domain": "stack",', '"domain": "stack", "note": "x",'), /note is not version, domain or areas/);
+  refuses(edit('data.json', '"question":', '"question": " ", "question_was":'), /stack\.areas\.data\.question is not one line of text/);
   // The listed order is the order every listing prints.
   const dir = copy();
   const listing = fs.readFileSync(path.join(dir, DOMAIN_FILE), 'utf8');
-  fs.writeFileSync(path.join(dir, DOMAIN_FILE), listing.replace('  - language\n', '').replace('  - research_tools\n', '  - research_tools\n  - language\n'));
+  fs.writeFileSync(path.join(dir, DOMAIN_FILE), listing.replace('"language",', '').replace('"research_tools"', '"research_tools", "language"'));
   assert.equal(Object.keys(readDomain(dir, 'stack').areas).at(-1), 'language');
   for (const doc of [{ version: 1, domain: 'stack', areas: [] }, { version: 1, domain: 'stack', areas: ['a', 'a'] }, { version: 1, domain: 'ops', areas: ['a'] }])
     assert.notDeepEqual(validate(DOMAIN, doc), [], JSON.stringify(doc));
 });
 
 test('the failure-mode schema refuses an entry the loader refuses: an unknown or rejected cover, a bad source or field', () => {
-  const original = yamlOf(FAILURES_FILE);
+  const original = jsonOf(FAILURES_FILE);
   assert.deepEqual(validate(FAILURES, original), []);
   const rejected = CATALOGUE.areas.flatMap(a => a.options.filter(o => o.state === 'rejected').map(o => `${a.domain}/${a.id}/${o.id}`))[0];
   assert.ok(rejected, 'the catalogue holds a rejected option');
@@ -272,4 +272,11 @@ test('a retired area key is refused but for a split key\'s not-applicable, and i
     assert.notDeepEqual(validate(CONFIG, { decisions: { native_terminal: record } }), []);
     assert.equal(raisedFor({ native_terminal: record }).filter(q => q.retired).length, 1);
   }
+});
+
+test('a dropped area key accepts any record, and its description says to delete it', () => {
+  const { install_shape: dropped } = CONFIG.properties.decisions.properties;
+  assert.match(dropped.description, /0\.69\.0 dropped it.*delete this key/);
+  for (const record of [{ choice: 'one-standard-machine-tool', reason: 'r' }, { choice: 'not-applicable', reason: 'r' }, { choice: 'x' }, 'x'])
+    assert.deepEqual(validate(CONFIG, { decisions: { install_shape: record } }), []);
 });

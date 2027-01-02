@@ -18,9 +18,10 @@ exists. Ask only what you cannot infer, in one round:
 
 ## 2. Pick per area
 
-Run `eng catalogue --areas`, then `eng catalogue --summary`. For each area, take the `default` option whose `when` matches the shape; a checklist
+Run `eng scan --context` for every area a new repo is asked about, and `eng catalogue --areas` for the `[optional]` ones the
+brief needs. For each, take the `default` option whose `when` matches the shape; a checklist
 area takes every match, as `choices` with one reason. An empty repo has nothing to measure yet, so run
-`eng catalogue <areas>` for the areas you will wire and open each option's `pointers` before you scaffold. Key forks:
+`eng catalogue <option> ... --guide`, then `--traps`, for the picks you will wire and open their pointers before you scaffold. Key forks:
 
 - `stack/data`: a heavy relational, multi-table domain such as ERP or reporting picks `stack/data/postgres-drizzle`,
   even when the app is live and multi-user. Otherwise an app where multiple users need to see changes to shared state
@@ -126,7 +127,6 @@ For an exact-pinned library such as Effect 4, read the installed copy before you
 
 Scaffold proof and runtime proof answer different questions, so keep them apart and report each.
 - Record every picked area under `decisions.<area>` in `eng.config.yml`, with a reason that names this repo's shape.
-  Pin the release with `eng: { version: X.Y.Z }`.
 - **Scaffold proof.** The scaffold files parse and `eng scan` reports no `migrate` or `drift`. Record reasoned
   `not-applicable` choices. Explain any remaining `undecided` areas. Grade each entry of `eng catalogue --failures` as wall (seen to fail), prose-only or uncovered, and name every uncovered one.
 - **Runtime proof.** Install from the lockfile in a clean checkout, open the first PR and watch the gate run the check,

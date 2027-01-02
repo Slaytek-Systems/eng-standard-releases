@@ -1,0 +1,101 @@
+# Generated from the area files by node scripts/schemas.mjs --write. Sorted by byte: docs/lifecycle.md, Layout and schemas.
+advisory:@convex-dev/auth	stack/auth
+advisory:better-auth	stack/auth
+advisory:bun	stack/package_manager
+advisory:convex	stack/data
+advisory:pnpm	stack/package_manager
+advisory:vite	stack/package_manager
+advisory:vite-plus	stack/package_manager
+area:agent_sandboxes	6	stack/agent_sandboxes
+area:agent_surface	7	stack/agent_surface
+area:agent_workflow	35	verification/agent_workflow
+area:ai_llm	5	stack/ai_llm
+area:app_config	16	stack/app_config
+area:auth	12	stack/auth
+area:backend	4	stack/backend
+area:billing	13	stack/billing
+area:boundaries	28	verification/boundaries
+area:business_logic	8	stack/business_logic
+area:check	38	verification/check
+area:ci_gate	40	delivery/ci_gate
+area:ci_runners	41	delivery/ci_runners
+area:codebase	31	verification/codebase
+area:crons	25	stack/crons
+area:data	2	stack/data
+area:data_shape	29	verification/data_shape
+area:database	19	stack/database
+area:delivery_roles	49	delivery/delivery_roles
+area:desktop	10	stack/desktop
+area:edge	22	stack/edge
+area:email	26	stack/email
+area:environments	42	delivery/environments
+area:errors	30	verification/errors
+area:feature_flags	46	delivery/feature_flags
+area:hosting	18	stack/hosting
+area:human_review	37	verification/human_review
+area:language	0	stack/language
+area:mobile	9	stack/mobile
+area:notifications	44	delivery/notifications
+area:object_storage	23	stack/object_storage
+area:observability	43	delivery/observability
+area:olap	20	stack/olap
+area:package_manager	14	stack/package_manager
+area:pre_prod_gates	50	delivery/pre_prod_gates
+area:product_analytics	45	delivery/product_analytics
+area:prose	36	verification/prose
+area:queues	24	stack/queues
+area:release_cutting	47	delivery/release_cutting
+area:research_tools	27	stack/research_tools
+area:reversibility	51	delivery/reversibility
+area:review_triage	48	delivery/review_triage
+area:search	21	stack/search
+area:secrets	17	stack/secrets
+area:security	39	verification/security
+area:static_analysis	33	verification/static_analysis
+area:system_of_record	3	stack/system_of_record
+area:terminal_ui	11	stack/terminal_ui
+area:test_policy	32	verification/test_policy
+area:tool_manager	15	stack/tool_manager
+area:upstream_brain	52	delivery/upstream_brain
+area:verification	34	verification/verification
+area:web_ui	1	stack/web_ui
+asked	delivery/ci_gate
+asked	delivery/ci_runners
+asked	delivery/delivery_roles
+asked	delivery/environments
+asked	delivery/observability
+asked	delivery/pre_prod_gates
+asked	delivery/reversibility
+asked	delivery/review_triage
+asked	delivery/upstream_brain
+asked	stack/auth
+asked	stack/backend
+asked	stack/business_logic
+asked	stack/data
+asked	stack/database
+asked	stack/email
+asked	stack/hosting
+asked	stack/language
+asked	stack/package_manager
+asked	stack/secrets
+asked	stack/system_of_record
+asked	stack/web_ui
+asked	verification/boundaries
+asked	verification/check
+asked	verification/codebase
+asked	verification/data_shape
+asked	verification/errors
+asked	verification/human_review
+asked	verification/prose
+asked	verification/security
+asked	verification/static_analysis
+asked	verification/test_policy
+asked	verification/verification
+gain:bun	stack/package_manager
+gain:effect	stack/language
+gain:fallow	verification/static_analysis
+gain:pnpm	stack/package_manager
+gain:tailwindcss	stack/web_ui
+gain:typescript	stack/language
+gain:vite	stack/package_manager
+gain:vitest	verification/check

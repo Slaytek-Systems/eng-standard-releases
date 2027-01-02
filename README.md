@@ -35,7 +35,7 @@ Leave the repo untouched. If Slaytek’s eng is missing, follow the README Quick
 to install it outside this repo. Save and inspect the script before running it.
 Never pipe a download into a shell or use the unrelated npm package named eng.
 
-From the repo root, run eng scan, then eng catalogue --areas and eng catalogue --summary.
+From the repo root, run eng scan --context, then the command on its traps: line.
 Read the SKILL.md on the mechanic: line, or use skills/eng-mechanic/SKILL.md
 from the linked project. Follow its read-only review steps.
 
@@ -71,9 +71,7 @@ Before continuing, check that the path is `$HOME/.local/bin/eng`. Keep the `expo
 **3. From your repo root, run your first scan.** No config file or skill setup required.
 
 ```sh
-eng scan
-eng catalogue --areas
-eng catalogue --summary
+eng scan --context
 ```
 
 `eng catalogue --find <topic>` searches every option, for example `eng catalogue --find postgres`.
@@ -95,7 +93,7 @@ and [uninstall](docs/lifecycle.md#uninstall).
 The scanner reads configuration and manifests. It runs no project commands, reads no application source
 and changes nothing in your repo. The [mechanic skill](skills/eng-mechanic/SKILL.md) tells the agent what to inspect next.
 
-For example, `eng catalogue --failures` lists [common agent mistakes](standard/failure-modes.yml).
+For example, `eng catalogue --failures` lists [common agent mistakes](standard/failure-modes.json).
 For the empty sales report, ask the agent to find the test that distinguishes “no sales” from “query failed”
 and show evidence that it fails when the distinction disappears.
 
@@ -123,8 +121,8 @@ For a tool the catalogue doesn’t cover, set `choice: outside-catalogue` and sa
 
 | Command | What it tells you |
 |---|---|
-| `eng scan [--json] [--all-pointers] [--rethink] [--leverage]` | [Which decisions need attention](docs/lifecycle.md#scanning-a-repo-eng-scan) and what raised each question. |
-| `eng catalogue` | [When to use each option](docs/lifecycle.md#reading-the-graph-eng-catalogue), why, and where to check upstream guidance. Try `eng catalogue stack/data/convex`. |
+| `eng scan [--context] [--json] [--all-pointers] [--rethink] [--leverage]` | [Which decisions need attention](docs/lifecycle.md#scanning-a-repo-eng-scan) and what raised each question. |
+| `eng catalogue` | [When to use each option](docs/lifecycle.md#reading-the-graph-eng-catalogue), why, and where to check upstream guidance. Try `eng catalogue stack/data --guide`, or `--traps` for what breaks. |
 
 Browse the catalogue by [stack](standard/stack/), [verification](standard/verification/) or [delivery](standard/delivery/), one file per area.
 

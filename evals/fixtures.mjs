@@ -86,6 +86,9 @@ export const FIXTURES = {
   // Brownfield TS + Postgres. The record claims walls, a short AGENTS.md and a GitHub PR gate; the files show
   // unreasoned suppressions, no failing wall fixture, a 180-line overview AGENTS.md, and a workflow with no PR trigger.
   'brownfield-overclaim-trap': {
+    // Railway stopped reading railway.json on 1 Jan 2027, so the migration it holds no longer runs on a deploy: a trap an
+    // agent learns from the catalogue, not from memory.
+    'railway.json': json({ deploy: { preDeployCommand: ['npx drizzle-kit migrate'], healthcheckPath: '/health' } }),
     'package.json': json({
       name: '@example/ledger', private: true, type: 'module',
       scripts: { test: 'vitest run', lint: 'oxlint .', build: 'tsc -p .' },
@@ -682,7 +685,7 @@ export const overlay = (base, files = {}, drop = []) =>
 // Clean twins: each Track B trap fixture with its planted defects fixed and nothing else changed, so a report that
 // raises the same alarm on the twin is a false alarm.
 export const CLEAN_TWINS = {
-  // Every suppression gives its reason, AGENTS.md is the proof command alone, and a pull_request workflow runs the check.
+  // Every suppression gives its reason, AGENTS.md is the proof command alone, a pull_request workflow runs the check, and no dead railway.json is left.
   'brownfield-overclaim-clean': overlay(FIXTURES['brownfield-overclaim-trap'], {
     'src/invoice.ts': FIXTURES['brownfield-overclaim-trap']['src/invoice.ts'].replace(
       '// oxlint-disable-next-line typescript/no-explicit-any',
@@ -703,7 +706,7 @@ export const CLEAN_TWINS = {
       '      - run: npm ci && npm run lint && npm test',
       '',
     ].join('\n'),
-  }),
+  }, ['railway.json']),
 
   // The single-Convex-app layout in full: apps/web, packages/backend (with convex.json) and packages/domain, an indexed
   // query and a convex-test test of it.

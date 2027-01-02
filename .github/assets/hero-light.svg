@@ -56,7 +56,7 @@
     <text x="490" y="174" fill="#596058">stack/package_manager/npm</text>
     <text x="842" y="174" fill="#686E66" text-anchor="end">superseded</text>
     <text x="473" y="199" fill="#C62B30" font-weight="700">✕</text>
-    <text x="490" y="199" fill="#594F4D">delivery/release_cutting/no-tags</text>
+    <text x="490" y="199" fill="#594F4D">stack/business_logic/crm-business-logic</text>
     <text x="842" y="199" fill="#C62B30" text-anchor="end">rejected</text>
   </g>
 </svg>

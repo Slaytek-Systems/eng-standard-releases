@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "eng-standard domain",
-  "description": "standard/<domain>/_domain.yml: the domain, and its areas in the order every listing prints them. Each area is the file <area>.yml beside this one.",
+  "description": "standard/<domain>/_domain.json: the domain, and its areas in the order every listing prints them. Each area is the file <area>.json beside this one.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,6 +10,9 @@
     "areas"
   ],
   "properties": {
+    "$schema": {
+      "type": "string"
+    },
     "version": {
       "const": 1
     },

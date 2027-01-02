@@ -1,0 +1,167 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "verification",
+  "area": "static_analysis",
+  "question": "Which static analysis should this repo run?",
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.56.0",
+      "note": "`ruff-ty-shellcheck` is adopted for Python and shell repos, so a repo that recorded Ruff, ty or ShellCheck as outside-catalogue checks whether it now fits that option.",
+      "wakes": [
+        "outside-catalogue"
+      ],
+      "applies_to": "python"
+    }
+  ],
+  "options": [
+    {
+      "id": "vp-check-fallow",
+      "name": "Vite+ check (oxfmt + oxlint + tsrs); Fallow (dead code, cycles, duplication; exact pin); drift checks; a repo-owned AST oxlint plugin; ratchets. The taste layer is a mechanism with an open engine list.",
+      "state": "default",
+      "when": "Any JS/TS repo.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Rules that read the syntax tree catch patterns regex rules miss, and skip false hits in strings and comments. Fallow finds dead code, import cycles and duplication that the type checker and linter do not. It is also the boundary engine: zones and the imports each may make go in its config, and an import that crosses one is a finding. The type checker is tsrs because Vite+ vp runs it, so there is no second checker to configure.",
+      "how": {
+        "guide": "`npx fallow setup agent install --without mcp --without hooks` writes Fallow's agent skills into the project; drop both `--without` flags to add its MCP server and, for Claude Code and Codex only, its commit gate.",
+        "contract": "Gate pull requests with `fallow audit --base origin/main --format json`, which reports the findings the change introduces, in untouched files too, and fails on those at severity `error`. Fallow 4 reports complexity and clone groups as warnings, so set `complexity` to `error` under `rules`, or pass `--fail-on-findings` (or `audit.failOnFindings`) to fail on dead-code, complexity and clone-group warnings too; diff-risk findings stay warnings. Ratchet the whole project with committed baselines named under `baselines.deadCode`, `baselines.duplication` and `baselines.health`, `--fail-on-baseline-growth` and `fallow config baselines prune --check`. Ban a package the repo has replaced under `bannedDependencies`, as a map from the package to a `reason` and a `replacement`, and pass `--fail-on-weakening` to the audit.",
+        "traps": [
+          "Moving from Fallow 3, a gate can go quiet: a change that only adds complexity exits 1 on 3.59.1 and 0 on 4.0.0, and a script that reads the old JSON fields finds nothing and passes. Run `npx fallow migrate v4`, then again with `--write`, do each required step it prints, and check with both versions, on a branch that must fail, that every gate still does. It does not edit a GitHub Action step pinned to a commit SHA.",
+          "The pull request that migrates a baseline exits 2 under `--fail-on-baseline-growth`, because its base still has the Fallow 3 file: leave that flag out of that one pull request and put it back after the merge.",
+          "`fallow dead-code` no longer reports import cycles or boundary violations: `fallow architecture`, bare `fallow` and `fallow audit` do.",
+          "`fallow dead-code --changed-since <ref>` keeps only findings in changed files, so an export left unused because its last import was removed elsewhere is missed; `fallow audit` reports it.",
+          "A change can reach green by skipping a test, lowering a threshold or adding a suppression, and a plain audit does not fail on it: `--fail-on-weakening` (Fallow 3.57.0 or later, off by default) exits 1. Pass it on the command line of a CI step the change cannot edit, not only as `audit.failOnWeakening`: a change that deletes that key turns its own gate off and exits 0. On Fallow 4, `--fail-on-weakening=policy-relaxed` fails that change, and `all` covers every kind.",
+          "`bannedDependencies` bans a package in `package.json` and in source imports, type-only ones too, at severity `error`, but its entry can be deleted: `policy-relaxed` fails that only when the same change also uses the package. A change that only removes the ban exits 0 with an `edited` record under `policy_changes`, and the next one can then import the package, so have a person review every `edited` record for `bannedDependencies`.",
+          "A new CI runner has no `.fallow/`, so Fallow parses every file on every run: save and restore that folder with the CI cache, keyed on the lockfile.",
+          "A gate can trip without changing the exit code: read `gate_outcomes` in the JSON output as well as the exit status.",
+          "Clone findings alone leave `fallow duplication` at exit 0: `--fail-on-findings` fails on any clone group, and a `duplication.threshold` fails the run on its own when duplication exceeds it. Test files are skipped unless `duplication.tests.ignore` is `false`.",
+          "`fallow health --coverage` reads Istanbul `coverage-final.json` or V8 coverage, not LCOV: an `lcov.info` file exits 2."
+        ],
+        "verified_on": "2026-12-11"
+      },
+      "gains": [
+        {
+          "package": "fallow",
+          "since": "3.57.0",
+          "gain": "fallow audit --fail-on-weakening can fail a change that weakens tests, lowers a threshold, adds a suppression or removes a security check.",
+          "source": "https://github.com/fallow-rs/fallow/releases/tag/v3.57.0"
+        }
+      ],
+      "signal": {
+        "source": "Decision: Fallow is a default gate (29 Oct 2026); taste layer decision (29 Nov 2026); Layer 4 decision (27 Nov 2026); live check 23 Dec 2026: Fallow 3.59.1 audit, CI and boundary docs, release notes 3.57.0 and 3.59.0; 24 Dec 2026: Fallow 4.0.0 run beside 3.59.1 on a synthetic repo with one failing branch per gate; 25 Dec 2026: `--fail-on-weakening` and `bannedDependencies` run on Fallow 4.0.0 and 4.0.1, with the same results"
+      },
+      "pointers": {
+        "docs": [
+          "https://oxc.rs/docs/guide/usage/formatter/",
+          "https://oxc.rs/docs/guide/usage/linter/",
+          "https://oxc.rs/docs/guide/usage/typechecker",
+          "https://fallow.tools/",
+          "https://fallow.tools/docs/cli/audit/",
+          "https://fallow.tools/docs/integrations/ci/",
+          "https://fallow.tools/docs/configuration/boundaries/",
+          "https://fallow.tools/docs/reference/config-architecture/",
+          "https://fallow.tools/docs/reference/config-gates/",
+          "https://github.com/fallow-rs/fallow/releases/tag/v4.0.0",
+          "https://github.com/fallow-rs/fallow/blob/v4.0.0/docs/backwards-compatibility.md",
+          "https://viteplus.dev/guide/check",
+          "https://voidzero.dev/"
+        ],
+        "llms_txt": [
+          "https://fallow.tools/llms.txt",
+          "https://oxc.rs/llms.txt",
+          "https://viteplus.dev/llms.txt"
+        ],
+        "skill": "https://github.com/fallow-rs/fallow-skills"
+      },
+      "recheck_when": "Fallow's findings on this repo disagree with the type checker or a reviewer, or the pinned version lags a breaking release."
+    },
+    {
+      "id": "ruff-ty-shellcheck",
+      "name": "Python and shell: Ruff (lint and format), ty (types) and `shellcheck -S error`, each behind a JSON suppression ratchet",
+      "state": "default",
+      "when": "A Python or shell repo, such as a CLI, automation or operations repo.",
+      "why": "Ruff lints and formats, and ty (stable since 1.0 on 1 Dec 2026) type-checks, both fast enough to run on every change: on one operations repo, the static pass over 159 Python files took 359 ms and its structural checks 1.4 s. `shellcheck -S error` fails only on error-level findings, so a large existing shell estate can gate on real bugs first. Each tool's remaining suppressions are counted in a committed JSON file that a check lets fall but never rise, so the baseline shrinks instead of growing. ShellCheck on a large script has peaked at 3.43 GiB of RSS and been killed for running out of memory, so scripts over 100 KiB stay out of small (2 GiB) CI lanes: they run in a lane with more memory, or are split.",
+      "how": {
+        "contract": "One check runs `ruff check`, `ruff format --check`, `ty check` and `shellcheck -S error`, and compares each tool's suppression count with its committed JSON baseline exactly; every inline suppression names its rule and gives a reason.",
+        "traps": [
+          "A script in a flat `scripts/` or `bin/` folder that imports a sibling module runs, because Python puts the script's folder on `sys.path`, but ty searches only the project root and its detected source folders (such as `src/`), not those folders: list them in `[tool.ty.environment]` `root` (with `.`) or `extra-paths`, or ty reports unresolved imports.",
+          "A ratchet that fails only when a count rises lets a fixed suppression's headroom be spent by a new one: fail when a count falls below its baseline too, until the baseline is lowered in the same change.",
+          "A blanket `# noqa` or `# ty: ignore` hides every other error on its line: name the rule (`# noqa: E501`, `# ty: ignore[invalid-argument-type]`, `# shellcheck disable=SC2086`), and let `ruff check --extend-select RUF100` and ty's `unused-ignore-comment` flag the ones that suppress nothing.",
+          "A `# shellcheck disable=` directive right after the shebang applies to the whole script, not just the next command."
+        ],
+        "verified_on": "2026-12-17"
+      },
+      "signal": {
+        "source": "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+      },
+      "pointers": {
+        "docs": [
+          "https://docs.astral.sh/ruff/",
+          "https://docs.astral.sh/ty/",
+          "https://www.shellcheck.net/"
+        ],
+        "llms_txt": [
+          "https://docs.astral.sh/ruff/llms.txt",
+          "https://docs.astral.sh/ty/llms.txt"
+        ]
+      },
+      "recheck_when": "A ty minor release adds type errors the ratchet cannot absorb, or ShellCheck's memory on large scripts changes."
+    },
+    {
+      "id": "effect-tsgo",
+      "name": "`@effect/tsgo` (Effect-TS/tsgo): Effect diagnostics and quick fixes over tsgo, tsrs and oxlint.",
+      "state": "proven",
+      "when": "The repo writes Effect code and wants Effect mistakes to fail the check, not a review.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "tsgo wraps TypeScript-Go and tsrs to add the Effect Language Service, so a missing `yield*`, an unhandled error channel or a wrong `Layer` dependency reports where the mistake is written instead of at runtime. It reports through the type checker and linter the repo already runs, so the diagnostics arrive without a second toolchain. It is not the default: it tracks exact TypeScript-Go, tsrs and oxlint versions, so pin it exactly, and its packaged builds do not support Linux musl. Through `effect-tsgo vp` the Effect diagnostics can run as `effecttsgo/*` Oxlint rules, with `diagnostics: false` in the Effect tsconfig, so `oxlint-disable` replaces `@effect-diagnostics` comments and Oxlint's unused-directive report, and any rule that requires a reason, cover Effect suppressions too.",
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics; npm `latest` 0.78.0 (13 Dec 2026), then 0.79.0 (19 Dec 2026: two new suggestion-level style diagnostics, still no musl build), then 0.80.0 (24 Dec 2026: piping-flow rules see more data-first calls, still no musl build), then 0.81.1 (29 Dec 2026: two re-export style rules, off by default, and TypeScript 7.1.2, still no musl build); pingdotgg/t3code configures all 156 Effect diagnostics as `effecttsgo/*` Oxlint rules, 122 errors and 34 off (PRs 53461 and 53486, 11 Dec 2026); recheck met 15 Dec 2026: t3code pins 0.76.2 exactly and runs them in its PR gate, so promotion is Matt's call"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/Effect-TS/tsgo",
+          "https://www.npmjs.com/package/@effect/tsgo",
+          "https://github.com/Effect-TS/tsgo/releases/tag/@effect/tsgo@0.81.1"
+        ],
+        "muse": [
+          "https://github.com/pingdotgg/t3code/pull/53461",
+          "https://github.com/pingdotgg/t3code/pull/53486"
+        ]
+      },
+      "recheck_when": "One repo pins it exactly and runs its diagnostics in the PR gate."
+    },
+    {
+      "id": "taste-engines",
+      "name": "Taste engines (no pick): ESLint or Oxlint plugins, ast-grep, GritQL, Biome, Semgrep, Stylelint or Terrazzo, axe, Chromatic or Percy, Vale, Impeccable detect.",
+      "state": "proven",
+      "when": "A repo needs taste checks beyond oxlint, such as accessibility, visual regression or prose.",
+      "why": "Taste rules, such as style, accessibility, visual and prose checks, need an engine, and each listed engine covers a different file type or rule shape. None is the default: none has been compared with the others on the same rules.",
+      "signal": {
+        "source": "Taste layer decision (29 Nov 2026)"
+      },
+      "pointers": {
+        "docs": [
+          "https://eslint.org/docs/latest/",
+          "https://oxc.rs/docs/guide/usage/linter/",
+          "https://ast-grep.github.io/",
+          "https://docs.grit.io/",
+          "https://biomejs.dev/",
+          "https://docs.semgrep.dev/",
+          "https://stylelint.io/",
+          "https://terrazzo.app/",
+          "https://github.com/dequelabs/axe-core",
+          "https://www.chromatic.com/docs/",
+          "https://percy.io/",
+          "https://vale.sh/",
+          "https://www.impeccable.style/docs/detector/"
+        ]
+      },
+      "recheck_when": "Not stated in the catalogue."
+    }
+  ]
+}

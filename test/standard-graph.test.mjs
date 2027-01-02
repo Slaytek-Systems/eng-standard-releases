@@ -9,7 +9,7 @@ const graphs = Object.fromEntries(DOMAINS.map(domain => [domain, readDomain(FILE
 
 const STATES = ['default', 'proven', 'experimental', 'superseded', 'rejected'];
 const POINTER_KEYS = ['docs', 'llms_txt', 'skill', 'tooling', 'muse'];
-const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'why', 'how', 'advisories', 'gains', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
+const OPTION_FIELDS = ['id', 'name', 'state', 'when', 'applies_to', 'why', 'how', 'advisories', 'gains', 'signal', 'pointers', 'recheck_when', 'migrate_when', 'superseded_by'];
 
 const isText = value => typeof value === 'string' && value.trim() !== '';
 const isUrl = value => typeof value === 'string' && /^https:\/\/[^\s]+$/.test(value);
@@ -45,7 +45,7 @@ test('every area asks one question and holds an options list', () => {
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
     'stack/mobile', 'stack/desktop', 'stack/terminal_ui', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
-    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags'];
+    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags', 'delivery/release_cutting', 'delivery/notifications', 'verification/agent_workflow'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -129,7 +129,6 @@ const DEFAULTS = {
   human_review: ['human-review-lightest'],
   package_manager: ['pnpm-viteplus', 'uv'],
   check: ['python-bash-check', 'vp-check'],
-  install_shape: ['one-standard-machine-tool'],
   ci_gate: ['github-gate', 'sha-pinned-zizmor', 'split-build-oidc-publish'],
   ci_runners: ['blacksmith', 'boat', 'local-webhook-dag'],
   notifications: ['slack-one-way'],
@@ -138,7 +137,7 @@ const DEFAULTS = {
   edge: ['cloudflare-workers-alchemy'],
   environments: ['tier-1-container-gate', 'zero-actions-previews'],
   observability: ['axiom-sentry'],
-  release_cutting: ['changesets-semver'],
+  release_cutting: ['semver-tags-on-judgment'],
   email: ['resend'],
   queues: ['convex-workflow-workpool', 'transactional-outbox-workflows'],
   crons: ['convex-scheduler', 'systemd-user-timers'],
@@ -204,7 +203,7 @@ const LABELLED = {
   [DIRECTION]: ['delivery/product_analytics/posthog-first-party-proxy', 'stack/queues/transactional-outbox-workflows', 'stack/ai_llm/effect-ai',
     'stack/agent_sandboxes/microvm-sandboxes', 'stack/desktop/electron', 'stack/terminal_ui/opentui-effect-cli', 'stack/auth/convex-auth',
     'stack/billing/stripe-billing-entitlements', 'stack/secrets/ci-oidc', 'delivery/ci_gate/split-build-oidc-publish',
-    'delivery/observability/axiom-sentry', 'delivery/product_analytics/umami', 'delivery/release_cutting/changesets-semver',
+    'delivery/observability/axiom-sentry', 'delivery/product_analytics/umami',
     'delivery/pre_prod_gates/tier-2', 'delivery/pre_prod_gates/tier-3'],
 };
 test('each default that is a direction, not a production run, says so in its signal', () => {
@@ -411,7 +410,7 @@ test('every frontier entry carries the evidence state the research recorded', ()
   for (const [where, expected] of Object.entries(FRONTIER)) {
     const [domain, areaId, optionId] = where.split('/');
     const found = option(domain, areaId, optionId);
-    assert.ok(found, `${where}: exists in standard/${domain}/${areaId}.yml`);
+    assert.ok(found, `${where}: exists in standard/${domain}/${areaId}.json`);
     assert.equal(found.state, expected, `${where}: state`);
   }
 });

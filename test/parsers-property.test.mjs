@@ -1,6 +1,6 @@
 // The scan's line parsers under seeded property tests: each is total (any text in, a value out, never a throw), stays
-// linear on adversarial input, and agrees with an independent reference: Python's tomllib for the TOML lexer and the
-// Cargo [[bin]] check, BIP-173 for Bech32, the SSH wire format for keys, the shell's quoting rules for script
+// linear on adversarial input, and agrees with an independent reference: Python's tomllib for the TOML lexer,
+// BIP-173 for Bech32, the SSH wire format for keys, the shell's quoting rules for script
 // segments, and the 0.56.1 Gemfile reader for gems. Seeds are fixed, so every run draws the same values.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +25,6 @@ test('every parser is total: random text never throws and always returns its sha
     const value = p.tomlString(text, '', 'k');
     assert.ok(value === null || typeof value === 'string');
     assert.ok(Array.isArray(p.gems(text)));
-    assert.equal(typeof p.cargoBin(text), 'boolean');
     const segments = p.shellSegments(text);
     assert.ok(Array.isArray(segments) && segments.every(words => words.length && words.every(word => typeof word.text === 'string')));
     const bech = p.bech32Data(text);
@@ -51,7 +50,6 @@ import(workerData).then(({ internals: p }) => {
     ['tomlCode escapes', () => p.tomlCode('"""' + '\\\\'.repeat(N))],
     ['tableOrChild dots', () => p.tableOrChild('[tool.ty' + '.a'.repeat(N / 2), 'tool.ty')],
     ['tomlString', () => p.tomlString('k = "' + ' '.repeat(N), '', 'k')],
-    ['cargoBin', () => p.cargoBin('"""'.repeat(N / 3))],
     ['shellSegments $(', () => p.shellSegments('$('.repeat(N / 2))],
     ['shellSegments backticks', () => p.shellSegments('"\\\`'.repeat(N / 2))],
     ['shellSegments arithmetic', () => p.shellSegments('$((' + "'".repeat(N))],
@@ -74,7 +72,7 @@ test('every parser stays linear on adversarial input', async () => {
   clearTimeout(timer);
   await worker.terminate();
   assert.ok(times, 'the adversarial inputs took more than 30 s: a parser has gone superlinear');
-  assert.equal(Object.keys(times).length, 15);
+  assert.equal(Object.keys(times).length, 14);
 });
 
 // The 0.56.1 Gemfile reader, kept as the reference for what gems() returns: 0.56.2 only made it linear.
@@ -199,7 +197,7 @@ const FRAGMENTS = [
   k => `${k} = """\nbaseline = "masked.json"\n"""`,
 ];
 const python = spawnSync('python3', ['-I', '-c', 'import tomllib'], { encoding: 'utf8' });
-test('tableOrChild, tomlTable, tomlString and cargoBin agree with Python tomllib on generated TOML', { skip: python.status !== 0 && 'python3 with tomllib is not installed' }, () => {
+test('tableOrChild, tomlTable and tomlString agree with Python tomllib on generated TOML', { skip: python.status !== 0 && 'python3 with tomllib is not installed' }, () => {
   const r = rng(6);
   const docs = Array.from({ length: 1500 }, () => {
     let n = 0;
@@ -218,7 +216,7 @@ test('tableOrChild, tomlTable, tomlString and cargoBin agree with Python tomllib
     '    pytest = isinstance(tool.get("pytest"), dict) and "ini_options" in tool["pytest"]',
     '    ty_table = tool.get("ty") if isinstance(tool.get("ty"), dict) else {}',
     '    base = ty_table.get("baseline") if isinstance(ty_table.get("baseline"), str) else None',
-    '    out.append({"ty": ty, "bin": isinstance(d.get("bin"), list), "pytest": pytest, "baseline": base})',
+    '    out.append({"ty": ty, "pytest": pytest, "baseline": base})',
     'print(json.dumps(out))',
   ].join('\n');
   const result = spawnSync('python3', ['-I', '-c', script], { input: JSON.stringify(docs), encoding: 'utf8' });
@@ -229,7 +227,6 @@ test('tableOrChild, tomlTable, tomlString and cargoBin agree with Python tomllib
     if (!t) return;
     valid++;
     assert.equal(p.tableOrChild(docs[i], 'tool.ty'), t.ty, `tool.ty in ${JSON.stringify(docs[i])}`);
-    assert.equal(p.cargoBin(docs[i]), t.bin, `[[bin]] in ${JSON.stringify(docs[i])}`);
     assert.equal(p.tomlTable(docs[i], 'tool.pytest.ini_options'), t.pytest, `pytest in ${JSON.stringify(docs[i])}`);
     assert.equal(p.tomlString(docs[i], 'tool.ty', 'baseline'), t.baseline, `baseline in ${JSON.stringify(docs[i])}`);
   });

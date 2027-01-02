@@ -7,6 +7,7 @@ import { spawnSync, execSync } from 'node:child_process';
 import YAML from 'yaml';
 import { releaseAssetNames, releasePlan, releaseTag, tagCommit } from '../lib/release.mjs';
 import { domainSources, FILES, readDomain } from '../lib/catalogue.mjs';
+import { toJson } from './support/yaml-standard.mjs';
 import crypto from 'node:crypto';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
@@ -256,6 +257,7 @@ function graphsAt(tag) {
     const archive = spawnSync('git', ['archive', '--format=tar', `refs/tags/${tag}`, 'standard'], { cwd: ROOT, maxBuffer: 1 << 26 });
     assert.equal(archive.status, 0, `cannot read ${tag}: fetch the tags (CI checks out with fetch-depth: 0)`);
     assert.equal(spawnSync('tar', ['-x', '-C', dir], { input: archive.stdout }).status, 0, `cannot unpack ${tag}`);
+    toJson(path.join(dir, 'standard'));
     const sources = domainSources(path.join(dir, 'standard'));
     return Object.fromEntries(DOMAIN_FILES.map(d => [d, readDomain(sources[d], d, { check: false })]));
   } finally {

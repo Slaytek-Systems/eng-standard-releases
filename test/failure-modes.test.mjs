@@ -1,4 +1,4 @@
-// The failure-mode registry, standard/failure-modes.yml: its shape, its covered_by references into the three graphs,
+// The failure-mode registry, standard/failure-modes.json: its shape, its covered_by references into the three graphs,
 // and `eng catalogue --failures`. Every fixture is synthetic; nothing here touches the network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

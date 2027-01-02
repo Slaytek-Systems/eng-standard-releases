@@ -515,7 +515,7 @@ test('a recorded pre-0.32 reversibility id drifts and names the merged reversibi
   const dir = scratch({ 'eng.config.yml': 'decisions:\n  reversibility:\n    choice: class-b-human-call\n    reason: "set before 0.32.0"\n' });
   const q = find(questions(CATALOGUE, collectFacts(dir)), 'reversibility', 'drift');
   assert.ok(q, 'reversibility drifts');
-  assert.match(q.note, /recorded class-b-human-call is not in standard\/delivery\/reversibility\.yml; the 0\.x id class-b-human-call is now reversibility-classes/);
+  assert.match(q.note, /recorded class-b-human-call is not in standard\/delivery\/reversibility\.json; the 0\.x id class-b-human-call is now reversibility-classes/);
 });
 
 test('a decisions key that is not an area, or a 0.x option id, is a drift question naming it', () => {
@@ -525,7 +525,7 @@ test('a decisions key that is not an area, or a 0.x option id, is a drift questi
   });
   const raised = questions(CATALOGUE, collectFacts(dir));
   // The old runners key drifts beside a ci_runners record; alone, its valid record carries over (test/advisories.test.mjs).
-  assert.match(find(raised, 'runners', 'drift').note, /decisions\.runners is not an area in standard\/<domain>\/<area>\.yml; the 0\.x area runners is now ci_runners/);
+  assert.match(find(raised, 'runners', 'drift').note, /decisions\.runners is not an area in standard\/<domain>\/<area>\.json; the 0\.x area runners is now ci_runners/);
   const vibes = find(raised, 'vibes', 'drift');
   assert.match(vibes.note, /decisions\.vibes is not an area/);
   assert.equal(vibes.domain, null);
@@ -607,32 +607,33 @@ test('a Convex data choice answers the database area, but a reasonless database 
   assert.match(q.note, /has no reason/);
 });
 
-test('a private unpublishable package answers release_cutting; bin, exports or .changeset each keep it', () => {
-  const privateRepo = files => collectFacts(scratch(files));
-  const kept = files => find(questions(CATALOGUE, privateRepo({ 'package.json': json({ name: 'relay-private', private: true }), ...files })), 'release_cutting', 'undecided');
-  assert.ok(find(questions(CATALOGUE, privateRepo({ 'package.json': json({ name: 'relay-private' }) })), 'release_cutting', 'undecided'),
-    'release_cutting is undecided with no private flag');
-  assert.equal(kept({}), undefined, 'private, no bin and no exports has no release to cut');
-  assert.ok(kept({ 'package.json': json({ name: 'relay-private', private: true, bin: { 'relay-cli': 'bin/cli.mjs' } }) }));
-  assert.ok(kept({ 'package.json': json({ name: 'relay-private', private: true, exports: { '.': './index.js' } }) }));
-  assert.ok(kept({ '.changeset/config.json': '{}\n' }));
-  assert.ok(kept({ 'Cargo.toml': '[package]\nname = "relay"\n\n[[bin]]\nname = "relay"\n' }), 'a Cargo [[bin]] keeps it');
-  assert.equal(kept({ 'Cargo.toml': '[package]\nname = "relay"\n' }), undefined, 'a Cargo.toml with no [[bin]] does not');
-  for (const header of ['[[ bin ]]', '[["bin"]]', "[['bin']]", '[[bin]] # the CLI'])
-    assert.ok(kept({ 'Cargo.toml': `[package]\nname = "relay"\n\n${header}\nname = "relay"\n` }), `${header} is a [[bin]] table`);
-  assert.equal(kept({ 'Cargo.toml': '[package]\nname = "relay"\ndescription = """\n[[bin]]\n"""\n' }), undefined,
-    'a [[bin]] line inside a multi-line string is text');
-  assert.ok(kept({ 'Cargo.toml': '[package]\nname = "relay"\n# """\n[[bin]]\nname = "relay"\n# """\n' }),
-    'triple quotes in comments open no string');
-  assert.equal(kept({ 'Cargo.toml': '[package]\nname = "relay"\ndescription = """\nEscaped quote: \\"""\n[[bin]]\n"""\n' }), undefined,
-    'an escaped quote does not close a multi-line basic string');
-  assert.ok(kept({ 'Cargo.toml': "[package]\nname = 'relay'\ndescription = '''a\\'''\n[[bin]]\nname = 'relay'\n" }),
-    'a literal string has no escapes');
-  assert.ok(kept({ 'Cargo.toml': '[package]\nname = "relay"\n\n[[bin]] # cli\u2028note\nname = "relay"\n' }),
-    'a header comment may hold a Unicode line separator');
-  assert.ok(kept({ '.github/workflows/release.yml': 'on:\n  push:\n    tags: ["v*"]\njobs: {}\n' }), 'a tag trigger keeps it');
-  assert.equal(kept({ '.github/workflows/ci.yml': 'on:\n  push:\n    branches: [main]\njobs: {}\n' }), undefined,
-    'a branch-only push trigger does not');
+// 0.69.0: release_cutting is optional, so only files that show a release wake it, whatever package.json says.
+test('release_cutting is asked only when the files show a release, and then names them', () => {
+  const asked = files => find(questions(CATALOGUE, collectFacts(scratch(files))), 'release_cutting', 'undecided');
+  const workflow = (name, on) => ({ [`.github/workflows/${name}`]: `on:\n  push:\n    ${on}\njobs: {}\n` });
+  for (const files of [{},
+    { 'package.json': json({ name: 'relay' }) }, { 'package.json': json({ name: 'relay', private: true }) },
+    { 'package.json': json({ name: 'relay', bin: { relay: 'cli.mjs' }, exports: { '.': './index.js' } }) },
+    { 'pyproject.toml': '[project]\nname = "relay-job"\n' }, { 'Cargo.toml': '[package]\nname = "relay"\n\n[[bin]]\nname = "relay"\n' },
+    workflow('ci.yml', 'branches: [main]')])
+    assert.equal(asked(files), undefined, `${Object.keys(files)}: nothing shows a release`);
+  for (const [files, options, shown] of [
+    [workflow('release.yml', 'tags: ["v*"]'), [], ['.github/workflows/release.yml']],
+    [workflow('ship.yml', 'tags: ["v*"]'), [], ['.github/workflows/ship.yml']],
+    [workflow('publish.yml', 'branches: [main]'), [], ['.github/workflows/publish.yml']],
+    [{ 'release-please-config.json': '{}\n' }, [], ['release-please']],
+    [{ 'package.json': json({ name: 'relay', private: true, devDependencies: { 'semantic-release': '^24.0.0' } }) }, [], ['semantic-release']],
+    [{ '.changeset/config.json': '{}\n' }, ['changesets-semver'], ['changesets']],
+  ]) assert.deepEqual(asked(files)?.detected, { options, files: shown }, Object.keys(files).join());
+  // The default names no tool, so a repo that tags with any tool records it in silence; Changesets is its own option.
+  const record = { 'eng.config.yml': 'decisions:\n  release_cutting:\n    choice: semver-tags-on-judgment\n    reason: "synthetic"\n' };
+  const raised = files => questions(CATALOGUE, collectFacts(scratch({ ...files, ...record }))).filter(q => q.area === 'release_cutting');
+  assert.deepEqual(raised({ ...workflow('release.yml', 'tags: ["v*"]'), 'release-please-config.json': '{}\n' }), []);
+  assert.match(raised({ '.changeset/config.json': '{}\n' })[0].note, /disagrees with the files: changesets-semver/);
+  // A Changesets record made while it was the default stays a settled record, listed as a trial.
+  const kept = scan(scratch({ '.changeset/config.json': '{}\n', 'eng.config.yml': 'decisions:\n  release_cutting:\n    choice: changesets-semver\n    reason: "synthetic"\n' }), CATALOGUE);
+  assert.deepEqual(kept.questions.filter(q => q.area === 'release_cutting'), []);
+  assert.ok(kept.experimental.some(e => e.choice === 'changesets-semver'));
 });
 
 test('a reasoned not-applicable decision silences a known area, even one with no options; no reason asks', () => {
@@ -912,24 +913,6 @@ test('Python shows from .py files, test_*.py suites and PEP 723 script blocks, w
   const js = collectFacts(scratch({ 'package.json': json({ name: 'web', dependencies: { astro: '5.0.0' } }), 'scripts/gen.py': 'print(1)\n' }));
   assert.equal(js.stack.python.present, true);
   assert.equal(find(questions(CATALOGUE, js), 'errors', 'undecided') !== undefined, true, 'JS-only areas stay asked');
-});
-
-test('private package release cutting stays undecided on pyproject.toml, publish or release workflows and release tooling', () => {
-  const privatePackage = { 'package.json': json({ name: 'relay-private', private: true }) };
-  const asked = files => find(questions(CATALOGUE, collectFacts(scratch({ ...privatePackage, ...files }))), 'release_cutting', 'undecided');
-  assert.ok(asked({ 'pyproject.toml': '[project]\nname = "relay-job"\n' }), 'a pyproject package can publish');
-  assert.ok(asked({ '.github/workflows/publish.yml': 'on:\n  push:\n    branches: [main]\njobs: {}\n' }));
-  assert.ok(asked({ '.github/workflows/release.yml': 'on:\n  push:\n    branches: [main]\njobs: {}\n' }), 'a release filename without a tag');
-  assert.ok(asked({ 'release-please-config.json': '{}\n' }), 'release tooling is release evidence');
-  assert.ok(asked({ 'package.json': json({ name: 'relay-private', private: true, devDependencies: { 'semantic-release': '^24.0.0' } }) }));
-  assert.equal(asked({}), undefined, 'no release evidence keeps the private-package answer');
-
-  const suppressed = eng(scratch(privatePackage), 'scan').stdout;
-  assert.match(suppressed, /^skipped: delivery\/release_cutting \(private package\)$/m);
-  const recorded = scratch({ ...privatePackage, 'eng.config.yml': 'decisions:\n  release_cutting:\n    choice: no-version-scheme\n    reason: "never published"\n' });
-  assert.doesNotMatch(eng(recorded, 'scan').stdout, /^skipped: /m, 'a recorded choice is not a skip');
-  const pyproject = scratch({ ...privatePackage, 'pyproject.toml': '[project]\nname = "relay-job"\n' });
-  assert.doesNotMatch(eng(pyproject, 'scan').stdout, /^skipped: /m);
 });
 
 test('tsconfig strict reports unknown extends for a string or an array, without changing the boolean aggregation', () => {
@@ -1591,7 +1574,7 @@ test('choices is drift on a single-select area, and every bad checklist record i
   assert.equal(drift('hosting', '    choices: [railway]\n'),
     'decisions.hosting.choices is for checklist areas, but stack/hosting takes one option: record choice: <id>');
   assert.equal(drift('security', '    choices: [secrets-history-scan, no-such-scan]\n'),
-    'recorded no-such-scan is not in standard/verification/security.yml');
+    'recorded no-such-scan is not in standard/verification/security.json');
   assert.equal(drift('security', '    choices: []\n'), 'decisions.security.choices is not a list of option ids');
   assert.equal(drift('security', '    choices: secrets-history-scan\n'), 'decisions.security.choices is not a list of option ids');
   assert.equal(drift('security', '    choices: [secrets-history-scan, 3]\n'), 'decisions.security.choices is not a list of option ids');
@@ -1999,17 +1982,14 @@ test('a convex.json or convex/ folder, at the root or in a workspace member, det
   assert.deepEqual(dataDetected({ 'package.json': json({ name: 'n' }), 'notconvex.json': '{}\n', 'convex.jsonc': '{}\n' }), [], 'only convex.json itself');
 });
 
-// Review r1 of #290: a release_cutting record that states only choices is a record; the private-package skip line never
-// prints beside its question.
-test('a private package with a recorded release_cutting choices list gets its drift and no skipped line', () => {
+// Review r1 of #290: a release_cutting record that states only choices is a record, though nothing shows a release.
+test('a release_cutting choices list with no release in the files still gets its drift', () => {
   const dir = scratch({
     'package.json': JSON.stringify({ name: 'demo', private: true }),
     'eng.config.yml': 'decisions:\n  release_cutting:\n    choices: [outside-catalogue]\n    using: "x"\n    reason: "y"\n',
   });
   const text = eng(dir, 'scan').stdout;
   assert.match(text, /delivery\/release_cutting: .*decisions\.release_cutting\.choices is for checklist areas/);
-  assert.doesNotMatch(text, /^skipped: delivery\/release_cutting/m);
-  assert.match(eng(scratch({ 'package.json': JSON.stringify({ name: 'demo', private: true }) }), 'scan').stdout, /^skipped: delivery\/release_cutting \(private package\)$/m, 'an unrecorded one is still skipped');
 });
 
 // 0.54.0: brownfield preflight facts. Every git layout below is synthetic: plain files, no git command, no network.
@@ -2266,7 +2246,8 @@ test('a non-web Python repo matches python-stdlib, uv and local-webhook-dag, and
   assert.equal(byArea(manual, 'ci_runners'), undefined, 'no drift on not-applicable');
   // Review r2: Flask only in an included requirements file still keeps the web questions.
   const includedFlask = asked(scratch({ 'requirements.txt': '-r requirements/base.txt\n', 'requirements/base.txt': 'flask\n' }));
-  for (const id of WEB) assert.ok(byArea(includedFlask, id), `${id} is asked when the dependencies are unknown`);
+  // data and backend hold JS options alone, so a Python repo is never asked them until its files show one.
+  for (const id of WEB) assert.equal(Boolean(byArea(includedFlask, id)), !['data', 'backend'].includes(id), `${id} when the dependencies are unknown`);
 
   // Review r1: a check graph read by a reusable workflow never contradicts a recorded runner.
   const reusable = asked(scratch({
@@ -2298,9 +2279,9 @@ test('a non-web Python repo matches python-stdlib, uv and local-webhook-dag, and
 
   // A Python web framework, a JS manifest dependency or a record brings the areas back.
   const fastapi = asked(scratch({ 'pyproject.toml': '[project]\nname = "x"\ndependencies = ["fastapi"]\n' }));
-  for (const id of WEB) assert.ok(byArea(fastapi, id), `${id} is asked of a FastAPI repo`);
+  for (const id of WEB) assert.equal(Boolean(byArea(fastapi, id)), id !== 'data', `${id} of a FastAPI repo`);
   const flask = asked(scratch({ 'requirements.txt': 'Flask==3.1\n' }));
-  for (const id of WEB) assert.ok(byArea(flask, id), `${id} is asked of a Flask repo`);
+  for (const id of WEB) assert.equal(Boolean(byArea(flask, id)), !['data', 'backend'].includes(id), `${id} of a Flask repo`);
   const polyglot = asked(scratch({ 'pyproject.toml': '[project]\nname = "x"\n', 'package.json': '{"dependencies": {"react": "19.0.0"}}' }));
   assert.ok(byArea(polyglot, 'web_ui'), 'a repo with JS dependencies keeps its web questions');
   assert.equal(byArea(polyglot, 'language').detected, undefined, 'and names no Python language option');
@@ -2611,7 +2592,7 @@ test('a record under a folded area, or of a moved option, is drift naming where 
   // 0.63.0: unfinished retired keys raise one drift together; a finished one is carried over (0.66.0), and an area
   // already recorded is never sent back to be answered.
   assert.deepEqual(about('garbage_collection'), [['verification', 'drift',
-    'decisions.garbage_collection is not an area in standard/<domain>/<area>.yml: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones; decisions.codebase is already recorded: list golden-principle-sweep (from decisions.garbage_collection) in decisions.codebase.choices, beside any pick it already holds (one list, replacing a choice: there), keeping each reason, delete decisions.garbage_collection']]);
+    'decisions.garbage_collection is not an area in standard/<domain>/<area>.json: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones; decisions.codebase is already recorded: list golden-principle-sweep (from decisions.garbage_collection) in decisions.codebase.choices, beside any pick it already holds (one list, replacing a choice: there), keeping each reason, delete decisions.garbage_collection']]);
   const folded = doc.questions.find(q => q.area === 'garbage_collection');
   assert.deepEqual(folded.retired, ['garbage_collection']);
   assert.equal(folded.folded_into, 'verification/codebase');
@@ -2620,13 +2601,13 @@ test('a record under a folded area, or of a moved option, is drift naming where 
   const ask = yaml => questions(CATALOGUE, collectFacts(scratch({ 'eng.config.yml': yaml }))).filter(q => q.retired);
   const alone = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n');
   assert.equal(alone.length, 1);
-  assert.equal(alone[0].note, 'decisions.state_machines is not an area in standard/<domain>/<area>.yml: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones, and it holds none of them: delete decisions.state_machines, then answer decisions.codebase, which is still undecided');
+  assert.equal(alone[0].note, 'decisions.state_machines is not an area in standard/<domain>/<area>.json: 0.60.0 folded it into verification/codebase, a checklist whose options now include its old ones, and it holds none of them: delete decisions.state_machines, then answer decisions.codebase, which is still undecided');
   const answered = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n  garbage_collection:\n    choice: not-applicable\n    reason: "synthetic"\n  codebase:\n    choice: not-applicable\n    reason: "synthetic"\n');
   assert.deepEqual(answered, [], 'the area is answered and nothing is left to move: carried over, no drift (0.66.0)');
   const unreasoned = ask('decisions:\n  state_machines:\n    choice: not-applicable\n    reason: "synthetic"\n  codebase:\n    choice: repo-walls-ratchets\n');
   assert.match(unreasoned[0].note, /then answer decisions\.codebase, which is still undecided$/, 'a record with no reason is still undecided');
   assert.deepEqual(about('human_review'), [['verification', 'drift',
-    'recorded coderabbit-cli is not in standard/verification/human_review.yml; 0.60.0 moved coderabbit-cli to delivery/review_triage: record it under decisions.review_triage instead']]);
+    'recorded coderabbit-cli is not in standard/verification/human_review.json; 0.60.0 moved coderabbit-cli to delivery/review_triage: record it under decisions.review_triage instead']]);
   assert.deepEqual(about('codebase'), [], 'the area it folded into reads as before');
   const human = eng(dir, 'scan').stdout;
   assert.match(human, /^ {2}verification\/garbage_collection: .*0\.60\.0 folded it into verification\/codebase/m);
@@ -2719,7 +2700,7 @@ test('the 0.62.0 frontier areas wake on their packages, and a backend record of 
   for (const [id, where] of [['tanstack-ai', 'stack/ai_llm'], ['psychoscript', 'stack/agent_sandboxes']]) {
     const [drift] = asked({}, { backend: reasoned(id) }, 'backend');
     assert.equal(drift.kind, 'drift');
-    assert.equal(drift.note, `recorded ${id} is not in standard/stack/backend.yml; 0.62.0 moved ${id} to ${where}: record it under decisions.${where.split('/')[1]} instead`);
+    assert.equal(drift.note, `recorded ${id} is not in standard/stack/backend.json; 0.62.0 moved ${id} to ${where}: record it under decisions.${where.split('/')[1]} instead`);
   }
 });
 
@@ -2873,8 +2854,13 @@ test('the undecided block says "no option matched (file hints)" when an unmatche
   const legacy = scratch({ 'package.json': json({ name: 'l', scripts: { gate: 'bunx eng gate --strict' } }),
     '.github/workflows/ci.yml': 'on: pull_request\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx eng gate\n' });
   assert.deepEqual(collectFacts(legacy).repo.legacy_eng, ['package.json scripts: eng gate', '.github/workflows/ci.yml: eng gate']);
-  assert.match(eng(legacy, 'scan').stdout, /^eng: package\.json scripts: eng gate, \.github\/workflows\/ci\.yml: eng gate: eng has no gate command and is a machine tool kept on latest; remove the call and run the repo's own check$/m);
+  assert.match(eng(legacy, 'scan').stdout, /^eng: package\.json scripts: eng gate, \.github\/workflows\/ci\.yml: eng gate: eng is a machine tool kept on latest, with no gate command; remove each and run the repo's own check$/m);
   assert.deepEqual(collectFacts(scratch({ 'package.json': json({ name: 'l', scripts: { s: 'eng scan', e: 'echo eng gate' } }) })).repo.legacy_eng, []);
+  // 0.69.0: eng as a repo dependency is named the same way, in the root or a member, and raises no question.
+  const depends = scratch({ 'package.json': json({ name: 'l', workspaces: ['apps/*'] }),
+    'apps/web/package.json': json({ name: 'web', devDependencies: { '@slayteksystems/eng-standard': '0.60.0' } }) });
+  assert.deepEqual(collectFacts(depends).repo.legacy_eng, ['package.json: @slayteksystems/eng-standard dependency']);
+  assert.deepEqual(scan(depends, CATALOGUE).questions.map(q => q.area), scan(scratch({ 'package.json': json({ name: 'l', workspaces: ['apps/*'] }), 'apps/web/package.json': json({ name: 'web' }) }), CATALOGUE).questions.map(q => q.area));
 });
 
 // 0.63.0 review: each new read stays inside its files, reads commands rather than mentions, pairs evidence per project,
@@ -3153,9 +3139,9 @@ test('0.63.0 review round 10: secret-named scripts unread, whole shell scripts, 
   assert.deepEqual(unwired({ 'scripts/a.sh': 'printf "usage:\n  fallow check\n"\n' }), ['fallow'], 'a multiline quoted argument');
   assert.deepEqual(unwired({ 'scripts/a.sh': 'printf "usage: \\\n  x" \\\n  fallow\n' }), ['fallow'], 'a continued argument');
   assert.deepEqual(unwired({ 'scripts/a.sh': 'x=`cat <<EOF\nfallow check\nEOF\n`\n' }), ['fallow'], 'a backtick here-document');
-  const asked = files => questions(CATALOGUE, collectFacts(scratch(files))).map(q => q.area).filter(area => ['backend', 'hosting'].includes(area)).sort();
-  assert.deepEqual(asked({ 'go.mod': 'module example.test/x\n', 'main.go': 'package main\n', 'tools/gen.py': 'print(1)\n' }), ['backend', 'hosting']);
-  assert.deepEqual(asked({ 'manage.py': 'import django\n', 'requirements/base.txt': 'django\n' }), ['backend', 'hosting']);
+  const asked = files => questions(CATALOGUE, collectFacts(scratch(files))).map(q => q.area).filter(area => ['email', 'hosting'].includes(area)).sort();
+  assert.deepEqual(asked({ 'go.mod': 'module example.test/x\n', 'main.go': 'package main\n', 'tools/gen.py': 'print(1)\n' }), ['email', 'hosting']);
+  assert.deepEqual(asked({ 'manage.py': 'import django\n', 'requirements/base.txt': 'django\n' }), ['email', 'hosting']);
   const release = steps => collectFacts(scratch({ '.github/workflows/version.yml':
     `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: changesets/action@v1\n${steps}` })).delivery.release_workflows;
   assert.deepEqual(release(''), [], 'a version PR only');
@@ -3171,9 +3157,9 @@ test('0.63.0 review round 11: camelCase secret names, case patterns, Make contin
   assert.deepEqual(eslint('msg="$(case "$1" in\n  lint) echo "For the legacy project; eslint ." ;;\n  *) echo ok ;;\nesac)"\necho "$msg"\n'), ['eslint'],
     'a case arm in a substitution');
   assert.deepEqual(collectFacts(scratch({ '.fallowrc.json': '{}\n', 'Makefile': 'help:\n\t@printf "%s\\n" \\\n\t  fallow\n' })).verification.static_unwired, ['fallow']);
-  const asked = files => questions(CATALOGUE, collectFacts(scratch(files))).map(q => q.area).filter(area => ['backend', 'hosting'].includes(area)).sort();
-  assert.deepEqual(asked({ 'pyproject.toml': '[tool.ruff]\nline-length = 100\n', 'Pipfile': '[packages]\nfastapi = "*"\n', 'app.py': 'import fastapi\n' }), ['backend', 'hosting']);
-  assert.deepEqual(asked({ 'pyproject.toml': '[project]\nname = "w"\ndependencies = []\n[tool.uv.workspace]\nmembers = ["api"]\n' }), ['backend', 'hosting']);
+  const asked = files => questions(CATALOGUE, collectFacts(scratch(files))).map(q => q.area).filter(area => ['email', 'hosting'].includes(area)).sort();
+  assert.deepEqual(asked({ 'pyproject.toml': '[tool.ruff]\nline-length = 100\n', 'Pipfile': '[packages]\nfastapi = "*"\n', 'app.py': 'import fastapi\n' }), ['email', 'hosting']);
+  assert.deepEqual(asked({ 'pyproject.toml': '[project]\nname = "w"\ndependencies = []\n[tool.uv.workspace]\nmembers = ["api"]\n' }), ['email', 'hosting']);
   const release = steps => collectFacts(scratch({ '.github/workflows/r.yml':
     `on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: changesets/action@v1\n${steps}` })).delivery.release_workflows;
   assert.deepEqual(release('        if: ${{ false }}\n        with:\n          publish: npm run release\n'), []);
@@ -3338,7 +3324,7 @@ test('0.64.0 agent surface: the old pick migrates without drift, and the MCP pac
 test('0.65.0 split: a native_terminal record is drift naming its picks in mobile, desktop and terminal_ui', () => {
   const ask = (record, allPointers = false) => scan(scratch({ 'eng.config.yml': `decisions:\n${record}` }), CATALOGUE, undefined, allPointers);
   const about = result => result.questions.filter(q => ['native_terminal', 'mobile', 'desktop', 'terminal_ui'].includes(q.area));
-  const head = 'decisions.native_terminal is not an area in standard/<domain>/<area>.yml: 0.65.0 split it into stack/mobile, stack/desktop and stack/terminal_ui';
+  const head = 'decisions.native_terminal is not an area in standard/<domain>/<area>.json: 0.65.0 split it into stack/mobile, stack/desktop and stack/terminal_ui';
   const bundled = ask('  native_terminal:\n    choice: electron-expo-effect-cli-opentui\n    reason: "synthetic"\n');
   assert.deepEqual(about(bundled).map(q => [q.domain, q.area, q.kind, q.note]), [['stack', 'native_terminal', 'drift',
     `${head}: record decisions.mobile: expo-react-native, decisions.desktop: electron and decisions.terminal_ui: opentui-effect-cli (from electron-expo-effect-cli-opentui) for each surface the repo has, keeping its reason, and not-applicable for a surface it lacks, then delete decisions.native_terminal`]]);

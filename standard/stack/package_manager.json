@@ -1,0 +1,407 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "stack",
+  "area": "package_manager",
+  "question": "How should this repo install and run its packages?",
+  "epoch": 2,
+  "shifts": [
+    {
+      "release": "0.56.0",
+      "note": "`uv` is adopted for Python repos, so a repo that recorded uv as outside-catalogue records `uv` instead.",
+      "wakes": [
+        "outside-catalogue"
+      ],
+      "applies_to": "python"
+    }
+  ],
+  "options": [
+    {
+      "id": "pnpm-viteplus",
+      "name": "pnpm 12 + Vite+ vp. Pin exact packageManager and engines.node; catalogs; minimum release age. Versions default to latest, with a known-hold list (reason + lift date).",
+      "state": "default",
+      "when": "A JS/TS repo that installs packages.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "pnpm installs from a content-addressed store, and its strict node_modules stops code from importing packages it never declared. Exact pins, catalogs and a minimum release age make installs repeatable and keep a just-published compromised version out. Vite+ runs the tasks defined in `vite.config.ts` across the workspace and caches them, so a monorepo needs no Turborepo.",
+      "how": {
+        "guide": "Vite+ ships its agent guide and docs in `node_modules/vite-plus/AGENTS.md` and `node_modules/vite-plus/docs/`; `vp env doctor` reports conflicting Node and package-manager sources, and `vp toolchain vite-plus-core` and `vp toolchain vitest` print the bundled versions.",
+        "contract": "Keep pnpm settings and catalogs in `pnpm-workspace.yaml`, leaving `.npmrc` to the auth, registry, TLS, proxy and local-address settings pnpm still reads there; pin pnpm with an exact top-level `packageManager` and Node with `engines.node`; and run scripts and checks through `vp`.",
+        "traps": [
+          "pnpm 12 reads only auth, registry, TLS, proxy and local-address settings from `.npmrc` and ignores the `pnpm` field of `package.json`; since pnpm 12.8.0, when `pnpm run` or `pnpm exec` would install first, they fail with `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` while the root `package.json` `pnpm` field still holds `overrides`, `packageExtensions`, `patchedDependencies` or `ignoredOptionalDependencies`, until they move to `pnpm-workspace.yaml`.",
+          "Without `vite@*` and `vitest@*` overrides in `pnpm-workspace.yaml` (`vite@*` set to `npm:@voidzero-dev/vite-plus-core@<version>` and `vitest@*` to the bundled Vitest version), a plugin can pull in a second Vite or Vitest, which shows up as type errors in `vite.config.ts` or runtime `instanceof` failures such as TanStack Start answering 404.",
+          "By default a Node.js pin from `vp env pin` keeps updating an existing `.node-version` or effective `.nvmrc`, and otherwise writes `devEngines.runtime`, or `.node-version` in a directory with no `package.json`; a package-manager pin, which needs an existing workspace-root or project `package.json`, keeps updating its top-level `packageManager`, and otherwise writes `devEngines.packageManager`. Check which file it changed; `vp env doctor` reports conflicting sources.",
+          "Do not set `pmOnFail: ignore`, although the Vite+ env guide suggests it: with pnpm 12 declared in `packageManager`, it stops pnpm recording its own version and integrity in `pnpm-lock.yaml`.",
+          "`vp run` caches the tasks defined in `vite.config.ts` by default, but not `package.json` scripts, so a repo that only has scripts repeats every run in full: move the slow ones to tasks, or set `run.cache.scripts: true` in the root `vite.config.ts`. A cache hit skips the command, so keep a script with side effects, such as a publish or deploy, uncached.",
+          "`catalogMode` defaults to `manual`, in which `pnpm add` does not create a new catalog entry by itself; for a registry dependency, use `--save-catalog`, a catalog save setting, or an effective catalog mode of `prefer` or `strict`.",
+          "A Vite dev server exposed to the network (`--host` or `server.host`) runs code sent in a request (GHSA-p4f5-76q4-ffq7, critical, 16 Dec 2026): require Vite 8.3.7, 8.2.6, 8.1.7, 7.3.8 or 6.4.6 or later on its line (the advisory names 8.2.5, which npm never published), with `vite-plus` at the floor below, and keep the dev server on loopback.",
+          "`vite-plus` 1.11.1 or earlier can run an untrusted repository's code (five advisories, high, 18 and 24 Dec 2026): it downloads the package manager from a registry the repository's `.npmrc` names, read directly (GHSA-9hp4-wvx6-pwcw) or passed on by npm (GHSA-wjh6-3hx9-jchm), and shares an unpinned download with the global `pnpm` shim and other projects (GHSA-ff83-cvp9-h5h3); Tab completion after `vp run` or `vpr` runs the repository's `node_modules/vite-plus` (GHSA-h9gv-f842-2hfx); and `vp migrate` or a project-local `vp --version` loads its `.pnp.cjs` (GHSA-w3fr-4c3g-xhw3). Require `vite-plus` 1.12.0 or later, in the lockfile and for the global `vp` CLI. From 1.12.0 that download ignores the project's `.npmrc` and `NPM_CONFIG_REGISTRY`, so a registry mirror set only there moves to `VP_PM_REGISTRY` or `~/.npmrc`.",
+          "pnpm 12.0.0 to 12.9.x lets a tarball or git dependency write files anywhere the install can, through a path in its `version`, when `enableGlobalVirtualStore` is on and the lockfile is missing or stale (GHSA-jg5c-8mvg-5wph, critical, CVE-2026-145650). The setting is off by default, but pnpm turns it on for its own package-manager installs, so do not rely on the default: pin pnpm 12.25.0 or later in `packageManager` (the next trap says why), and update any global pnpm 12 too.",
+          "pnpm 12.23.0 to 12.24.x can install different files from a crafted tarball than npm does, so a review or malware scan done with npm-based tools can miss what pnpm installs (GHSA-fjv5-c46m-mwj3, high, 31 Dec 2026). Integrity hashes do not catch it. Use 12.25.0 or later.",
+          "A repo still on pnpm 10 or 11 has two more: an untrusted `pnpm-workspace.yaml` can send an environment secret to a registry it names (GHSA-288g-9q44-phgg, high, before 10.34.10 and 11.28.0), and an untrusted `pnpm-lock.yaml` can swap an approved package's tarball and run its scripts (GHSA-vhr2-359g-qgjm, high, 11.5.3 to 11.28.4). Move to the pnpm 12 pin above, or to 10.34.10 or 11.28.5 until then."
+        ],
+        "verified_on": "2026-12-22"
+      },
+      "advisories": [
+        {
+          "id": "GHSA-p4f5-76q4-ffq7",
+          "package": "vite",
+          "severity": "critical",
+          "ranges": [
+            {
+              "introduced": "4.0.0",
+              "fixed": "6.4.6"
+            },
+            {
+              "introduced": "7.0.0",
+              "fixed": "7.3.8"
+            },
+            {
+              "introduced": "8.0.0",
+              "fixed": "8.1.7"
+            },
+            {
+              "introduced": "8.2.0",
+              "fixed": "8.2.6"
+            },
+            {
+              "introduced": "8.3.0",
+              "fixed": "8.3.7"
+            }
+          ],
+          "condition": "only when the dev server is exposed to the network (--host or server.host)"
+        },
+        {
+          "id": "GHSA-p4f5-76q4-ffq7",
+          "package": "vite-plus",
+          "severity": "critical",
+          "ranges": [
+            {
+              "introduced": "0.0.0",
+              "fixed": "1.5.1"
+            }
+          ],
+          "condition": "only when the dev server is exposed to the network (--host or server.host)"
+        },
+        {
+          "id": "GHSA-9hp4-wvx6-pwcw",
+          "package": "vite-plus",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "1.2.0",
+              "fixed": "1.11.1"
+            }
+          ],
+          "condition": "when vp runs in an untrusted repository whose .npmrc names a registry"
+        },
+        {
+          "id": "GHSA-ff83-cvp9-h5h3",
+          "package": "vite-plus",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "0.1.0",
+              "fixed": "1.11.1"
+            }
+          ],
+          "condition": "when vp has run in an untrusted repository, for the global pnpm shim and every other project"
+        },
+        {
+          "id": "GHSA-h9gv-f842-2hfx",
+          "package": "vite-plus",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "0.1.15",
+              "fixed": "1.11.1"
+            }
+          ],
+          "condition": "when Tab completion after vp run or vpr is used in an untrusted repository"
+        },
+        {
+          "id": "GHSA-w3fr-4c3g-xhw3",
+          "package": "vite-plus",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "0.2.2",
+              "fixed": "1.11.1"
+            }
+          ],
+          "condition": "when vp migrate or a project-local vp --version runs in an untrusted repository"
+        },
+        {
+          "id": "GHSA-wjh6-3hx9-jchm",
+          "package": "vite-plus",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "0.1.0",
+              "fixed": "1.12.0"
+            }
+          ],
+          "condition": "when npm starts vp in an untrusted repository whose npm settings name a registry"
+        },
+        {
+          "id": "GHSA-jg5c-8mvg-5wph",
+          "package": "pnpm",
+          "severity": "critical",
+          "ranges": [
+            {
+              "introduced": "12.0.0",
+              "fixed": "12.10.0"
+            }
+          ],
+          "condition": "when enableGlobalVirtualStore is on and the lockfile is missing or stale"
+        },
+        {
+          "id": "GHSA-fjv5-c46m-mwj3",
+          "package": "pnpm",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "12.23.0",
+              "fixed": "12.25.0"
+            }
+          ],
+          "condition": "when a dependency's tarball is crafted to read differently in pnpm and npm"
+        },
+        {
+          "id": "GHSA-288g-9q44-phgg",
+          "package": "pnpm",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "10.7.0",
+              "fixed": "10.34.10"
+            },
+            {
+              "introduced": "11.0.0",
+              "fixed": "11.28.0"
+            }
+          ],
+          "condition": "when pnpm runs in an untrusted repository whose pnpm-workspace.yaml sets userAgent"
+        },
+        {
+          "id": "GHSA-vhr2-359g-qgjm",
+          "package": "pnpm",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "11.5.3",
+              "fixed": "11.28.5"
+            }
+          ],
+          "condition": "when pnpm installs from an untrusted pnpm-lock.yaml"
+        }
+      ],
+      "gains": [
+        {
+          "package": "vite",
+          "since": "8.0.0",
+          "gain": "Rolldown, written in Rust, replaces esbuild and Rollup as the one bundler; Vite says it benchmarks 10-30x faster than Rollup.",
+          "source": "https://vite.dev/blog/announcing-vite8"
+        },
+        {
+          "package": "pnpm",
+          "since": "11.0.0",
+          "gain": "Supply-chain protection is on by default: a one-day minimum release age, and exotic sources are blocked for transitive dependencies.",
+          "source": "https://pnpm.io/blog/releases/11.0"
+        },
+        {
+          "package": "pnpm",
+          "since": "12.0.0",
+          "gain": "Rewritten in Rust with pnpm 11's commands and lockfile format; pnpm says workspaces with many cycles resolve peers 2-3x faster.",
+          "source": "https://pnpm.io/blog/whats-different-in-pnpm-12"
+        }
+      ],
+      "signal": {
+        "source": "Layer 7 decision (27 Nov 2026); stack versions default to latest decision (19 Nov 2026)"
+      },
+      "pointers": {
+        "docs": [
+          "https://pnpm.io/",
+          "https://viteplus.dev/guide/cache",
+          "https://pnpm.io/settings",
+          "https://pnpm.io/settings/cli",
+          "https://pnpm.io/package_json",
+          "https://pnpm.io/catalogs",
+          "https://viteplus.dev/",
+          "https://viteplus.dev/guide/env",
+          "https://viteplus.dev/guide/local-cli",
+          "https://viteplus.dev/guide/package-management/package-manager-selection",
+          "https://viteplus.dev/guide/migrate-rules",
+          "https://voidzero.dev/"
+        ],
+        "llms_txt": "https://viteplus.dev/llms.txt"
+      },
+      "recheck_when": "Bun workspaces + Turborepo only for Bun-runtime repos (CLIs, OpenTUI). Nx only where a repo already has it (Nx cache can serve a stale pass)."
+    },
+    {
+      "id": "uv",
+      "name": "uv: a committed `uv.lock` and a dev-only `.venv` for a Python repo's toolchain",
+      "state": "default",
+      "when": "A Python repo, including one whose production code imports only the standard library.",
+      "applies_to": [
+        "python"
+      ],
+      "why": "uv resolves the repo's dev tools (linters, type checker, test runner) into one committed `uv.lock` and installs them into a project `.venv`, so every machine and CI lane runs the same versions. Declare the tools in the `dev` dependency group; `uv sync` installs that group by default, so a production install passes `--no-dev` (or `--no-default-groups`) to leave them out. `uv sync --locked` fails instead of quietly re-resolving when `pyproject.toml` and `uv.lock` disagree. A stdlib-only repo (`stack/language/python-stdlib`) needs uv only for that toolchain.",
+      "how": {
+        "contract": "Declare the dev tools in `[dependency-groups] dev`, commit `uv.lock`, install in CI with `uv sync --locked` and run each tool with `uv run --locked`; a production install adds `--no-dev`.",
+        "traps": [
+          "`uv sync` builds and installs the repo itself whenever `pyproject.toml` has a `[build-system]` table or `[tool.uv] package = true`; a scripts repo that is not a package leaves `[build-system]` out, sets `package = false`, or syncs with `--no-install-project`.",
+          "`--frozen` uses `uv.lock` without checking it against `pyproject.toml`, so a dependency added but not locked is silently missing; CI uses `--locked`, which fails instead."
+        ],
+        "verified_on": "2026-12-17"
+      },
+      "signal": {
+        "source": "Production use in an operations repo of about 160 Python files, measured 16 Dec 2026"
+      },
+      "pointers": {
+        "docs": "https://docs.astral.sh/uv/",
+        "llms_txt": "https://docs.astral.sh/uv/llms.txt",
+        "skill": "https://github.com/astral-sh/agent-plugins/tree/main/plugins/astral/skills/uv"
+      },
+      "recheck_when": "The repo stops being Python, or uv changes its lockfile or project format."
+    },
+    {
+      "id": "npm",
+      "name": "npm",
+      "state": "superseded",
+      "superseded_by": [
+        "pnpm-viteplus"
+      ],
+      "when": "A repo already ships on npm, so moving its lockfile and CI installs is its own change.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "npm's flat node_modules lets code import packages it never declared, so a missing dependency passes on one machine and breaks on another. It also lacks pnpm's catalogs, which keep one version of each dependency across a workspace. Superseded by `pnpm-viteplus`: a repo already on npm stays until a phantom-dependency break or a workspace split makes the move worth its own change.",
+      "signal": {
+        "source": "Layer 7 decision (27 Nov 2026)"
+      },
+      "pointers": {
+        "docs": "https://docs.npmjs.com/"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "yarn",
+      "name": "yarn",
+      "state": "superseded",
+      "superseded_by": [
+        "pnpm-viteplus"
+      ],
+      "when": "A repo already ships on Yarn, so moving its lockfile and CI installs is its own change.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Yarn covers the same ground as pnpm, so picking it splits repos across two lockfile formats and install models. Superseded by `pnpm-viteplus`: nothing shows it beating pnpm on anything this standard needs.",
+      "signal": {
+        "source": "Layer 7 decision (27 Nov 2026)"
+      },
+      "pointers": {
+        "docs": "https://yarnpkg.com/getting-started"
+      },
+      "recheck_when": "Not stated in the catalogue."
+    },
+    {
+      "id": "bun",
+      "name": "Bun 1.5: runtime, package manager, bundler, test runner and AOT compiler in one binary, for Bun-runtime repos",
+      "state": "proven",
+      "when": "A Bun-runtime repo: a CLI, an OpenTUI app or a service shipped as a `bun compile` executable.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "Bun is a runtime as well as a package manager, so a repo that already runs on Bun stays on one toolchain with Bun workspaces. Bun 1.5 (18 Dec 2026) closes most of the install gap: `minimumReleaseAge` takes units such as `\"3d\"` and can exclude one version of a package, and `packageExtensions` (pnpm and Yarn format) adds a dependency a package forgot to declare. `bun compile` compiles TypeScript and JavaScript ahead of time to a native executable, idle servers use 71% to 91% less CPU than on 1.4, and 16 C and C++ libraries that parse untrusted input are now Rust. It is not the default for a Node repo: it has no counterpart to pnpm 12's `trustPolicy: no-downgrade` or its gate on dependency agent skills (`verification/security/pnpm-supply-chain-defaults`), and Vite+ already runs and caches workspace tasks.",
+      "how": {
+        "contract": "Commit `bun.lock`, install in CI with `bun install --frozen-lockfile`, set `minimumReleaseAge` in `bunfig.toml`, and build a shipped CLI or service with `bun compile` on each target platform in CI.",
+        "traps": [
+          "Never run Bun older than 1.4.5, and rebuild every executable that an older version compiled: `fetch` in 1.4.3 and earlier decodes brotli with an out-of-bounds write (GHSA-663w-cv8g-jj2p), and three more high advisories are fixed in 1.4.4 or 1.4.5 (GHSA-p268-p2w7-qr8x, GHSA-cf8x-9m69-3gg3, GHSA-26q8-h657-pf84). `eng scan` warns only when a lockfile installs the npm `bun` package, so check `bun --version`, `packageManager` and the CI and image pins too.",
+          "Bun 1.5 `Bun.serve()` and `bun build` default to production, and async assertions in `bun test` need an `await`, so a suite that passed on 1.4 can fail or change behaviour after the upgrade.",
+          "`bun compile` fails on a type error and builds only for the platform it runs on; the executable reads no `.env` or `bunfig.toml` by default, `import()` loads only code in the build unless `--aot-allow-code-from-disk`, and a file read with `node:fs` or `Bun.file()` is missing unless embedded with `--asset`.",
+          "Packages that replace built-in methods or hook the module loader do not work under `bun compile`, OpenTelemetry auto-instrumentation among them, so a compiled service instruments its spans by hand."
+        ],
+        "verified_on": "2026-12-19"
+      },
+      "advisories": [
+        {
+          "id": "GHSA-663w-cv8g-jj2p",
+          "package": "bun",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "1.0.21",
+              "fixed": "1.4.4"
+            }
+          ],
+          "condition": "when fetch, node:zlib or DecompressionStream decodes brotli from an untrusted source (fetch does by default)"
+        },
+        {
+          "id": "GHSA-p268-p2w7-qr8x",
+          "package": "bun",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "1.3.14",
+              "fixed": "1.4.5"
+            }
+          ],
+          "condition": "only when HTTP/3 is on (http3 in Bun.serve, node:quic or fetch over HTTP/3); it is off by default"
+        },
+        {
+          "id": "GHSA-cf8x-9m69-3gg3",
+          "package": "bun",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "1.3.14",
+              "fixed": "1.4.4"
+            }
+          ],
+          "condition": "only when HTTP/3 is on (http3 in Bun.serve or fetch over HTTP/3); it is off by default"
+        },
+        {
+          "id": "GHSA-26q8-h657-pf84",
+          "package": "bun",
+          "severity": "high",
+          "ranges": [
+            {
+              "introduced": "0.0.0",
+              "fixed": "1.4.4"
+            }
+          ],
+          "condition": "when a TLS connection, bun install included, uses Bun's default trust store"
+        }
+      ],
+      "gains": [
+        {
+          "package": "bun",
+          "since": "1.4.0",
+          "gain": "Bun says it starts 2x faster on Linux than 1.3 with less than half the memory, and idle CPU drops 5x for a small app.",
+          "source": "https://bun.com/blog/bun-v1.4"
+        },
+        {
+          "package": "bun",
+          "since": "1.5.0",
+          "gain": "bun compile builds native executables ahead of time; Bun says compiled Express starts 3.5x faster than on its JIT with 39% less memory.",
+          "source": "https://bun.com/blog/bun-v1.5"
+        }
+      ],
+      "signal": {
+        "source": "Layer 7 decision (27 Nov 2026); Bun 1.5 release notes (18 Dec 2026); Matt, 19 Dec 2026: proven"
+      },
+      "pointers": {
+        "docs": [
+          "https://bun.com/docs",
+          "https://bun.com/blog/bun-v1.5",
+          "https://bun.com/docs/compiler/aot",
+          "https://github.com/oven-sh/bun/security/advisories"
+        ],
+        "llms_txt": "https://bun.com/llms.txt"
+      },
+      "recheck_when": "Bun adds a trust-downgrade check and a dependency skill gate, or a Node repo measures a Bun install against pnpm."
+    }
+  ]
+}

@@ -39,32 +39,32 @@ decisive end state backed by numbers you measured, in landing order. A plan some
    each gap against trunk (`git log HEAD..origin/<default>`, the file on trunk) so a fix trunk already holds is not a
    current gap. Keep local install drift (stale `node_modules` against the lockfile) out of the calls: it is a reinstall.
    A `baseline pass:` line, or an `undecided, files already show an option` block, marks confirm-and-record areas, not gaps.
-1. **Inventory.** `eng scan` (its `advisories:` block first: each is a Tier 1 candidate once its condition holds in the code), `eng catalogue --areas`, `eng catalogue --summary`, then step 2. Take each count the scan prints; never count by hand.
-2. **Domain sweeps**, stack, then verification, then delivery: `eng catalogue <domain>`. For each default or proven tool
-   the repo runs whose option has `how:`, run `eng catalogue <domain>/<area>/<option>` and open every file its `how.contract`
-   and each `how.traps` entry touch (config, workflows, the code that calls the tool). A trap hit is evidence for a call,
-   and a *Traps checked* line naming the file that causes it (the script or workflow passing a flag, the env file).
+1. **Inventory.** `eng scan --context`: the whole repo in one call. Its `advisories:` block comes first, each a Tier 1
+   candidate once its condition holds in the code. Take each count it prints; never count by hand.
+2. **Traps.** Run its `traps:` line once, as printed, then open every file each trap touches (config, workflows, the code
+   that calls the tool). Pull `--guide` in one call for the areas you will call on or record as-is. A trap hit is evidence
+   for a call, and a *Traps checked* line naming the file that causes it (the script or workflow passing a flag, the env file).
 3. **Failure modes.** `eng catalogue --failures`; grade every entry wall, ratchet, prose-only or uncovered, with evidence.
 4. **Synthesis, then a second read.** Write the document (step 5), then reread it fresh and read-only: no *Record as-is*
-   line overclaims, every failure mode has a row, and every installed tool with `how:` has a *Traps checked* line.
+   line overclaims, every failure mode has a row, and every option on the scan's `traps:` line has a *Traps checked* line.
 
 **Record as-is only on a full match.** An undecided area goes under *Record as-is in `eng.config.yml`* only when the
-code, layout and enforcement already satisfy a default or proven option's `name` and its `how.contract` where it has
+code, layout and enforcement already satisfy a default or proven option's `name` and its contract where it has
 one, never because its `when` fits. A flat `src/convex/` is not `verification/boundaries/single-convex-app-layout`, which needs `apps/web`,
 `packages/backend` and `packages/domain`. Workflow YAML alone is not `delivery/ci_gate/github-gate`, which needs an
 active ruleset or branch protection rule. A partial match differs from that option: a call or a named step.
 Reopen any recorded decision whose `reason:` or choice the files contradict (a suppression with no reason under
 `repo-walls-ratchets`, an oversized `AGENTS.md` under `short-agents-md`): call it a revisit and cite the evidence. A
 reason after `--` on the suppression itself (`// oxlint-disable-next-line <rule> -- <reason>`) is a stated reason. Never
-keep a default or proven tool as-is when its code breaks the option's `how.contract` (`.filter().collect()` on Convex is a Tier 1
-fix), and run `eng catalogue verification/boundaries` before calling a layout unlisted.
+keep a default or proven tool as-is when its code breaks the option's contract (`.filter().collect()` on Convex is a Tier 1
+fix), and read `verification/boundaries` before calling a layout unlisted.
 An option eligible to record (never `rejected`) that the repo fully meets is recorded even when a call improves it.
 
 ## 2. Measure what the scan cannot see
 
 Read-only. Nothing installed, built or run. Note the branch, how far it has diverged from trunk, and the commit you
 measured at; pin that commit and say so if the product moves faster than you can measure. Never print an `.env*`
-line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each schema key with `grep -cxE 'KEY=[[:space:]]*'
+line; count its traps (a bare `KEY=`, per the option's traps) for each schema key with `grep -cxE 'KEY=[[:space:]]*'
 .env.local`, a number that is a lead, not a finding (a multiline value can match). Measure at least these:
 
 | Look for | Measure |
@@ -77,7 +77,7 @@ line; count its traps (a bare `KEY=`, per the option's `how.traps`) for each sch
 | Domain shape | Flat folders by file count, largest modules by lines, exported functions with no caller, status flags patched from many places |
 | Process bloat | Files under `docs/`, agent and harness folders, `AGENTS.md` lines with no observed failure behind them or that a check could enforce, its commit count, the most-changed files in `git log` |
 | Verification wiring | Which tests and e2e suites CI actually runs; checks that pin a count instead of a behaviour; for each repo-owned wall, the fixture or test that shows it fail, or none (then its call's first proof step plants a violation and watches the wall fail) |
-| CI and loop work | If the scan prints `leverage:`, run `eng scan --leverage`. Its leads are Tier 2 at most, under the proof gate; report one that fails it at most as what past runs cost, never as a saving or a call. Each upgrade gain gets a call or *Keep* line naming both versions and the vendor's claim. From existing history, never a benchmark loop: **Cash** (billed minutes, price), **Capacity** (summed job-minutes, CPU-seconds and peak RAM per run) and **Wait** (median push-to-verdict minutes). With no history, write "CI cost unmeasured". Minutes a past run took are measured; a call's build time is an estimate and stays out |
+| CI and loop work | The `leverage:` leads are Tier 2 at most, under the proof gate; report one that fails it at most as what past runs cost, never as a saving or a call. Each upgrade gain gets a call or *Keep* line naming both versions and the vendor's claim. From existing history, never a benchmark loop: **Cash** (billed minutes, price), **Capacity** (summed job-minutes, CPU-seconds and peak RAM per run) and **Wait** (median push-to-verdict minutes). With no history, write "CI cost unmeasured". Minutes a past run took are measured; a call's build time is an estimate and stays out |
 | Failure modes | Each entry of `eng catalogue --failures`: wall (a repo check catches it and was seen to fail), ratchet (a wall on every new line beside a tracked legacy baseline that only shrinks, such as the scan's `ratchet baselines`, with the check that rejects growth seen to fail), prose-only (a rule in `AGENTS.md` or review only) or uncovered. In a read-only audit, a committed test that makes the growth check fail (cited `path:line`) counts as seen to fail. Every uncovered one lands in a call or under **Stop now** |
 | Dead references | Commands, scripts or tools the docs name that no longer exist |
 | Verification loop | The scan's `pstack:` line: repo `verify-*` and formal verify skills, and whether a schedule runs them and `maintain-verification-skill`. Open each skill and check its feature map against the app's current routes and commands |
@@ -103,9 +103,9 @@ the default option it lands on (`stack/system_of_record/one-system-of-record`, `
 more than one product app, or a web app with its own server API, picks `verification/boundaries/canonical-layout`, and so
 on). A call with no catalogue home goes in the gaps section as your labelled judgment.
 
-`verification/agent_workflow/pstack-verification-loop` lands as a call or named step whenever agents build the repo.
-End state: PStack is in the agents' harness (the `pstack:` line counts skill folders only, so check for a plugin;
-`poteto-help` orients); a working `verify-<app>` skill drives the real app (kept, or made with `create-verification-skill`)
+`verification/agent_workflow/pstack-verification-loop` is optional: raise it only when the scan asks about it or nothing
+in the repo proves the running app. End state: PStack is in the agents' harness (the `pstack:` line counts skill folders
+only, so check for a plugin; `poteto-help` orients); a working `verify-<app>` skill drives the real app (kept, or made with `create-verification-skill`)
 and runs with `maintain-verification-skill` daily or weekly; where concurrency, retries, state machines or a costly
 invariant live, `create-formal-verification-skill` adds a formal check `maintain-formal-verification-skill` maintains.
 
@@ -162,13 +162,13 @@ thing that is good. End with: "My calls are below. They are bets, not options.">
 <Numbered steps. Each names its calls, its mode and what it deletes.>
 
 ## Record as-is in `eng.config.yml`
-<One line per undecided area whose code, layout and enforcement meet a default or proven option's name and how.contract, with the evidence.>
+<One line per undecided area whose code, layout and enforcement meet a default or proven option's name and contract, with the evidence.>
 
 ## Keep (Tier 2)
 <One line per working pick that is neither a default nor a fitting proven option, with no trigger fired: the record, the measured reason, the reopening trigger.>
 
 ## Traps checked
-<One line per installed tool with `how:`: its option, then each trap hit (`path:line`) or clear, with the files read.>
+<One line per option on the scan's `traps:` line: its id, then each trap hit (`path:line`) or clear, with the files read.>
 
 ## Failure modes
 | id | grade | evidence |

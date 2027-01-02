@@ -20,9 +20,10 @@ const DIR = path.join(ROOT, 'skills/eng-mechanic');
 // It also had greenfield record every fitting adopted verification default (greenfield.md 150 to 154), and brownfield
 // reopen a contradicted record and refuse to keep a tool that breaks its how.contract (brownfield.md 209 to 213), then said a reason after `--` on a suppression counts (213 to 214).
 // 0.66.0 added the advisories: block, read first and checked against its condition: SKILL.md 130 to 132.
-const BUDGET = { 'SKILL.md': 132, 'greenfield.md': 154, 'brownfield.md': 214 };
+// 0.69.0 starts from one scan --context and pulls guides and traps on demand, listed one per line: SKILL.md 132 to 135, in fewer bytes.
+const BUDGET = { 'SKILL.md': 135, 'greenfield.md': 154, 'brownfield.md': 214 };
 // 0.67.0: a byte ceiling beside the line budget, so joining lines buys no room. Each sits just above the file's size.
-const BYTES = { 'SKILL.md': 12100, 'greenfield.md': 9900, 'brownfield.md': 19600 };
+const BYTES = { 'SKILL.md': 12050, 'greenfield.md': 9900, 'brownfield.md': 19450 };
 // Every way a skill file outgrows its budget; [] when it fits.
 const outgrown = (name, text) => {
   const lines = text.replace(/\n$/, '').split('\n').length, bytes = Buffer.byteLength(text);
@@ -64,7 +65,7 @@ test('SKILL.md frontmatter names the skill and says when to use it', () => {
 
 test('the loop runs the two real commands, and the skill names no other eng command', () => {
   const skill = read('SKILL.md');
-  for (const run of ['`eng scan`', '`eng catalogue --summary`']) assert.ok(skill.includes(run), `SKILL.md runs ${run}`);
+  for (const run of ['`eng scan --context`', '`eng catalogue --failures`']) assert.ok(skill.includes(run), `SKILL.md runs ${run}`);
   const bad = [];
   for (const [name, text] of all) {
     for (const m of text.matchAll(/(?:`|^[ \t]*(?:\$ )?)eng ([a-z][a-z0-9-]*)/gm)) if (!COMMANDS.includes(m[1])) bad.push(`${name}: eng ${m[1]}`);
@@ -75,7 +76,7 @@ test('the loop runs the two real commands, and the skill names no other eng comm
   assert.deepEqual(bad, [], 'eng has only scan and catalogue (0.30.0)');
 });
 
-test('every domain/area and domain/area/option the skill names is in standard/<domain>/<area>.yml', () => {
+test('every domain/area and domain/area/option the skill names is in standard/<domain>/<area>.json', () => {
   const bad = [];
   let seen = 0;
   for (const [name, text] of all) {

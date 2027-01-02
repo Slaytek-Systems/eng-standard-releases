@@ -76,9 +76,6 @@
         "package_manager": {
           "$ref": "#/definitions/package_manager"
         },
-        "install_shape": {
-          "$ref": "#/definitions/install_shape"
-        },
         "tool_manager": {
           "$ref": "#/definitions/tool_manager"
         },
@@ -221,6 +218,9 @@
             ]
           },
           "description": "Retired: 0.65.0 split it into stack/mobile, stack/desktop, stack/terminal_ui. A not-applicable record still answers all of them; eng scan reports any other as drift naming what to record instead: record that, then delete this key."
+        },
+        "install_shape": {
+          "description": "Retired: 0.69.0 dropped it: the standard no longer asks this. Any record here is settled; delete this key."
         }
       }
     }
@@ -1018,56 +1018,6 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 2
-        },
-        "reviewed_on": {
-          "$ref": "#/definitions/day"
-        }
-      },
-      "if": {
-        "properties": {
-          "choice": {
-            "const": "outside-catalogue"
-          }
-        },
-        "required": [
-          "choice"
-        ]
-      },
-      "then": {
-        "required": [
-          "using"
-        ]
-      },
-      "not": {
-        "required": [
-          "choices"
-        ]
-      }
-    },
-    "install_shape": {
-      "type": "object",
-      "required": [
-        "choice",
-        "reason"
-      ],
-      "properties": {
-        "choice": {
-          "enum": [
-            "one-standard-machine-tool",
-            "outside-catalogue",
-            "not-applicable"
-          ]
-        },
-        "reason": {
-          "$ref": "#/definitions/text"
-        },
-        "using": {
-          "$ref": "#/definitions/text"
-        },
-        "reviewed_epoch": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1
         },
         "reviewed_on": {
           "$ref": "#/definitions/day"
@@ -2919,6 +2869,7 @@
       "properties": {
         "choice": {
           "enum": [
+            "semver-tags-on-judgment",
             "changesets-semver",
             "outside-catalogue",
             "not-applicable"

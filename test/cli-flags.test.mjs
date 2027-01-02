@@ -58,14 +58,14 @@ function check(argv) {
 }
 
 test('eng scan: every flag sequence up to three tokens exits 0 or 2 with one stderr line, and --json is JSON', () => {
-  const alphabet = ['--json', '--all-pointers', '--rethink', '--leverage', '--help', '-h', '--bogus', 'extra', '-'];
+  const alphabet = ['--context', '--json', '--all-pointers', '--rethink', '--leverage', '--help', '-h', '--bogus', 'extra', '-'];
   let ok = 0;
   for (const seq of sequences(alphabet, 3)) if (check(['scan', ...seq]).code === 0) ok++;
   assert.ok(ok > 30, `${ok} sequences succeeded`);
 });
 
 test('eng catalogue: every flag sequence up to three tokens exits 0 or 2 with one stderr line, and --json is JSON', () => {
-  const alphabet = ['--json', '--areas', '--find', 'convex', '--summary', '--all', '--failures', 'stack', 'stack/data/convex', 'stack/data/nope', '--bogus', 'nope', '--help'];
+  const alphabet = ['--json', '--areas', '--find', 'convex', '--summary', '--all', '--failures', '--guide', '--traps', 'stack', 'stack/data', 'stack/data/convex', 'stack/data/nope', '--bogus', 'nope', '--help'];
   let ok = 0, usage = 0;
   for (const seq of sequences(alphabet, 3)) (check(['catalogue', ...seq]).code === 0 ? ok++ : usage++);
   assert.ok(ok > 100 && usage > 100, `${ok} ok, ${usage} usage errors`);

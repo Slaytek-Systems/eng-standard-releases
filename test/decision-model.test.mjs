@@ -21,7 +21,7 @@ const PROFILES = [
   { id: 'web_ui', A: ['astro', 'astro'], B: ['zz-b', null], outside: 'next', quiet: true },
   { id: 'backend', A: ['zz-a', null], B: ['zz-b', null], outside: 'express', quiet: true },
   { id: 'secrets', A: ['varlock', 'varlock'], B: ['dotenvx', '@dotenvx/dotenvx'], evidence: { secrets: '.sops.yaml' } },
-  // A JS/TS-only area: quiet in a Rust repo with no JS toolchain, asked in an empty one.
+  // An area whose every option is for JS/TS: quiet in a Rust repo with no JS toolchain, asked in an empty one.
   { id: 'errors', A: ['zz-a', null], B: ['zz-b', null], quietJs: true },
 ];
 const signals = profile => [
@@ -102,7 +102,7 @@ const optionList = (profile, stateA) => [
     ...(stateA === 'rejected+migrate' ? { migrate_when: 'later' } : {}), ...(stateA === 'superseded' ? { superseded_by: [profile.B[0]] } : {}) },
   { id: profile.B[0], state: 'default' },
   { id: C, state: 'default' },
-].map(option => ({ when: 'w', why: 'y', pointers: {}, recheck_when: null, ...option }));
+].map(option => ({ when: 'w', ...(profile.quietJs ? { applies_to: ['js'] } : {}), why: 'y', pointers: {}, recheck_when: null, ...option }));
 
 const areaFor = (profile, { multi, optional, stateA, epoch = 1, shifts = [] }) => deepFreeze({
   domain: 'stack', id: profile.id, question: `Which ${profile.id}?`, multi, optional, epoch, shifts,
