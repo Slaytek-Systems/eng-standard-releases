@@ -233,11 +233,11 @@ test('an unknown version, a file or git source or an unreadable lockfile prints 
 });
 
 test('gain packages never add or change an advisory line, and advisories stay first with leads after the pointers', () => {
-  const advised = advisoryRows(REAL).find(entry => entry.package === 'better-auth');
+  const advised = advisoryRows(REAL).filter(entry => entry.package === 'better-auth').map(entry => entry.id);
   const files = { 'package.json': { dependencies: { 'better-auth': '^1.7.0', kit: '1.0.0' } }, 'package-lock.json': npmLock({ 'node_modules/better-auth': '1.7.15' }),
     '.github/workflows/ci.yml': quiet(jobs({ 'timeout-minutes': undefined })) };
   const plain = run(files), gained = run(files, withGains(row(), row('9.0.0', { package: 'better-auth' })));
-  assert.equal(plain.advisories.affected[0].id, advised.id);
+  assert.ok(plain.advisories.affected.length && plain.advisories.affected.every(entry => advised.includes(entry.id)));
   assert.deepEqual(gained.advisories, plain.advisories);
   const block = result => /\nadvisories:[\s\S]*?\n\n/.exec(summary(result, '/r', true))[0];
   assert.equal(block(gained), block(plain));

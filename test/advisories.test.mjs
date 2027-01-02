@@ -25,7 +25,12 @@ function repo(files) {
   }
   return dir;
 }
-const found = files => scan(repo(files), CATALOGUE).advisories;
+// How a version is found is tested with one advisory per Better Auth version, so a row added later changes none of it.
+const Q747 = 'GHSA-q747-mqgr-4gh7';
+const ONE_ROW = { ...CATALOGUE, areas: CATALOGUE.areas.map(area => ({ ...area, options: area.options.map(option =>
+  option.id === 'better-auth' ? { ...option, advisories: option.advisories.filter(row => row.id === Q747) } : option) })) };
+assert.equal(ROWS.length - advisoryRows(ONE_ROW).length, 2);
+const found = files => scan(repo(files), ONE_ROW).advisories;
 const short = ({ affected }) => affected.map(a => `${a.where} ${a.package} ${a.version} ${a.id} ${a.fixed}`);
 const npmLock = packages => ({ lockfileVersion: 3, packages: Object.fromEntries(Object.entries(packages).map(([name, entry]) =>
   [`node_modules/${name}`, typeof entry === 'string' ? { version: entry } : entry])) });
@@ -38,6 +43,15 @@ test('a resolved version inside a range is affected; the fixed version and one b
   // The range starts at a prerelease, so 0.4.12-beta.6 is below it and 0.4.12-beta.7 is in it.
   assert.deepEqual(found(using('better-auth', '0.4.12-beta.6')), NONE);
   assert.equal(found(using('better-auth', '0.4.12-beta.7')).affected.length, 1);
+});
+
+// 0.73.0: GHSA-965c-763c-88jm was critical, known and absent, so eng scan said nothing about 1.7.6.
+test('each Better Auth advisory covers its own versions, and the fixed version of all three is silent', () => {
+  const ids = version => scan(repo(using('better-auth', version)), CATALOGUE).advisories.affected.map(a => a.id).sort();
+  const [EXPO, MAGIC] = ['GHSA-4wq4-2ppv-q3hg', 'GHSA-965c-763c-88jm'];
+  for (const [version, expected] of [['1.7.6', [EXPO, MAGIC, Q747]], ['1.7.7', [EXPO, Q747]], ['1.7.15', [EXPO, Q747]], ['1.7.16', []], ['1.7.32', []],
+    ['1.4.0-beta.18', [EXPO, MAGIC, Q747]], ['1.4.0-beta.17', [EXPO, Q747]], ['1.4.0-beta.5', [Q747]], ['1.8.0-beta.4', [EXPO, Q747]], ['1.8.0-beta.5', []]])
+    assert.deepEqual(ids(version), expected, version);
 });
 
 test('a beta line has its own range: 1.8.0-beta.4 is affected and beta.5, beta.10 and 1.8.0 are not', () => {
@@ -207,7 +221,7 @@ test('in any pnpm workspace, each project is read from the lockfile that install
     }
     if (model.studio && model.inside.some(m => m.listed && m.own)) nested++;
     if (model.studio && model.inside.some(m => !m.listed && m.own)) unlisted++;
-    const { affected, could_not_tell } = scan('/r', CATALOGUE, memfs(rendered(model))).advisories;
+    const { affected, could_not_tell } = scan('/r', ONE_ROW, memfs(rendered(model))).advisories;
     assert.deepEqual({
       affected: affected.map(a => `${a.where} ${a.source} ${a.package} ${a.version} ${a.id} ${a.fixed}`),
       could_not_tell: could_not_tell.map(c => `${c.where} ${c.package}`),
@@ -238,7 +252,7 @@ test('a declared package with no resolved version could not tell, never safe or 
     const result = scan(repo(files), CATALOGUE);
     assert.deepEqual(result.advisories, { affected: [], could_not_tell: [{ package: 'better-auth', where: '.' }] });
     const text = summary(result, '/synthetic');
-    assert.match(text, /^advisories: 0 affected, 1 could not tell \(not counted in questions\)\.\n {2}better-auth \(package\.json\): could not tell; /m);
+    assert.match(text, /^advisories: 0 affected, 1 could not tell \(curated subset; run osv-scanner for full lockfile CVEs; not counted in questions\)\.\n {2}better-auth \(package\.json\): could not tell; /m);
     assert.ok(!`${text}${JSON.stringify(result)}`.includes('synthetic-token'), 'a declared spec is never printed');
   }
   // Two copies, one of them unreadable: the readable one still counts.
@@ -253,12 +267,12 @@ test('the block prints before the questions, --json carries the same data, and n
     assert.deepEqual([r.status, r.stderr], [0, '']);
     return r.stdout;
   };
-  const text = run('1.7.15'), row = ROWS.find(r => r.id === 'GHSA-q747-mqgr-4gh7');
-  assert.ok(text.includes(`\nadvisories: 1 affected (not counted in questions).\n  better-auth 1.7.15 (package-lock.json): ${row.id}, high, fixed in 1.7.16; ${row.condition}\n`));
+  const text = run('1.7.15'), [expo, row] = ['GHSA-4wq4-2ppv-q3hg', Q747].map(id => ROWS.find(r => r.id === id));
+  assert.ok(text.includes(`\nadvisories: 2 affected (curated subset; run osv-scanner for full lockfile CVEs; not counted in questions).\n  better-auth 1.7.15 (package-lock.json): ${expo.id}, critical, fixed in 1.7.16; ${expo.condition}\n  better-auth 1.7.15 (package-lock.json): ${row.id}, high, fixed in 1.7.16; ${row.condition}\n`));
   assert.ok(text.indexOf('\nadvisories:') < text.indexOf('\nquestions:'));
   const [bad, good] = ['1.7.15', '1.7.16'].map(version => JSON.parse(run(version, '--json')));
-  assert.deepEqual(bad.advisories.affected, [{ package: 'better-auth', version: '1.7.15', where: '.', source: 'package-lock.json',
-    fixed: '1.7.16', id: row.id, severity: 'high', condition: row.condition, option: row.option }]);
+  assert.deepEqual(bad.advisories.affected, [[expo, 'critical'], [row, 'high']].map(([from, severity]) => ({ package: 'better-auth', version: '1.7.15', where: '.', source: 'package-lock.json',
+    fixed: '1.7.16', id: from.id, severity, condition: from.condition, option: from.option })));
   assert.deepEqual(good.advisories, NONE);
   assert.deepEqual(bad.questions, good.questions);
   assert.doesNotMatch(run('1.7.16'), /^advisories:/m, 'with nothing to say there is no block');

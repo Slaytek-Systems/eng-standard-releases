@@ -39,6 +39,9 @@ test('the old security area held 15 options, and each lives in exactly one new a
   assert.deepEqual(SECURITY.flatMap(area => area.options.map(option => option.id)).filter(id => !OLD.includes(id)), ['swarm-resilience']);
 });
 
+const stateOf = id => SECURITY.flatMap(area => area.options).find(option => option.id === id).state;
+const trialOnly = byHand => SECURITY.filter(area => area.options.some(option => option.state === 'default')
+  && byHand[area.id]?.choices.every(id => stateOf(id) === 'experimental')).map(area => `security/${area.id}`);
 test('a reasoned old record carries every pick to its new area, in either form, with its reason and stamps', t => {
   // Each pick alone, each beside the next, a spread, and all of them but the rejected one.
   const kept = OLD.filter(id => id !== 'trivy');
@@ -49,11 +52,37 @@ test('a reasoned old record carries every pick to its new area, in either form, 
     const byHand = Object.fromEntries(AREAS.map(area => [area, choices.filter(id => home(id) === area)]).filter(([, ids]) => ids.length)
       .map(([area, ids]) => [area, { choices: ids, ...stamps }]));
     const moved = decided(t, byHand);
-    for (const part of ['questions', 'experimental', 'superseded', 'pointers', 'recheck_due']) assert.deepEqual(result[part], moved[part], `${choices}: ${part}`);
+    // One question more than by hand, where all an area got is experimental and its default is unanswered (next test).
+    const asked = result.questions.filter(q => q.domain === 'security' && /carried over/.test(q.note)).map(q => `security/${q.area}`);
+    assert.deepEqual(asked, trialOnly(byHand), `${choices}`);
+    assert.deepEqual(result.questions.filter(q => !/carried over/.test(q.note)), moved.questions, `${choices}: questions`);
+    for (const part of ['experimental', 'superseded', 'pointers', 'recheck_due']) assert.deepEqual(result[part], moved[part], `${choices}: ${part}`);
     assert.deepEqual(result.questions.filter(q => q.kind === 'drift'), [], `${choices}`);
-    assert.deepEqual(result.carried_over, [{ key: 'security', answer: choices.join(', '), into: AREAS.filter(area => byHand[area]).map(area => `security/${area}`) }]);
+    assert.deepEqual(result.carried_over, [{ key: 'security', answer: choices.join(', '), into: AREAS.filter(area => byHand[area]).map(area => `security/${area}`), ...(asked.length ? { still_asked: asked } : {}) }]);
     assert.deepEqual(validate(CONFIG, { decisions: { security: { ...record, ...stamps } } }), [], 'the schema accepts what carries over');
   }
+});
+
+// 0.73.0: a carried pick that is only experimental must not hide that its new area's default was never answered.
+test('an experimental-only carry-over moves the pick and still asks for the default, in questions and in the traps line', t => {
+  const js = { 'package.json': {}, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" };
+  const result = decided(t, { security: { choices: ['install-firewall', 'opengrep'], reason: 'synthetic' } }, js);
+  const asked = result.questions.find(q => q.area === 'supply_chain');
+  assert.deepEqual([asked.kind, asked.recorded.choices, asked.note], ['undecided', ['install-firewall'], 'install-firewall, carried over, is only experimental, so the default is still unanswered']);
+  assert.deepEqual(result.carried_over[0].still_asked, ['security/supply_chain']);
+  const run = decisions => spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), 'scan', '--context'],
+    { cwd: scratch(t, { ...js, 'eng.config.yml': json({ decisions }) }), encoding: 'utf8' }).stdout;
+  const view = run({ security: { choices: ['install-firewall'], reason: 'synthetic' } });
+  assert.match(view, /^traps: .*security\/supply_chain\/pnpm-supply-chain-defaults/m);
+  assert.match(view, /and answer the default security\/supply_chain still asks about$/m);
+  // A pick with a default beside it, a pick in an area with no default, and one recorded under the new key say enough.
+  for (const decisions of [{ security: { choices: ['install-firewall', 'osv-scanner'], reason: 'synthetic' } },
+    { security: { choices: ['unknown-path-shield'], reason: 'synthetic' } }, { supply_chain: { choices: ['install-firewall'], reason: 'synthetic' } }])
+    assert.ok(!decided(t, decisions, js).questions.some(q => q.recorded !== null && q.domain === 'security'), json(decisions));
+  // An outside-catalogue answer named none of the 16 options, so its drift lists none.
+  const outside = { security: { choice: 'outside-catalogue', using: 'SyntheticScan', reason: 'synthetic' } };
+  assert.deepEqual(decided(t, outside).questions.find(q => q.retired).options, []);
+  assert.ok(decided(t, { security: 'opengrep' }).questions.find(q => q.retired).options.length > 10, 'a named pick still shows where it can go');
 });
 
 test('a pick the standard rejects, or a not-applicable, still reads as it did', t => {
