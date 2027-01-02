@@ -303,6 +303,7 @@ test('the loader refuses a malformed advisory row', () => {
 // Release rule (0.66.0): an advisory the catalogue names is one the scan can act on. An id with no row says why here. An id
 // the daily upstream watch marks reviewed is in standard/ too, so this covers those, unless the stated floor is already past its fix.
 const NO_ROW = {
+  'GHSA-h33g-pfhj-x3jx': 'Bloodshot, a tool installed on the machine, not a package a repo installs; the upstream watch follows its advisories',
   'GHSA-997x-r2vh-w8r5': 'a PyPI package, and the scan resolves npm lockfiles only',
   'GHSA-69fq-xp46-6x23': 'a Go module and GitHub Actions, reported as the rejected option trivy',
   'GHSA-g7cv-rxg3-hmpx': 'malware in about 80 exact package versions, since removed from npm; cited as a source in failure-modes.yml',
@@ -401,7 +402,7 @@ const SHIPPED = `
   native_terminal notifications object_storage observability olap package_manager pre_prod_gates
   product_analytics prose queues release_cutting research_tools reversibility review_triage runners search
   secrets security state_machines supply_chain edge_and_abuse app_and_ci agent_trust static_analysis system_of_record terminal_ui test_policy tool_manager
-  upstream_brain verification web_ui primitives_and_tokens interaction_and_a11y visual_verification
+  upstream_brain verification web_ui primitives_and_tokens interaction_and_a11y visual_verification creative_tools
 `.trim().split(/\s+/);
 test('a release that retires, splits or renames an area ships its carry-over map', () => {
   const live = CATALOGUE.areas.map(area => area.id);

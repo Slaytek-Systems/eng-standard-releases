@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.72.0 (2 Jan 2027)
+
+A new place to look up creative tools: `design/creative_tools`. It lists three that people and agents can share for work outside
+a repo's own code: `bleed` (a design canvas in the browser), `baku` (headless Blender) and `bloodshot` (films written in code). All three
+are experimental, with no default, because nobody here has run them yet; each entry says what would promote it and what would drop it.
+`eng scan` never asks about this area unless you record it, so look it up with `eng catalogue design/creative_tools`. The brownfield audit also
+changes: a CI step that only repeats another step's work is now proposed for deletion without a payback calculation.
+
 ## 0.71.1 (2 Jan 2027)
 
 If Fallow gates your pull requests, check this one. From Fallow 4.1.0 an unused file is a warning by default, so a change that only

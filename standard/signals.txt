@@ -22,6 +22,7 @@ area:check	38	verification/check
 area:ci_gate	39	delivery/ci_gate
 area:ci_runners	40	delivery/ci_runners
 area:codebase	31	verification/codebase
+area:creative_tools	59	design/creative_tools
 area:crons	25	stack/crons
 area:data	2	stack/data
 area:data_shape	29	verification/data_shape

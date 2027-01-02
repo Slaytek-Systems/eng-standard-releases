@@ -41,12 +41,12 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 
 test('every area asks one question and holds an options list', () => {
   const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust',
-    'stack/agent_surface', 'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification'];
+    'stack/agent_surface', 'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification', 'design/creative_tools'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
     'stack/mobile', 'stack/desktop', 'stack/terminal_ui', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
     'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags', 'delivery/release_cutting', 'delivery/notifications', 'verification/agent_workflow', 'security/edge_and_abuse', 'security/agent_trust',
-    'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification'];
+    'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification', 'design/creative_tools'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -416,6 +416,10 @@ const FRONTIER = {
   'design/interaction_and_a11y/good-a11y': 'experimental',
   'design/visual_verification/impeccable-detect': 'experimental',
   'design/visual_verification/chromatic-visual-diff': 'proven',
+  // 0.72.0, read live 2 Jan 2027 and run by nobody here yet.
+  'design/creative_tools/bleed': 'experimental',
+  'design/creative_tools/baku': 'experimental',
+  'design/creative_tools/bloodshot': 'experimental',
 };
 
 test('every frontier entry carries the evidence state the research recorded', () => {
@@ -437,10 +441,10 @@ test('the five areas that had no options now answer their question', () => {
   ]) assert.ok(graphs[domain].areas[areaId].options.length > 0, `${domain}/${areaId}: populated`);
 });
 
-// 0.61.0: every area names one shape-scoped pick, but for two 0.70.0 security areas: no production repo has proven an edge
+// 0.61.0: every area names one shape-scoped pick, but for the 0.72.0 creative tools, which nobody here has run yet, and two 0.70.0 security areas: no production repo has proven an edge
 // defence yet, and agent trust has proven practices and no single pick for every repo.
-const NO_DEFAULT_YET = ['security/edge_and_abuse', 'security/agent_trust'];
-test('every area has at least one default option, but for a pinned two', () => {
+const NO_DEFAULT_YET = ['security/edge_and_abuse', 'security/agent_trust', 'design/creative_tools'];
+test('every area has at least one default option, but for a pinned three', () => {
   for (const [domain, graph] of Object.entries(graphs))
     for (const [id, area] of Object.entries(graph.areas))
       assert.equal(area.options.some(o => o.state === 'default'), !NO_DEFAULT_YET.includes(`${domain}/${id}`), `${domain}/${id}: default`);
@@ -635,6 +639,8 @@ test('the loader holds superseded_by, how and migrate_when to their states', asy
 // vendor source). Binding sources per option stops one vendor's skill being pointed at from another vendor's option.
 // A new source, or a source on another option, is a deliberate edit here, after the same check.
 const SKILL_SOURCES = {
+  'design/creative_tools/bleed': ['github.com/anomalyco/'],
+  'design/creative_tools/bloodshot': ['github.com/anomalyco/'],
   'delivery/ci_gate/sha-pinned-zizmor': ['github.com/github/'],
   'delivery/ci_runners/buildkite': ['github.com/buildkite/'],
   'delivery/ci_runners/namespace': ['github.com/namespacelabs/'],
