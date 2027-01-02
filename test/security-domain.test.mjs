@@ -36,7 +36,7 @@ test('the old security area held 15 options, and each lives in exactly one new a
   assert.deepEqual([...OLD].sort(), ['agent-skill-integrity', 'agent-trust-boundary', 'aikido-platform', 'authz-boundary-tests', 'cargo-deny', 'install-firewall', 'opengrep',
     'osv-scanner', 'pnpm-supply-chain-defaults', 'sandchest', 'secrets-history-scan', 'trivy', 'unknown-path-shield', 'uv-supply-chain-defaults', 'zizmor-workflow-scan']);
   for (const id of OLD) assert.equal(CATALOGUE.areas.filter(area => area.options.some(option => option.id === id)).length, 1, id);
-  assert.deepEqual(SECURITY.flatMap(area => area.options.map(option => option.id)).filter(id => !OLD.includes(id)), ['swarm-resilience']);
+  assert.deepEqual(SECURITY.flatMap(area => area.options.map(option => option.id)).filter(id => !OLD.includes(id)), ['bun-supply-chain-defaults', 'swarm-resilience']);
 });
 
 const stateOf = id => SECURITY.flatMap(area => area.options).find(option => option.id === id).state;

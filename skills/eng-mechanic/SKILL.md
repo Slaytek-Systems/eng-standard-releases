@@ -38,7 +38,7 @@ migrate, or open `eng scan` questions: follow [brownfield.md](brownfield.md). Th
    `eng.version` pin and calls to its retired `gate`.
 2. **Pull detail only for what you will judge,** in one call for the whole list, never one call per option:
    - `eng catalogue <option> <option> ... --traps`: what breaks the tools this repo runs. The scan's `traps:` line is
-     that command, ready to run. Open every file each trap touches.
+     that command with `--here`. Open every file each trap touches.
    - `eng catalogue <area or option> ... --guide`: why, guide, contract and pointers, before you wire a pick, record one
      as-is or call for a change to it.
    - `eng catalogue --failures`: the failure modes to grade.

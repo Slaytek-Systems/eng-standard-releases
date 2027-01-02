@@ -3179,6 +3179,7 @@
         "choice": {
           "enum": [
             "pnpm-supply-chain-defaults",
+            "bun-supply-chain-defaults",
             "uv-supply-chain-defaults",
             "cargo-deny",
             "osv-scanner",
@@ -3194,6 +3195,7 @@
           "items": {
             "enum": [
               "pnpm-supply-chain-defaults",
+              "bun-supply-chain-defaults",
               "uv-supply-chain-defaults",
               "cargo-deny",
               "osv-scanner",

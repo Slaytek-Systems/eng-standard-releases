@@ -41,6 +41,111 @@
           "pnpm 12.23.0 to 12.24.x can install different files from a crafted tarball than npm does, so a review or malware scan done with npm-based tools can miss what pnpm installs (GHSA-fjv5-c46m-mwj3, high, 31 Dec 2026). Integrity hashes do not catch it. Use 12.25.0 or later.",
           "A repo still on pnpm 10 or 11 has two more: an untrusted `pnpm-workspace.yaml` can send an environment secret to a registry it names (GHSA-288g-9q44-phgg, high, before 10.34.10 and 11.28.0), and an untrusted `pnpm-lock.yaml` can swap an approved package's tarball and run its scripts (GHSA-vhr2-359g-qgjm, high, 11.5.3 to 11.28.4). Move to the pnpm 12 pin above, or to 10.34.10 or 11.28.5 until then."
         ],
+        "applies": [
+          {
+            "trap": "pnpm 12 reads only auth",
+            "to": [
+              {
+                "package": "pnpm"
+              }
+            ]
+          },
+          {
+            "trap": "`vitest@*` overrides in `pnpm-workspace.yaml`",
+            "to": [
+              {
+                "package": "vite-plus"
+              }
+            ]
+          },
+          {
+            "trap": "a Node.js pin from `vp env pin`",
+            "to": [
+              {
+                "package": "vite-plus"
+              }
+            ]
+          },
+          {
+            "trap": "Do not set `pmOnFail: ignore`",
+            "to": [
+              {
+                "package": "pnpm"
+              }
+            ]
+          },
+          {
+            "trap": "`vp run` caches the tasks",
+            "to": [
+              {
+                "package": "vite-plus"
+              }
+            ]
+          },
+          {
+            "trap": "`catalogMode` defaults to `manual`",
+            "to": [
+              {
+                "package": "pnpm"
+              }
+            ]
+          },
+          {
+            "trap": "GHSA-p4f5-76q4-ffq7",
+            "to": [
+              {
+                "advisory": "GHSA-p4f5-76q4-ffq7"
+              }
+            ]
+          },
+          {
+            "trap": "GHSA-9hp4-wvx6-pwcw",
+            "to": [
+              {
+                "advisory": "GHSA-9hp4-wvx6-pwcw"
+              },
+              {
+                "advisory": "GHSA-wjh6-3hx9-jchm"
+              },
+              {
+                "advisory": "GHSA-ff83-cvp9-h5h3"
+              },
+              {
+                "advisory": "GHSA-h9gv-f842-2hfx"
+              },
+              {
+                "advisory": "GHSA-w3fr-4c3g-xhw3"
+              }
+            ]
+          },
+          {
+            "trap": "GHSA-jg5c-8mvg-5wph",
+            "to": [
+              {
+                "advisory": "GHSA-jg5c-8mvg-5wph"
+              }
+            ]
+          },
+          {
+            "trap": "GHSA-fjv5-c46m-mwj3",
+            "to": [
+              {
+                "advisory": "GHSA-fjv5-c46m-mwj3"
+              }
+            ]
+          },
+          {
+            "trap": "GHSA-288g-9q44-phgg",
+            "to": [
+              {
+                "advisory": "GHSA-288g-9q44-phgg"
+              },
+              {
+                "advisory": "GHSA-vhr2-359g-qgjm"
+              }
+            ]
+          }
+        ],
         "verified_on": "2026-12-22"
       },
       "advisories": [

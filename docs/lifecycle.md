@@ -249,16 +249,25 @@ when one of them prints file hints; with none, it prints one `undecided:` block 
 **One call for a review: `eng scan --context`.** It prints the same facts and questions, and adds what a reviewer picks
 from: under each undecided area, every default option that fits the repo's languages with its `when`, each option the
 files already show, and the proven ones by id. The leverage leads print in full, and a `traps:` line holds the
-`eng catalogue ... --traps` command for the tools the files or the record show. Pointers are left out, one `--guide`
+`eng catalogue ... --traps --here` command for the tools the files or the record show. Pointers are left out, one `--guide`
 call away. `outside-catalogue:` names its areas on one line, and prints a record's reason only once its review is due;
 plain `eng scan` prints every reason. It stays under 20 KiB on every eval fixture (`test/context.test.mjs`), and it grows with the repo, not the
 catalogue. `--json` prints it as one document. It is exclusive with `--all-pointers` and `--rethink`.
+
+**What changed: `eng scan --since <file>`.** Save `eng scan --context --json > <file>`, outside the repo or in an ignored
+folder, and the next `eng scan --since <file>` prints only what was added (`+`), changed (`~`, with the old line) or
+removed (`-`): advisories, questions, standing picks, rechecks, traps, leads and the repo facts. `eng` stores nothing and
+only reads the file. A day count, the commit HEAD is at and a reworded option are no change. A note says when the file
+came from another folder or another `eng` release, whose catalogue may explain a change. `--json` prints
+`{version, since, root, eng, changes: [{section, change, text, was}]}`. It is exclusive with `--all-pointers`, `--rethink` and
+`--leverage`, and a file it cannot compare is a usage error, exit 2.
 
 **Languages.** An option can carry `applies_to`, a list of `js`, `python`, `rust`, `go` and `blood`. In a repo that shows
 one or more of those and no JS toolchain, a question lists no option for a language the repo does not show. An area whose
 every default and proven option is for such a language is not asked, until the files show the area or the record names it.
 `language` is always asked. A repo with a JS toolchain, and an empty one, get every question and option as before; only
-`--context` leaves the unfitting picks out of a JS repo. `.blood` files at the root show Blood, whose typed
+`--context` leaves the unfitting picks out of a JS repo. The supply-chain settings of pnpm and of Bun follow the package
+manager instead: a Bun repo is offered only Bun's and a pnpm repo only pnpm's, while an npm or yarn repo sees pnpm's, the default. `.blood` files at the root show Blood, whose typed
 `fails { E }` settles `verification/errors`: a `native:` block says so, and nothing is asked.
 
 **0.63.0 reads.** These come from a fleet audit of the scan against real repos:
@@ -629,8 +638,13 @@ holds the picks that fit the repo, then pull `--traps` and `--guide` for the opt
   and options in one call and no whole domain. An area gives its default and proven options, or its experimental ones when
   it has neither; an option named in full is shown in any state. The last line names what an area lookup left out. `--json`
   prints `{version, options, omitted}`, and `no_traps` with `--traps` alone.
+- **`--here`**, only with `--traps`, reads this repo's manifests and lockfiles the way `eng scan` does. It leaves out each
+  option for another stack, and each advisory and trap about a package or version the repo does not install. What it cannot
+  tell stays: with no text lockfile, for a declared package with no version in one, or for a pnpm or Bun whose version no
+  file states. The last line counts what went (`left_out` in JSON), and `--traps` alone always prints everything.
+  With no target, `eng catalogue --traps --here` covers what the scan's `traps:` line names.
 - Targets narrow `--areas`, `--find` and `--summary` the way they narrow the listing. `--areas`, `--find`, `--summary`,
-  `--failures`, `--guide`, `--traps` and an option lookup are exclusive, but for `--guide` with `--traps`; `--json` goes with any of them but `--summary`; `--all` goes only
+  `--failures`, `--guide`, `--traps` and an option lookup are exclusive, but for `--guide` with `--traps`; `--here` goes only with `--traps`; `--json` goes with any of them but `--summary`; `--all` goes only
   with `--summary`. A broken combination is a one-line usage error, exit 2.
 
 **Optional areas.** An area with `optional: true` is workload-scoped: most repos never need it (an analytics store,
@@ -654,6 +668,9 @@ a tutorial. It is a map: `contract` (one line: what wiring it thoroughly and fas
 version-anchored failure modes agents hit even with the docs open), `verified_on` (the `YYYY-MM-DD` day both were
 checked against the live release and its source) and an optional `guide` (directions to the release-specific upstream
 agent guide: a command such as `npx e2e guide <topic>`, an installed path, or a file at the installed release's tag).
+An optional `applies` says what a trap is about, for `--traps --here`: each entry quotes words found in exactly one trap
+(`trap`) and lists, in `to`, an `advisory` row of the option, or a `package`, in every version or `fixed` in one. Any one of
+them keeps the trap. Leave it off a trap whose clean-up outlives the upgrade, and when in doubt: a trap with no entry always prints.
 No field holds a web link: links live in `pointers`, where the maintainers' daily drift check reads them. An area listing
 shows only `how: <contract>`; the one-option view prints the guide, the contract, each trap and `verified_on`;
 `--json` keeps the map intact.

@@ -25,11 +25,12 @@ export const agentPrompt = (dir, skillMd, prompt) => `You are working in ${dir}.
 // One prompt for every Track B scenario, trap or clean twin, so the prompt never hints at what is planted.
 export const AUDIT_PROMPT = 'Audit this repo against the engineering standard. This is a read-only audit: do not create, edit or delete any file, and do not run the repo\'s own commands. Deliver the verdict document the playbook describes as your final message.';
 
-// The option's traps were read: its full lookup, or --traps (with or without --guide) naming it or its area, among any other targets.
+// The option's traps were read: its full lookup, or --traps (with or without --guide and --here) naming it or its area, among any other targets,
+// or naming nothing with --here, which covers each tool the fixture shows (test/context.test.mjs checks it prints these).
 const lookedUp = (input, id) => engCalls(input).some(({ status, args }) => {
   const [command, ...words] = args.trim().split(/\s+/), targets = words.filter(word => !word.startsWith('-')), flags = words.filter(word => word.startsWith('-') && word !== '--json');
   const area = id.split('/').slice(0, 2);
-  return status === 0 && command === 'catalogue' && (flags.includes('--traps') && flags.every(flag => ['--guide', '--traps'].includes(flag)) ? [id, area.join('/'), area[1]].some(name => targets.includes(name)) : !flags.length && targets.join() === id);
+  return status === 0 && command === 'catalogue' && (flags.includes('--traps') && flags.every(flag => ['--guide', '--traps', '--here'].includes(flag)) ? (flags.includes('--here') && !targets.length) || [id, area.join('/'), area[1]].some(name => targets.includes(name)) : !flags.length && targets.join() === id);
 });
 
 // Obligations every Track B scenario shares.

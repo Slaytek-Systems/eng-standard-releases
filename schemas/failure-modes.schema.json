@@ -185,6 +185,7 @@
                 "delivery/upstream_brain/github-projects",
                 "delivery/upstream_brain/notion",
                 "security/supply_chain/pnpm-supply-chain-defaults",
+                "security/supply_chain/bun-supply-chain-defaults",
                 "security/supply_chain/uv-supply-chain-defaults",
                 "security/supply_chain/cargo-deny",
                 "security/supply_chain/osv-scanner",

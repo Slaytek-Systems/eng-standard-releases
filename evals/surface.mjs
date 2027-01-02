@@ -62,6 +62,8 @@ export function surfaceParts() {
       parts[`scan/${s.id}`] = sha(cli(['scan'], dir, catalogue));
       parts[`leverage/${s.id}`] = sha(cli(['scan', '--leverage'], dir, catalogue));
       parts[`context/${s.id}`] = sha(cli(['scan', '--context'], dir, catalogue));
+      // What its traps: line leads to: --here answers for the repo, so each fixture has its own.
+      parts[`traps/${s.id}`] = sha(cli(['catalogue', '--traps', '--here'], dir, catalogue));
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

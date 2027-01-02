@@ -35,6 +35,56 @@
           "Base UI 1.x composes with a `render` prop, not Radix's `asChild`: the rendered component must forward `ref` and spread every prop, a part that defaults to a native button needs `nativeButton={false}` when it renders another element, and state attributes vary by part (`data-open`, `data-popup-open` and others, never Radix's `data-state`), so read the part's own docs.",
           "TanStack Router treats preloaded route data as fresh for 30 seconds (`defaultPreloadStaleTime`); when TanStack Query owns the cache, set it to `0` so Query decides freshness."
         ],
+        "applies": [
+          {
+            "trap": "`@vitejs/plugin-react` 6 has no `babel` option",
+            "to": [
+              {
+                "package": "@vitejs/plugin-react"
+              }
+            ]
+          },
+          {
+            "trap": "runs Oxc's Rust port of the compiler",
+            "to": [
+              {
+                "package": "@vitejs/plugin-react"
+              }
+            ]
+          },
+          {
+            "trap": "TanStack Start 1.x needs Vite 8",
+            "to": [
+              {
+                "package": "@tanstack/react-start"
+              }
+            ]
+          },
+          {
+            "trap": "Tailwind v4 no longer detects",
+            "to": [
+              {
+                "package": "tailwindcss"
+              }
+            ]
+          },
+          {
+            "trap": "Base UI 1.x composes",
+            "to": [
+              {
+                "package": "@base-ui/react"
+              }
+            ]
+          },
+          {
+            "trap": "TanStack Router treats preloaded",
+            "to": [
+              {
+                "package": "@tanstack/react-router"
+              }
+            ]
+          }
+        ],
         "verified_on": "2026-12-20"
       },
       "gains": [

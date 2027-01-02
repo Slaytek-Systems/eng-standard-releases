@@ -31,6 +31,26 @@
           "A dependency's agent skill awaiting approval never fails an install, only an unreviewed build script does (`strictDepBuilds`, on by default), so an update PR can bring one in unseen. `pnpm permissions check` (12.31.0 or later) exits non-zero while any request awaits a decision; run it in CI after the install.",
           "An approval stays in `pnpm-workspace.yaml` after its package is gone, and applies again if that name is ever installed again. From 12.31.0, `permissions: { unused: prune, rules: {} }` makes an install drop `permissions` and `allowBuilds` entries whose package has left the lockfile, and `patchedDependencies.unused: prune` does the same for a patch and deletes its patch file. The default for permissions, `warn`, only reports them."
         ],
+        "applies": [
+          {
+            "trap": "On pnpm 12, an override such as",
+            "to": [
+              {
+                "package": "pnpm",
+                "fixed": "13.0.0-alpha.1"
+              }
+            ]
+          },
+          {
+            "trap": "pnpm before 12.31.0 turns",
+            "to": [
+              {
+                "package": "pnpm",
+                "fixed": "12.31.0"
+              }
+            ]
+          }
+        ],
         "verified_on": "2026-12-12"
       },
       "signal": {
@@ -53,6 +73,41 @@
         "muse": "https://github.com/pingdotgg/t3code"
       },
       "recheck_when": "pnpm renames a default, or a legitimate upgrade needs the release-age rule raised."
+    },
+    {
+      "id": "bun-supply-chain-defaults",
+      "name": "Bun supply-chain settings: a minimum release age, an explicit `trustedDependencies` list, a frozen lockfile in CI, and `bun audit`.",
+      "state": "proven",
+      "when": "A repo installs npm packages with Bun.",
+      "applies_to": [
+        "js"
+      ],
+      "why": "A freshly published or compromised version is a common way into a build, and Bun can refuse one before it reaches `bun.lock`. `minimumReleaseAge` under `[install]` in `bunfig.toml` holds back a version younger than the window, and no window is set until the repo sets one. Bun runs a dependency's install scripts only when it is trusted, but with no `trustedDependencies` in `package.json` it trusts its own built-in list of popular packages, so an explicit list, `[]` included, is what leaves the choice with the repo. `bun install --frozen-lockfile` (or `bun ci`) fails instead of changing the lockfile, and `bun audit` checks `bun.lock` against the registry's advisories and exits 1 when any remain. Bun has no counterpart to pnpm's `trustPolicy: no-downgrade` or its gate on dependency agent skills, so a provenance downgrade goes unseen.",
+      "how": {
+        "contract": "In `bunfig.toml` set `minimumReleaseAge` under `[install]`; in `package.json` set `trustedDependencies` to the packages whose install scripts the repo needs, or `[]`; in CI run `bun install --frozen-lockfile`, then `bun audit`.",
+        "traps": [
+          "`minimumReleaseAge` counts seconds in Bun and minutes in pnpm: three days is `259200` in `bunfig.toml`, so a value copied from `pnpm-workspace.yaml` (`4320`) is a 72-minute window. Bun 1.5 also takes `\"3d\"`, which cannot be misread.",
+          "A bare name in `minimumReleaseAgeExcludes` exempts every version of that package: exempt one release as `name@1.2.3` and delete the entry once it is older than the window. The command-line flag replaces the list in `bunfig.toml` instead of adding to it.",
+          "`trustedDependencies` replaces Bun's built-in list instead of adding to it, so the first entry also stops the scripts of every popular package that was trusted by default. Name each package that still needs its script by its real name, never by an `npm:` alias.",
+          "`bun audit fix` installs a fix younger than `minimumReleaseAge` anyway, and only marks it `(newer than --minimum-release-age)` in its output. Read that output, and check the release before committing the lockfile.",
+          "`bun audit --ignore` takes GHSA ids, not CVE ids. Keep each ignored id beside its reason in the repo, and remove it when the fix lands."
+        ],
+        "verified_on": "2027-01-02"
+      },
+      "signal": {
+        "source": "Six repos that used eng daily, 2 Jan 2027: both Bun repos were offered only pnpm settings; Bun install, bunfig, lifecycle and audit docs read 2 Jan 2027"
+      },
+      "pointers": {
+        "docs": [
+          "https://bun.com/docs/pm/cli/install",
+          "https://bun.com/docs/runtime/bunfig",
+          "https://bun.com/docs/pm/lifecycle",
+          "https://bun.com/docs/pm/cli/audit",
+          "https://bun.com/docs/pm/security-scanner-api"
+        ],
+        "llms_txt": "https://bun.com/llms.txt"
+      },
+      "recheck_when": "Bun sets a release age by default, or adds a trust-downgrade check or a dependency skill gate."
     },
     {
       "id": "uv-supply-chain-defaults",
