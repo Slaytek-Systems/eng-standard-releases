@@ -583,7 +583,9 @@ test('the researched default and proven options carry a structured how, checked 
     'verification/verification/effect-vitest-e2e', 'verification/test_policy/keep-bar-test-delta',
     // 0.71.0: the three design defaults and the two proven checks beside them.
     'design/primitives_and_tokens/semantic-tokens-tailwind', 'design/interaction_and_a11y/headless-aria-six-states', 'design/interaction_and_a11y/axe-playwright-a11y',
-    'design/visual_verification/playwright-visual-mirrors', 'design/visual_verification/chromatic-visual-diff'];
+    'design/visual_verification/playwright-visual-mirrors', 'design/visual_verification/chromatic-visual-diff',
+    // 0.74.0: Bun's own supply-chain settings.
+    'security/supply_chain/bun-supply-chain-defaults'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
@@ -601,8 +603,8 @@ test('the researched default and proven options carry a structured how, checked 
     const where = `${domain}/${area}/${option.id}`;
     carried.push(where);
     assert.ok(['default', 'proven'].includes(option.state), `${where}: a how is wiring guidance for a default or proven pick`);
-    const { guide, contract, traps, verified_on: verifiedOn, ...rest } = option.how;
-    assert.deepEqual(Object.keys(rest), [], `${where}: how holds guide, contract, traps and verified_on only`);
+    const { guide, contract, traps, applies, verified_on: verifiedOn, ...rest } = option.how;
+    assert.deepEqual(Object.keys(rest), [], `${where}: how holds guide, contract, traps, applies and verified_on only`);
     assert.ok(isText(contract) && Array.isArray(traps) && traps.length && traps.every(isText), `${where}: contract and traps`);
     assert.match(verifiedOn, /^\d{4}-\d{2}-\d{2}$/, `${where}: verified_on`);
     for (const text of [guide, contract, ...traps].filter(Boolean))

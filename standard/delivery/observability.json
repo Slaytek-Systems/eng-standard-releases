@@ -31,6 +31,24 @@
           "`@axiomhq/js` 2.0.0 batches ingest, so events can still be queued when a process exits; await `axiom.flush()` before exit, or pass it to `ctx.waitUntil()` in a Worker. By default a failed send goes to `onError` (`console.error`) instead of throwing, and `flush()` does not return the response's per-event `failed` count. Pass `token` explicitly, since it does not read `AXIOM_TOKEN` itself.",
           "An alert blocks nothing. Sign-in guessing from thousands of addresses can be over before anyone reads a page, let alone a daily report, so slow or block it automatically in the app or at the edge, and use alerts for the review afterwards. An Axiom monitor or a Sentry alert can call a webhook, but only after its query or rule has run."
         ],
+        "applies": [
+          {
+            "trap": "`@sentry/vite-plugin` 11.27.0",
+            "to": [
+              {
+                "package": "@sentry/vite-plugin"
+              }
+            ]
+          },
+          {
+            "trap": "`@axiomhq/js` 2.0.0",
+            "to": [
+              {
+                "package": "@axiomhq/js"
+              }
+            ]
+          }
+        ],
         "verified_on": "2026-12-12"
       },
       "signal": {

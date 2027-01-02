@@ -40,6 +40,40 @@
           "`ALTER TABLE` takes an `ACCESS EXCLUSIVE` lock unless the docs say otherwise, and a volatile default, a stored generated or identity column rewrites the table; set `lock_timeout` in the migration's own session, and add foreign keys and checks `NOT VALID`, then `VALIDATE CONSTRAINT`. Build an index on a live table with `CREATE INDEX CONCURRENTLY`, which Postgres refuses inside a transaction; Drizzle Kit's migrator wraps each migration in one, so run it as its own reviewed step outside the migrator, and drop and rebuild an index it left invalid. A later migration declares it with `IF NOT EXISTS` so the schema and the journal agree, but that checks only the name: before it runs in production, confirm the index is valid (`pg_index.indisvalid`) and matches the intended definition (`pg_indexes.indexdef`), and never let it build the index as a fallback, since a plain `CREATE INDEX` blocks writes.",
           "A backup is proven only by a restore: on a schedule, restore the latest backup or a point in time to a new service or branch (Railway and PlanetScale both restore beside the source), run the app's checks against it, and record how long it took. Point-in-time recovery must be on before it is needed."
         ],
+        "applies": [
+          {
+            "trap": "`drizzle-kit push` applies",
+            "to": [
+              {
+                "package": "drizzle-kit"
+              }
+            ]
+          },
+          {
+            "trap": "The 1.0 rc migrator",
+            "to": [
+              {
+                "package": "drizzle-orm"
+              }
+            ]
+          },
+          {
+            "trap": "The 1.0 rc drops relational queries v1",
+            "to": [
+              {
+                "package": "drizzle-orm"
+              }
+            ]
+          },
+          {
+            "trap": "PGlite has a single exclusive connection",
+            "to": [
+              {
+                "package": "@electric-sql/pglite"
+              }
+            ]
+          }
+        ],
         "verified_on": "2026-12-20"
       },
       "signal": {
@@ -88,6 +122,30 @@
           "`npx convex insights` works only for cloud deployments while logged in as a user, covers the last 72 hours, and reads the configured deployment (usually dev) unless a selector such as `--prod` or `--deployment` names another.",
           "A successful `npx convex logs` keeps polling after it prints `--history <n>` and never exits by itself, so an agent must bound it with a process timeout.",
           "Three advisories affect different versions and modes of `convex` local development; each lets any website a developer visits take over the local deployment and run code on that machine. A logged-in local deployment (`npx convex dev --local`, `npx convex deployment create local`) last started by 1.15.0 to 1.40.x has a hardcoded instance secret, so any page can make an admin key for its backend (port 3210 by default; GHSA-x7w9-v9f4-288p). In anonymous mode, which agent mode uses, 1.22.0 to 1.40.x serve the admin key to every origin (port 6791 by default; GHSA-p8mc-r577-q897), and 1.41.0 to 1.47.x answer DNS rebinding on the dashboard that a running `npx convex dev` serves (port 6790 by default; GHSA-qw8j-4xj7-6f28). Pin `convex` 1.48.0 or later and rerun `npx convex dev` in each project before using its local deployment again; for a logged-in deployment still on the old hardcoded secret, that rerun also replaces its credentials. Cloud and self-hosted deployments are not affected."
+        ],
+        "applies": [
+          {
+            "trap": "`convex-test` 0.0.76",
+            "to": [
+              {
+                "package": "convex-test"
+              }
+            ]
+          },
+          {
+            "trap": "GHSA-x7w9-v9f4-288p",
+            "to": [
+              {
+                "advisory": "GHSA-x7w9-v9f4-288p"
+              },
+              {
+                "advisory": "GHSA-p8mc-r577-q897"
+              },
+              {
+                "advisory": "GHSA-qw8j-4xj7-6f28"
+              }
+            ]
+          }
         ],
         "verified_on": "2026-12-16"
       },

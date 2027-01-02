@@ -296,7 +296,9 @@ test('pointers are compact by default and --all-pointers restores the whole cata
   const everyNamed = scan(scratch(NPM_REPO), NPM_REJECTED, undefined, true);
   const expected = NPM_REJECTED.areas
     .filter(area => everyNamed.questions.some(q => q.area === area.id))
-    .flatMap(area => area.options.map(option => `${area.id}/${option.id}`));
+    .flatMap(area => area.options.map(option => `${area.id}/${option.id}`))
+    // An npm repo is offered pnpm's settings, the default, and not Bun's.
+    .filter(id => id !== 'supply_chain/bun-supply-chain-defaults');
   assert.deepEqual(everyNamed.pointers.map(p => `${p.area}/${p.option}`), expected,
     '--all-pointers: exactly every option of every area a question names');
 });
@@ -1422,7 +1424,7 @@ test('an option how is checked on load, printed in full in the one-option view a
   const at = /stack\.areas\.gadget\.options\[0\]\.how/;
   for (const [bad, why] of [
     ['Wire it one way.', /how is not a map of guide, contract, traps and verified_on/],
-    [{ ...how, steps: ['a'] }, /how\.steps is not guide, contract, traps or verified_on/],
+    [{ ...how, steps: ['a'] }, /how\.steps is not guide, contract, traps, applies or verified_on/],
     [{ ...how, contract: ' ' }, /how\.contract is not one line of text/],
     [{ ...how, traps: [] }, /how\.traps is not a non-empty list of text/],
     [{ ...how, traps: ['ok', ''] }, /how\.traps is not a non-empty list of text/],

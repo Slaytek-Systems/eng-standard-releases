@@ -118,6 +118,7 @@ const BROKEN_AREAS = [
   ['a how with a web link', a => { a.options[0].how = { contract: 'See https://example.com/ for it.', traps: ['One.'], verified_on: '2026-12-01' }; }, true],
   ['a how with no traps', a => { a.options[0].how = { contract: 'One line.', verified_on: '2026-12-01' }; }, true],
   ['a how field outside the four', a => { a.options[0].how = { contract: 'One line.', traps: ['One.'], verified_on: '2026-12-01', docs: 'x' }; }, true],
+  ['an applies entry from a version with no fixed one', a => { a.options[0].how = { contract: 'One line.', traps: ['One.'], applies: [{ trap: 'One', to: [{ package: 'x', introduced: '1.0.0' }] }], verified_on: '2026-12-01' }; }, true],
   ['a two-line how contract', a => { a.options[0].how = { contract: 'Two\nlines.', traps: ['One.'], verified_on: '2026-12-01' }; }, true],
   ['epoch 2 with no shifts', a => { a.epoch = 2; delete a.shifts; }, true],
   ['shifts at epoch 1', a => { a.epoch = 1; a.shifts = [{ release: '0.40.0', note: 'One line.' }]; }, true],

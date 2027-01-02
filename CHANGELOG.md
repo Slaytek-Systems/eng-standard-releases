@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.74.0 (2 Jan 2027)
+
+Two commands cut what an agent has to read on a repo it already knows. `eng catalogue --traps --here` prints only the traps and
+advisories for the packages and versions your lockfiles install, and counts what it left out; what it cannot tell stays in, and plain
+`--traps` still prints everything. `eng scan --since <file>` prints only what changed since a saved `eng scan --context --json`; `eng`
+itself stores nothing. Bun repos get their own supply-chain entry, `security/supply_chain/bun-supply-chain-defaults` (proven), and are
+no longer offered pnpm's settings. Check your units if you set a release age in both: Bun counts seconds and pnpm counts minutes.
+
 ## 0.73.1 (2 Jan 2027)
 
 `eng scan` reads a repo more accurately. It no longer proposes TypeScript 7 where 7 is already installed under an alias, asks about

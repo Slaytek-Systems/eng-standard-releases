@@ -35,6 +35,30 @@
           "Vitest's `--changed` and `--since-last-run` are local feedback, never the merge gate: they select by the modules a test imports or loaded, so a test that reads source or inventory files through `fs` is not selected when those files change. Gate the merge on a full run, or on a result cache keyed on every input.",
           "In `.vue`, `.svelte` and `.astro` files Oxlint checks only the JS/TS sections (`<script>` blocks, and Astro frontmatter too), never the template markup."
         ],
+        "applies": [
+          {
+            "trap": "`vp check` stops at a format failure",
+            "to": [
+              {
+                "package": "vite-plus"
+              }
+            ]
+          },
+          {
+            "trap": "In `.vue`, `.svelte` and `.astro` files",
+            "to": [
+              {
+                "package": "vue"
+              },
+              {
+                "package": "svelte"
+              },
+              {
+                "package": "astro"
+              }
+            ]
+          }
+        ],
         "verified_on": "2026-12-15"
       },
       "gains": [

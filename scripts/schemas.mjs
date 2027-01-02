@@ -60,6 +60,7 @@ function domainSchema() {
 }
 
 function areaSchema() {
+  const version = { type: 'string', pattern: FULL_VERSION.source };
   const how = {
     type: 'object',
     description: 'Upstream-first wiring guidance: the contract, the version-anchored traps and the day both were checked. Web links belong in pointers.',
@@ -69,10 +70,32 @@ function areaSchema() {
       guide: { allOf: [{ $ref: '#/definitions/line' }, NO_LINK] },
       contract: { allOf: [{ $ref: '#/definitions/line' }, NO_LINK] },
       traps: { type: 'array', minItems: 1, items: { allOf: [{ $ref: '#/definitions/line' }, NO_LINK] } },
+      applies: {
+        type: 'array',
+        minItems: 1,
+        description: 'What a trap is about, so eng catalogue --traps --here can leave it out where the repo installs none of it. A trap with no entry always prints.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['trap', 'to'],
+          properties: {
+            trap: { allOf: [{ $ref: '#/definitions/line' }], description: 'Words found in exactly one trap of this option.' },
+            to: {
+              type: 'array',
+              minItems: 1,
+              description: 'Any one of: an advisory row of this option, or a package, in every version or from introduced up to, not including, fixed.',
+              items: { anyOf: [
+                { type: 'object', additionalProperties: false, required: ['advisory'], properties: { advisory: { type: 'string', pattern: ADVISORY_ID.source } } },
+                { type: 'object', additionalProperties: false, required: ['package'], properties: { package: { type: 'string', pattern: NPM_NAME.source }, fixed: version } },
+                { type: 'object', additionalProperties: false, required: ['package', 'introduced', 'fixed'], properties: { package: { type: 'string', pattern: NPM_NAME.source }, introduced: version, fixed: version } },
+              ] },
+            },
+          },
+        },
+      },
       verified_on: { $ref: '#/definitions/day' },
     },
   };
-  const version = { type: 'string', pattern: FULL_VERSION.source };
   const advisories = {
     type: 'array',
     minItems: 1,

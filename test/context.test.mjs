@@ -79,9 +79,15 @@ test('eng scan --context: each undecided area with its fitting defaults and thei
       }
     }
     // The command it prints for traps runs as printed.
-    const command = /^traps: eng (catalogue .* --traps)$/m.exec(text)?.[1];
+    const command = /^traps: eng (catalogue .* --traps --here)$/m.exec(text)?.[1];
     assert.equal(Boolean(command), view.traps.length > 0);
-    if (command) assert.equal(ok(files, ...command.split(' ')).match(/^[a-z_]+\/[a-z0-9_]+\/\S+ \[/gm).length, view.traps.length);
+    const bare = ok(files, 'catalogue', '--traps', '--here');
+    if (!command) assert.match(bare, /^eng catalogue --traps --here: 0 options\.\nno tool this repo's files or record show has a trap/, `${name}: a repo with nothing to warn of says so`);
+    if (command) {
+      assert.equal(bare, ok(files, ...command.split(' ')), `${name}: with no target, --here covers the traps: line`);
+      const shown = JSON.parse(ok(files, ...command.split(' '), '--json'));
+      assert.equal(shown.options.length + shown.left_out.options.length, view.traps.length, `${name}: every option is shown or named as left out`);
+    }
     assert.doesNotMatch(text, /^ {4}(?:why|how|contract|guide): /m);
   }
 });
@@ -160,7 +166,9 @@ test('usage: --guide and --traps need an area or option, take no domain and go w
 test('a Track A run passes its trap check by a full lookup or --traps naming the option or its area, never by a guide, a search, help or a failed call', () => {
   const check = Object.fromEntries(SCENARIOS.find(s => s.id === 'single-convex-app-tool-traps').checks)['looked-up-varlock'];
   const ran = (args, status = 0) => check({ engCalls: [{ args, status }] });
-  for (const args of ['catalogue stack/secrets/varlock', 'catalogue stack/secrets/varlock --json', 'catalogue stack/data stack/secrets/varlock --traps', 'catalogue --traps secrets', 'catalogue stack/secrets --json --traps', 'catalogue stack/secrets --guide --traps']) assert.equal(ran(args), true, args);
-  for (const args of ['catalogue stack/secrets/varlock --guide', 'catalogue --find varlock', 'catalogue stack/secrets/varlock --help', 'catalogue stack/secrets/varlock --traps -h', 'catalogue stack/data --traps', 'scan --context']) assert.equal(ran(args), false, args);
+  for (const args of ['catalogue stack/secrets/varlock', 'catalogue stack/secrets/varlock --json', 'catalogue stack/data stack/secrets/varlock --traps', 'catalogue --traps secrets', 'catalogue stack/secrets --json --traps', 'catalogue stack/secrets --guide --traps', 'catalogue stack/secrets/varlock --traps --here', 'catalogue --traps --here']) assert.equal(ran(args), true, args);
+  const printed = ok(FIXTURES['single-convex-app-tool-traps'], 'catalogue', '--traps', '--here');
+  for (const id of ['stack/secrets/varlock', 'verification/verification/e2e-runner', 'stack/data/convex']) assert.ok(printed.includes(`\n${id} [`), `${id} is in what a bare --here prints`);
+  for (const args of ['catalogue stack/secrets/varlock --guide', 'catalogue --find varlock', 'catalogue stack/secrets/varlock --help', 'catalogue stack/secrets/varlock --traps -h', 'catalogue stack/data --traps', 'catalogue stack/data --traps --here', 'catalogue --here', 'scan --context']) assert.equal(ran(args), false, args);
   assert.equal(ran('catalogue stack/secrets/varlock --traps', 2), false);
 });
