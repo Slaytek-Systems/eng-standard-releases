@@ -144,7 +144,7 @@ than the one the launcher picked, naming `eng-machine-install latest`. `eng scan
 
 ## The decisions record
 
-The three domain graphs in `standard/` ship with eng. A repo records its own choice under the bare area key
+The four domain graphs in `standard/` ship with eng. A repo records its own choice under the bare area key
 `decisions.<area>` in `eng.config.yml`:
 
 ```yaml
@@ -176,13 +176,13 @@ non-empty `reason` (why it stays outside, or when to reconsider); a blank or mis
 never contradicts it, even a detected catalogue option. Scan lists every such record in an `outside-catalogue` block, so
 it stays visible.
 
-A checklist area, marked `multi: true` in its domain graph (today `stack/secrets`, `verification/codebase`, `verification/security`, `verification/verification` and `delivery/ci_gate`),
+A checklist area, marked `multi: true` in its domain graph (today `stack/secrets`, `stack/agent_surface`, `verification/codebase`, `verification/verification`, `delivery/ci_gate` and all four `security` areas),
 records every option the repo runs as a list, with one reason:
 
 ```yaml
 decisions:
-  security:
-    choices: [install-firewall, aikido-platform]
+  supply_chain:
+    choices: [install-firewall, osv-scanner]
     reason: "installs go through the firewall; the platform scans every PR"
 ```
 
@@ -274,7 +274,8 @@ every default and proven option is for such a language is not asked, until the f
   boundaries, data_shape and errors. `library-plugin` also quiets web_ui, hosting, environments, observability and
   pre_prod_gates. `cli-ops` also quiets web_ui and hosting. A quiet area wakes again on a file hint or a record, as an
   optional area does. The shape is never inferred from files: with no `shape:` recorded the repo reads as `app` and
-  is asked every question. A shape outside the list is drift on `record/shape`.
+  is asked every question. A shape outside the list is drift on `record/shape`. File hints never wake `security/edge_and_abuse`
+  in a `cli-ops`, `library-plugin` or `docs` repo.
 - A catalogue shift can carry `applies_to: python`. It then wakes only a repo with a Python manifest, `uv.lock`, or
   `.py` files and no JS toolchain. A shift can also carry `settled_by: {package, at_least}`, where the package is one
   eng scan reads versions of (convex) and the threshold is a strict X.Y.Z. It wakes nothing once every project that
@@ -410,7 +411,7 @@ pnpm's settings are the reason).
   cannot tell. The scan never guesses from the declared range, and never prints that spec.
 - It is offline and knows only the advisories in the catalogue it shipped with, so no block does not mean no
   advisories. An installed older release knows fewer: keep eng on latest, and run a scanner such as
-  `verification/security/osv-scanner` in CI.
+  `security/supply_chain/osv-scanner` in CI.
 
 **`--leverage`** adds a `leverage:` block at the end (and `leverage` in JSON): leads on slow CI and on upgrades, to check
 against CI run history, never changes to make automatically. Without the flag, a repo with at least one lead gets one
@@ -462,7 +463,11 @@ became: `electron-expo-effect-cli-opentui` is `expo-react-native`, `electron` an
 `desktop: rune`, and `effect-ui-native-opentui` is `mobile: effect-ui-native` and `terminal_ui: effect-ui-opentui`. It
 says to record each for the surfaces the repo has and `not-applicable` for the rest, to skip an area already recorded
 with a reason, and then to delete the old key. A `not-applicable` record carries over instead (below).
-`eng-config.schema.json` accepts that one record and refuses any other under a retired key, as it refuses what the scan calls drift,
+0.70.0 made security its own domain and split `verification/security` into `security/supply_chain`,
+`security/edge_and_abuse`, `security/app_and_ci` and `security/agent_trust`. Every old option kept its id and has one new
+area, so a reasoned record carries over, picks and all (below). An area the old record had no pick for is asked as any
+undecided one is. A record that cannot carry over is drift that lists each pick under its new area.
+`eng-config.schema.json` accepts a record that carries over and refuses any other under a retired key, as it refuses what the scan calls drift,
 but describes where the key went, so an editor shows the move.
 
 **Carried-over answers.** A retired or renamed key whose answer still says everything the current areas ask raises no
@@ -470,7 +475,8 @@ drift: the scan reads the answer where it belongs now, and a `carried over:` blo
 such key, to tidy up when you next edit the file. `--json` lists them as `carried_over` (`key`, `answer`, `into`).
 
 - **Renamed** (`runners`): the whole record moves when it is a valid answer to the new key and the new key has none.
-- **Split** (`native_terminal`): `not-applicable` with a reason answers every new area that has no record of its own. A
+- **Split** (`native_terminal`, `security`): `not-applicable` with a reason answers every new area that has no record of its own.
+  A `security` pick moves to the one area that now holds it, with the record's reason and review stamps. A `native_terminal`
   pick does not carry over, since it named a bundle and never said which of its surfaces the repo has.
 - **Folded** (`state_machines`, `garbage_collection`): each old key is quiet once the area it folded into is answered and
   already lists every option the old key held. Two `outside-catalogue` records may name different tools, so that drifts.
@@ -506,7 +512,7 @@ standard rejects in `uses:`, as `<workflow path>: <option id>`. Today that is `t
 or `aquasecurity/setup-trivy` action (any case), or `docker://` followed by `aquasec/trivy`, `docker.io/aquasec/trivy`,
 `index.docker.io/aquasec/trivy`, `ghcr.io/aquasecurity/trivy` or `public.ecr.aws/aquasecurity/trivy` exactly as
 written here, with any tag or digest. Other spellings of the same image are not matched. Only a step's `uses:` is read,
-so a `trivy` command in a `run:` script is not detected. A match detects the option in `verification/security`.
+so a `trivy` command in a `run:` script is not detected. A match detects the option in `security/supply_chain`.
 
 **Pointers** are the live upstream sources for every option the repo detects, records, or a `migrate` question names.
 `--all-pointers` widens that to every option a question names, `undecided` ones included.
@@ -587,7 +593,7 @@ sentence that starts `Direction:` and gives the date it was checked. `--json` pr
 
 ## Reading the graph: eng catalogue
 
-`eng catalogue` prints all three domains, or one domain (`stack`, `verification`, `delivery`), or one area, bare or as `domain/area`. Each area
+`eng catalogue` prints all four domains, or one domain (`stack`, `verification`, `delivery`, `security`), or one area, bare or as `domain/area`. Each area
 shows its question; each option shows its id, state, `when`, `why` and pointers. `--json` prints the same graph as one
 document. An unknown domain or area is a usage error that lists both, and exits 2. Start from `eng scan --context`, which
 holds the picks that fit the repo, then pull `--traps` and `--guide` for the options in play. `--areas`, `--find` and
@@ -618,6 +624,8 @@ say). `eng scan` raises no question about it until the repo's files show one of 
 framework outside the catalogue, or `eng.config.yml` records anything under `decisions.<area>`, even a malformed
 record. From then on every rule applies as for any area: undecided, drift, migrate, revisit, the experimental
 and superseded blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
+`security/edge_and_abuse` wakes on a hosting file, a web framework or a sign-in library, and `security/agent_trust` on `AGENTS.md`,
+`CLAUDE.md`, a skill folder, or an MCP or agent package.
 
 **One option.** `eng catalogue <domain>/<area>/<option>`, the full id `--find`, `--summary` and `eng scan` print, prints only that
 option: its state, name, area question, `when`, `why`, `how`, `gains`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
@@ -655,7 +663,7 @@ degrade a repo, as observed in primary sources. Each entry has an `id` (kebab-ca
 `failure`, the `sensor` that catches it mechanically and the prose `guide` to use until a sensor exists (and how to
 promote it out of prose), `covered_by` (the `<domain>/<area>/<option>` ids that cover it), `sources` (https URLs) and
 `verified_on`. The load fails on an unknown key, a repeated id or URL, a multi-line field, an impossible date, or a
-`covered_by` id that is not in the three graphs or is not `default` or `proven`. `--json` prints `{version, failure_modes}`.
+`covered_by` id that is not in the four graphs or is not `default` or `proven`. `--json` prints `{version, failure_modes}`.
 `--failures` refuses `--summary` and any domain, area or option target. The maintainers' drift check reads every
 `sources` URL with the pointers. The mechanic grades each entry for the repo it reads: wall (a repo check catches it
 and was seen to fail), prose-only, or uncovered.
@@ -912,7 +920,7 @@ any change to what a model sees until the live suite runs again. It calls no mod
   catalogue names has a row, carried-over answers, and the rule that every retired area has a carry-over map.
 - `test/leverage.test.mjs`: each workflow lead with a near miss, `gains:` over each lockfile format, and the report with and
   without `--leverage`.
-- `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the three graphs,
+- `test/failure-modes.test.mjs`: the failure-mode registry's shape, its `covered_by` references into the four graphs,
   and `eng catalogue --failures`.
 - `test/evals.test.mjs`: the eng-mechanic eval harness, offline (see [Evaluating the mechanic skill](#evaluating-the-mechanic-skill)).
 - `test/epoch.test.mjs`: epochs and shifts, review stamps, `revisit`, the advisory recheck and `--rethink`, with an

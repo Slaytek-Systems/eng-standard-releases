@@ -1,4 +1,4 @@
-// The 3-domain graph is data, not code. These tests pin the locked schema and the default options, without importing the
+// The 4-domain graph is data, not code. These tests pin the locked schema and the default options, without importing the
 // CLI, so any loader sees the same graph.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,12 +40,12 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 });
 
 test('every area asks one question and holds an options list', () => {
-  const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/security', 'verification/verification', 'delivery/ci_gate',
+  const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust',
     'stack/agent_surface'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
     'stack/mobile', 'stack/desktop', 'stack/terminal_ui', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
-    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags', 'delivery/release_cutting', 'delivery/notifications', 'verification/agent_workflow'];
+    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags', 'delivery/release_cutting', 'delivery/notifications', 'verification/agent_workflow', 'security/edge_and_abuse', 'security/agent_trust'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -142,7 +142,8 @@ const DEFAULTS = {
   queues: ['convex-workflow-workpool', 'transactional-outbox-workflows'],
   crons: ['convex-scheduler', 'systemd-user-timers'],
   reversibility: ['reversibility-classes'],
-  security: ['authz-boundary-tests', 'pnpm-supply-chain-defaults', 'secrets-history-scan'],
+  supply_chain: ['pnpm-supply-chain-defaults'],
+  app_and_ci: ['authz-boundary-tests', 'secrets-history-scan'],
   test_policy: ['keep-bar-test-delta'],
   olap: ['duckdb-motherduck'],
   object_storage: ['cloudflare-r2', 'railway-buckets'],
@@ -328,20 +329,20 @@ const FRONTIER = {
   'verification/verification/tear': 'experimental',
   'verification/check/tanstack-intent': 'experimental',
   'verification/check/ts-rust': 'superseded',
-  'verification/security/pnpm-supply-chain-defaults': 'default',
-  'verification/security/secrets-history-scan': 'default',
-  'verification/security/authz-boundary-tests': 'default',
-  'verification/security/unknown-path-shield': 'experimental',
-  'verification/security/agent-skill-integrity': 'experimental',
-  'verification/security/zizmor-workflow-scan': 'proven',
+  'security/supply_chain/pnpm-supply-chain-defaults': 'default',
+  'security/app_and_ci/secrets-history-scan': 'default',
+  'security/app_and_ci/authz-boundary-tests': 'default',
+  'security/edge_and_abuse/unknown-path-shield': 'experimental',
+  'security/agent_trust/agent-skill-integrity': 'experimental',
+  'security/app_and_ci/zizmor-workflow-scan': 'proven',
   'delivery/ci_runners/vite-plus-remote-cache': 'experimental',
   'delivery/product_analytics/posthog-first-party-proxy': 'default',
   'delivery/product_analytics/openpanel': 'experimental',
   'delivery/product_analytics/rybbit': 'experimental',
-  'verification/security/install-firewall': 'experimental',
-  'verification/security/aikido-platform': 'experimental',
-  'verification/security/opengrep': 'proven',
-  'verification/security/sandchest': 'experimental',
+  'security/supply_chain/install-firewall': 'experimental',
+  'security/app_and_ci/aikido-platform': 'experimental',
+  'security/app_and_ci/opengrep': 'proven',
+  'security/agent_trust/sandchest': 'experimental',
   'stack/billing/stripe-billing-entitlements': 'default',
   'stack/billing/autumn': 'proven',
   'stack/billing/polar-mor': 'proven',
@@ -420,16 +421,18 @@ test('the five areas that had no options now answer their question', () => {
     ['stack', 'object_storage'],
     ['stack', 'queues'],
     ['stack', 'crons'],
-    ['verification', 'security'],
+    ['security', 'supply_chain'],
     ['delivery', 'product_analytics'],
   ]) assert.ok(graphs[domain].areas[areaId].options.length > 0, `${domain}/${areaId}: populated`);
 });
 
-// 0.61.0: product_analytics was the last area with no default, so every area now names one shape-scoped pick.
-test('every area has at least one default option', () => {
+// 0.61.0: every area names one shape-scoped pick, but for two 0.70.0 security areas: no production repo has proven an edge
+// defence yet, and agent trust has proven practices and no single pick for every repo.
+const NO_DEFAULT_YET = ['security/edge_and_abuse', 'security/agent_trust'];
+test('every area has at least one default option, but for a pinned two', () => {
   for (const [domain, graph] of Object.entries(graphs))
     for (const [id, area] of Object.entries(graph.areas))
-      assert.ok(area.options.some(o => o.state === 'default'), `${domain}/${id} has no default`);
+      assert.equal(area.options.some(o => o.state === 'default'), !NO_DEFAULT_YET.includes(`${domain}/${id}`), `${domain}/${id}: default`);
 });
 
 test('edge and static hosting point at the cf CLI beside Wrangler', () => {
@@ -443,8 +446,8 @@ test('edge and static hosting point at the cf CLI beside Wrangler', () => {
 // Security guidance here is defensive: controls a repo adds, never a case or payload that shows an attack.
 test('security options stay defensive, with no exploit case or payload', () => {
   const OFFENSIVE = /\b(?:exploit|payload|shellcode|reverse shell|CVE-\d)/i;
-  for (const entry of graphs.verification.areas.security.options)
-    for (const key of ['name', 'when', 'why']) assert.doesNotMatch(entry[key], OFFENSIVE, `verification/security/${entry.id}: ${key}`);
+  for (const [area, { options }] of Object.entries(graphs.security.areas)) for (const entry of options)
+    for (const key of ['name', 'when', 'why']) assert.doesNotMatch(entry[key], OFFENSIVE, `security/${area}/${entry.id}: ${key}`);
 });
 
 // The four auth picks split on who holds the user list and which enterprise needs apply, so each when names the
@@ -542,8 +545,8 @@ test('the researched default and proven options carry a structured how, checked 
     'verification/agent_workflow/pstack-verification-loop', 'verification/codebase/repo-walls-ratchets',
     'stack/data/postgres-drizzle', 'stack/data/convex', 'stack/auth/better-auth', 'stack/web_ui/react-vite-tanstack',
     'stack/package_manager/pnpm-viteplus',
-    'verification/security/pnpm-supply-chain-defaults', 'verification/security/secrets-history-scan',
-    'verification/security/authz-boundary-tests', 'delivery/ci_gate/github-gate', 'delivery/ci_gate/sha-pinned-zizmor',
+    'security/supply_chain/pnpm-supply-chain-defaults', 'security/app_and_ci/secrets-history-scan',
+    'security/app_and_ci/authz-boundary-tests', 'delivery/ci_gate/github-gate', 'delivery/ci_gate/sha-pinned-zizmor',
     'delivery/ci_gate/split-build-oidc-publish', 'stack/auth/workos-authkit',
     'stack/billing/stripe-billing-entitlements', 'stack/email/resend', 'stack/edge/cloudflare-workers-alchemy',
     'stack/hosting/railway', 'delivery/observability/axiom-sentry',
@@ -567,7 +570,7 @@ test('the researched default and proven options carry a structured how, checked 
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
   // systemd's and the Linux man pages' sites serve no llms.txt (404, checked 18 Dec 2026).
-  const NO_AGENT_SOURCE = ['verification/security/pnpm-supply-chain-defaults', 'verification/security/authz-boundary-tests',
+  const NO_AGENT_SOURCE = ['security/supply_chain/pnpm-supply-chain-defaults', 'security/app_and_ci/authz-boundary-tests',
     'stack/language/python-stdlib', 'verification/verification/pytest-hypothesis', 'stack/crons/systemd-user-timers',
     'stack/hosting/single-host-release-bundles',
     // A review rule over a script the repo owns: T3 Code's docs are its only upstream (23 Dec 2026).
@@ -676,7 +679,7 @@ const SKILL_SOURCES = {
   'verification/check/vp-check': ['github.com/oxc-project/'],
   'verification/data_shape/effect-schema-contracts': ['github.com/Effect-TS/'],
   'verification/errors/effect-tagged-errors': ['github.com/Effect-TS/'],
-  'verification/security/opengrep': ['github.com/opengrep/'],
+  'security/app_and_ci/opengrep': ['github.com/opengrep/'],
   'verification/static_analysis/vp-check-fallow': ['github.com/fallow-rs/'],
   'verification/verification/e2e-runner': ['e2e.com/'],
   'verification/verification/effect-vitest-e2e': ['github.com/Effect-TS/'],

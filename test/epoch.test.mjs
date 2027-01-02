@@ -346,11 +346,11 @@ test('wakes scopes a shift: a jump over two shifts lists only those that wake th
 });
 
 test('a checklist record wakes when any listed id is in wakes', () => {
-  const security = CATALOGUE.areas.find(area => area.id === 'security');
-  const [first, second] = security.options.filter(option => option.state === 'default').map(option => option.id);
-  const catalogue = { ...CATALOGUE, areas: CATALOGUE.areas.map(area => area.id === 'security'
+  const area = CATALOGUE.areas.find(area => area.id === 'app_and_ci');
+  const [first, second] = area.options.filter(option => option.state === 'default').map(option => option.id);
+  const catalogue = { ...CATALOGUE, areas: CATALOGUE.areas.map(area => area.id === 'app_and_ci'
     ? { ...area, epoch: 2, shifts: [{ release: '0.38.0', note: 'One synthetic check changed shape.', wakes: [second] }] } : area) };
-  const raise = choices => find(questions(catalogue, collectFacts(scratch(config({ security: { choices, reason: 'measured in CI' } })))), 'security', 'revisit');
+  const raise = choices => find(questions(catalogue, collectFacts(scratch(config({ app_and_ci: { choices, reason: 'measured in CI' } })))), 'app_and_ci', 'revisit');
   assert.ok(raise([first, second]), 'a listed id is woken');
   assert.equal(raise([first]), undefined, 'no listed id is woken');
 });
@@ -439,6 +439,8 @@ test('on the v0.36.2 catalogue, the human report matches the v0.36.2 CLI byte fo
   toJson(path.join(old, 'standard'));
   const files = Object.fromEntries(Object.keys(FILES).map(domain => {
     const file = path.join(old, 'standard', `${domain}.json`);
+    // 0.70.0 added the security domain, which the tag does not have.
+    if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ version: 1, domain, areas: {} }));
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("state":)"adopted"/g, '$1"default"').replace(/("state":)"(?:watchlist|bake-off)"/g, '$1"experimental"'));
     return [domain, file];
   }));

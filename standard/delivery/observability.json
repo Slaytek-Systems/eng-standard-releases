@@ -28,12 +28,13 @@
           "`@sentry/*` 11 removed `sendDefaultPii`; each `dataCollection` category left unset enables collection of its data (user info, cookies, request and response bodies, database query data, GenAI inputs and outputs), and a leftover `sendDefaultPii: false` limits nothing.",
           "By default Sentry 11 streams spans and sends no transaction events, so `beforeSendTransaction` and `ignoreTransactions` do nothing; use `beforeSendSpan` (guarding on `is_segment` for the old transaction) and `ignoreSpans`, or keep the old model with `traceLifecycle: 'static'`.",
           "Source map files the build emits can stay in the public output after `@sentry/vite-plugin` 11.27.0 uploads them; set `sourcemaps.delete: true` to remove them, and avoid inline maps, which cannot be removed after upload.",
-          "`@axiomhq/js` 2.0.0 batches ingest, so events can still be queued when a process exits; await `axiom.flush()` before exit, or pass it to `ctx.waitUntil()` in a Worker. By default a failed send goes to `onError` (`console.error`) instead of throwing, and `flush()` does not return the response's per-event `failed` count. Pass `token` explicitly, since it does not read `AXIOM_TOKEN` itself."
+          "`@axiomhq/js` 2.0.0 batches ingest, so events can still be queued when a process exits; await `axiom.flush()` before exit, or pass it to `ctx.waitUntil()` in a Worker. By default a failed send goes to `onError` (`console.error`) instead of throwing, and `flush()` does not return the response's per-event `failed` count. Pass `token` explicitly, since it does not read `AXIOM_TOKEN` itself.",
+          "An alert blocks nothing. Sign-in guessing from thousands of addresses can be over before anyone reads a page, let alone a daily report, so slow or block it automatically in the app or at the edge, and use alerts for the review afterwards. An Axiom monitor or a Sentry alert can call a webhook, but only after its query or rule has run."
         ],
         "verified_on": "2026-12-12"
       },
       "signal": {
-        "source": "Layer 5 decision (27 Nov 2026). Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
+        "source": "Layer 5 decision (27 Nov 2026). Axiom monitor and Sentry alert docs read 2 Jan 2027. Direction: not yet run in a Slaytek production repo (checked 23 Dec 2026)"
       },
       "pointers": {
         "docs": [
@@ -42,7 +43,9 @@
           "https://docs.sentry.io/",
           "https://docs.sentry.io/platforms/javascript/migration/v10-to-v11/",
           "https://docs.sentry.io/platforms/javascript/configuration/options/",
-          "https://docs.sentry.io/platforms/javascript/guides/node/install/"
+          "https://docs.sentry.io/platforms/javascript/guides/node/install/",
+          "https://axiom.co/docs/monitor-data/monitors",
+          "https://docs.sentry.io/product/alerts/"
         ],
         "llms_txt": [
           "https://axiom.co/docs/llms.txt",

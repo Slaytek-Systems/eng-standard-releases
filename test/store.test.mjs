@@ -74,7 +74,7 @@ test('a lookup opens only the areas it names, and equals the same lookup over th
     assert.deepEqual(found.domains[domain].areas[id], CATALOGUE.domains[domain].areas[id]);
   }
   // Areas come in catalogue order, once each, whatever order they are named in.
-  const named = ['verification/security', 'data', 'stack/data', 'language'];
+  const named = ['security/supply_chain', 'data', 'stack/data', 'language'];
   assert.deepEqual(catalogueFor(named).areas, selectAreas(CATALOGUE, named));
   // A domain, no target and a name the catalogue lacks read it all, so a refusal can list every area.
   for (const targets of [[], ['stack'], ['data', 'nope'], ['delivery/data'], ['stack/'], ['__proto__'], ['../../package']])
@@ -98,11 +98,12 @@ test('signals.txt is sorted ASCII that names each area once, and binary search f
 // new area is optional: true unless every repo must answer it, and adding one here is a decision of its own.
 const ASKED = `
   delivery/ci_gate delivery/ci_runners delivery/delivery_roles delivery/environments delivery/observability
-  delivery/pre_prod_gates delivery/reversibility delivery/review_triage delivery/upstream_brain stack/auth
+  delivery/pre_prod_gates delivery/reversibility delivery/review_triage delivery/upstream_brain security/app_and_ci
+  security/supply_chain stack/auth
   stack/backend stack/business_logic stack/data stack/database stack/email stack/hosting stack/language
   stack/package_manager stack/secrets stack/system_of_record stack/web_ui verification/boundaries
   verification/check verification/codebase verification/data_shape verification/errors verification/human_review
-  verification/prose verification/security verification/static_analysis verification/test_policy
+  verification/prose verification/static_analysis verification/test_policy
   verification/verification
 `.trim().split(/\s+/);
 test('the areas every repo is asked about are a pinned list', () => {

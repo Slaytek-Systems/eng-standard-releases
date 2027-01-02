@@ -1,0 +1,11 @@
+{
+  "$schema": "../../schemas/standard-domain.schema.json",
+  "version": 1,
+  "domain": "security",
+  "areas": [
+    "supply_chain",
+    "edge_and_abuse",
+    "app_and_ci",
+    "agent_trust"
+  ]
+}

@@ -400,7 +400,7 @@ const SHIPPED = `
   environments errors feature_flags garbage_collection hosting human_review install_shape language mobile
   native_terminal notifications object_storage observability olap package_manager pre_prod_gates
   product_analytics prose queues release_cutting research_tools reversibility review_triage runners search
-  secrets security state_machines static_analysis system_of_record terminal_ui test_policy tool_manager
+  secrets security state_machines supply_chain edge_and_abuse app_and_ci agent_trust static_analysis system_of_record terminal_ui test_policy tool_manager
   upstream_brain verification web_ui
 `.trim().split(/\s+/);
 test('a release that retires, splits or renames an area ships its carry-over map', () => {

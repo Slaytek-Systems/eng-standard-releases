@@ -1,0 +1,68 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "security",
+  "area": "agent_trust",
+  "question": "What may an agent that works in or for this repo trust, load and do?",
+  "multi": true,
+  "optional": true,
+  "options": [
+    {
+      "id": "agent-trust-boundary",
+      "name": "An agent trust boundary: base-branch instructions in CI, a hidden-character check on changed text, and tool scopes set outside the model.",
+      "state": "proven",
+      "when": "An agent reads pull requests, issues, skills or tool results written outside the team.",
+      "why": "An agent can follow instructions hidden in text it reads, so a malicious issue or a pull request that edits `AGENTS.md` can steer an agent that holds private access and a way to publish. Three checks need no model: CI loads agent instructions, skills and MCP configuration from the base branch, not from the pull request; a check fails changed text files that contain invisible or bidirectional-control characters; and the agent's tool permissions live in configuration the agent cannot edit. A protected-path check must resolve symlinks first: Zed's agent asked before editing `.zed/settings.json` but not before editing an in-repo symlink to it, so a prompt-injected edit to `hello.txt` could change its MCP or LSP configuration and run code (GHSA-v428-q8gr-cfpg); reject in-repo symlinks that resolve into agent or editor configuration, such as `.zed/`, `.cursor/`, `.claude/`, `.codex/`, `.mcp.json` or `AGENTS.md`. Our own browsing and research agents are now the target of decoys (Aikido Sidequest, Cloudflare AI Labyrinth) built to waste an agent's steps and tokens. Some fetch and loop limits default to none (`max_uses` on Anthropic's web fetch and search tools, `maxTurns` and `maxBudgetUsd` in the Claude Agent SDK) and others to a general figure (the OpenAI Agents SDK's `max_turns` is 10), so set each one per task: a cap on turns, fetches and spend, and stop a task that revisits a URL or keeps following links deeper into one site. The caps are documented; the loop rule is ours.",
+      "signal": {
+        "source": "Research 12 Dec 2026: agentic-era security forensics (GitHub MCP prompt injection, malicious ClawHub skills); Zed symlink advisory GHSA-v428-q8gr-cfpg (11 Dec 2026); 20 Dec 2026: agent tool and SDK limit docs"
+      },
+      "pointers": {
+        "docs": [
+          "https://invariantlabs.ai/blog/mcp-github-vulnerability",
+          "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/",
+          "https://github.com/zed-industries/zed/security/advisories/GHSA-v428-q8gr-cfpg",
+          "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool",
+          "https://code.claude.com/docs/en/agent-sdk/agent-loop",
+          "https://openai.github.io/openai-agents-python/running_agents"
+        ]
+      },
+      "recheck_when": "One repo runs all three checks on every pull request an agent reviews."
+    },
+    {
+      "id": "agent-skill-integrity",
+      "name": "Hash-pinned agent skills, a SARIF skill scan in CI, and the OWASP Agentic Skills Top 10 as the checklist.",
+      "state": "experimental",
+      "when": "A repo ships or loads agent skills, including skills inside dependencies.",
+      "why": "An agent skill is instruction text that changes what an agent does, so editing a skill changes behaviour without touching application code. A hash pin makes a swapped skill visible, a scanner that writes SARIF fails the pull request that alters one, and the published checklist names the failure modes to test for. Unless run with `--no-llm`, SkillSpector's LLM analysis can send skill file contents to its active provider. Where a skill comes from matters as much: install one only from a file the vendor's package ships in `node_modules`, the vendor's own CLI, or the `skill` pointer this catalogue verified, never from a search result, a model's memory or a lookalike organisation or domain. Read every skill file before an agent loads it, looking for invisible or bidirectional control characters (the Trojan Source attack), credential reads, commands that fetch and run code or act beyond the vendor's own tool (its documented commands for that tool are expected), and MCP servers or hooks it installs, and decline those an installer offers unless the task needs them (Fallow's is `--without mcp --without hooks`). The `skills` CLI installs past its own audit findings under `-y` or with no terminal, and `DO_NOT_TRACK=1` turns that audit off. Commit reviewed skills to the repo's `skills/` folder. pnpm 12.11 links the skills a dependency ships only once `pnpm approve` grants it in `permissions.<pkg>.skills`; grant a list of skill names rather than `true`, which trusts every later version, and `skills.dirs: []` turns the feature off. Not enough evidence yet to make it a default: no repo runs the scan or has measured its false-positive rate.",
+      "signal": {
+        "source": "Research 8 Dec 2026: 5-org frontier forensics (SkillSpector, Apache-2.0, SARIF; OWASP Agentic Skills Top 10); 20 Dec 2026: pnpm agent-skills docs (12.11.0), Anthropic Agent Skills security notes, skills CLI README, CVE-2021-42574"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/NVIDIA/SkillSpector",
+          "https://owasp.org/www-project-agentic-skills-top-10/",
+          "https://pnpm.io/agent-skills",
+          "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview",
+          "https://www.cve.org/CVERecord?id=CVE-2021-42574",
+          "https://www.unicode.org/reports/tr55/"
+        ]
+      },
+      "recheck_when": "One repo scans its skills on every pull request and a changed hash fails the gate."
+    },
+    {
+      "id": "sandchest",
+      "name": "Sandchest: an LLM attacker that threat-models a repo and backs each finding with a runnable proof.",
+      "state": "experimental",
+      "when": "A team wants an automated attacker's view of a repo as advisory input, never a merge gate.",
+      "why": "A scanner reports patterns, while an attacker shows a path. Sandchest threat-models the repo, tries the attack, and returns each finding with an executable proof of concept and a fix prompt, so a finding is reproducible instead of a guess. It runs as a GitHub App and an MCP server, hosted or self-hosted under AGPL-3.0. Not enough evidence yet to make it a default: one maintainer, no published evaluations, and the hosted version sends source code to a third-party model.",
+      "signal": {
+        "source": "Research 8 Dec 2026: auth, CI, security and billing (CapSoftware/Sandchest, AGPL-3.0)"
+      },
+      "pointers": {
+        "docs": "https://www.sandchest.com",
+        "tooling": "https://github.com/CapSoftware/Sandchest"
+      },
+      "recheck_when": "Sandchest publishes evaluations, or a second maintainer joins."
+    }
+  ]
+}

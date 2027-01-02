@@ -87,10 +87,10 @@ line; count its traps (a bare `KEY=`, per the option's traps) for each schema ke
 | Gap | Scanner | Catalogue |
 |---|---|---|
 | Dead code, import cycles, duplication | Fallow | `verification/static_analysis/vp-check-fallow` |
-| CI workflow security | zizmor | `verification/security/zizmor-workflow-scan` |
-| Secrets in git history, with live validation | betterleaks | `verification/security/secrets-history-scan` |
-| Install-time supply chain | Socket Firewall Free (`sfw`) or Aikido Safe Chain | `verification/security/install-firewall` |
-| Repo-wide dependency, code, secrets and IaC scan | Aikido free tier | `verification/security/aikido-platform` |
+| CI workflow security | zizmor | `security/app_and_ci/zizmor-workflow-scan` |
+| Secrets in git history, with live validation | betterleaks | `security/app_and_ci/secrets-history-scan` |
+| Install-time supply chain | Socket Firewall Free (`sfw`) or Aikido Safe Chain | `security/supply_chain/install-firewall` |
+| Repo-wide dependency, code, secrets and IaC scan | Aikido free tier | `security/app_and_ci/aikido-platform` |
 | Convex deployment health: OCC conflict retries and permanent failures, transactions near or over the 16 MiB read and 32,000-document scan caps | `npx --no-install convex insights --json --deployment-name <name>`, naming the existing Cloud deployment (the fetch reads health data over a fixed recent window; `--details`) | `stack/data/convex` |
 
 `convex insights` runs only where `convex` is installed, the reviewer is logged in (`npx convex login`) and the deployment is on Convex Cloud: the CLI refuses a deploy or project key (exit 1, before it fetches insights), but a deployment's deploy key in `CONVEX_DEPLOY_KEY` (production or dev) set beside `CONVEX_OVERRIDE_ACCESS_TOKEN` fetches insights for the key's deployment and ignores the named one, so unset `CONVEX_DEPLOY_KEY` first; without `--deployment-name` (bare, or with `--prod`), resolving credentials can call Convex's provisioning endpoint; and a self-hosted backend has no insights data. Where any of that fails, record "deployment health unmeasured"; never count it as a pass.

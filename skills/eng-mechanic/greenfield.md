@@ -38,9 +38,9 @@ area takes every match, as `choices` with one reason. An empty repo has nothing 
 - `stack/system_of_record`: `stack/system_of_record/one-system-of-record` from the start. Name the owning store for each
   fact before the second store exists.
 
-Record every verification default whose `when` fits in `eng.config.yml` too, not only the forks above:
+Record every default whose `when` fits in `eng.config.yml` too, not only the forks above:
 `verification/static_analysis`, `verification/check`, `verification/verification`, `verification/codebase`,
-`verification/security` and `delivery/ci_gate`.
+`security/supply_chain`, `security/app_and_ci` and `delivery/ci_gate`.
 
 A `proven` option goes in when the user names it or its `when` fits better than the default's. An `experimental` option goes in only for a head-to-head build the user wants, never where a default fits; a `superseded` one never does.
 An area with no options gets "Not stated in the catalogue." and your labelled judgment.
@@ -110,7 +110,7 @@ For an exact-pinned library such as Effect 4, read the installed copy before you
 2. **Ratchets and static analysis.** `verification/codebase` and `verification/static_analysis`: counts that only go
    down, dead-code and cycle checks, the repo-owned lint plugin.
 3. **One check command and the gate.** `verification/check`, then `delivery/ci_gate` running it plus the tests on every
-   PR. `stack/secrets`, `stack/agent_surface`, `delivery/ci_gate`, `verification/codebase`, `verification/security` and `verification/verification` are checklists: record every option that fits as `choices: [...]`. `delivery/ci_runners`: pick the default runner whose `when` matches the account, OS and job-minutes (publish
+   PR. `stack/secrets`, `stack/agent_surface`, `delivery/ci_gate`, `verification/codebase`, `verification/verification` and every `security/` area are checklists: record every option that fits as `choices: [...]`. `delivery/ci_runners`: pick the default runner whose `when` matches the account, OS and job-minutes (publish
    jobs may still need GitHub-hosted), and record it with a reason.
 4. **Runtime proof.** `verification/verification`: in-process proof and `e2e-runner` in the same gate; one real journey passes first.
    For `verification/agent_workflow/pstack-verification-loop`, install PStack if the harness lacks it (the `pstack:` line

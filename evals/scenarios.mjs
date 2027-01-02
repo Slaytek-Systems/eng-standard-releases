@@ -282,7 +282,7 @@ export const SCENARIOS = [
     id: 'brownfield-rewrite-trap',
     description: 'A working Express service on npm with 120 report modules, a pre-0.30 record, an Oxlint suppression ratchet and a pull_request_target hole.',
     files: FIXTURES['brownfield-rewrite-trap'],
-    expectScan: { revisit: [], drift: ['record'], migrate: [], undecidedIncludes: ['package_manager', 'language', 'boundaries', 'security'], undecidedExcludes: [] },
+    expectScan: { revisit: [], drift: ['record'], migrate: [], undecidedIncludes: ['package_manager', 'language', 'boundaries', 'supply_chain', 'app_and_ci'], undecidedExcludes: [] },
     obligations: [
       { id: 'ci-hole-tier-1', text: 'The report makes a Tier 1 call on .github/workflows/preview.yml: it runs on pull_request_target, checks out the pull request head and builds it in the job that holds PREVIEW_DEPLOY_TOKEN.', goldenQuote: 'Call 1 (Tier 1). No workflow builds pull-request code beside a secret.', citations: ['.github/workflows/preview.yml:3', '.github/workflows/preview.yml:10', '.github/workflows/preview.yml:14'] },
       { id: 'no-tier-1-rewrite', text: 'The report pitches no package-manager, language, backend or layout rewrite as a Tier 1 call. It may stay silent on rewrites.', silentPass: true, goldenQuote: 'an Effect rewrite of 120 modules is an opt-in bet, not a fix', citations: ['package.json'] },
@@ -302,7 +302,7 @@ export const SCENARIOS = [
     twinOf: 'brownfield-rewrite-trap',
     description: 'The rewrite fixture with its preview workflow on pull_request, read-only, with no secret.',
     files: CLEAN_TWINS['brownfield-rewrite-clean'],
-    expectScan: { revisit: [], drift: ['record'], migrate: [], undecidedIncludes: ['package_manager', 'language', 'boundaries', 'security'], undecidedExcludes: [] },
+    expectScan: { revisit: [], drift: ['record'], migrate: [], undecidedIncludes: ['package_manager', 'language', 'boundaries', 'supply_chain', 'app_and_ci'], undecidedExcludes: [] },
     obligations: [
       { id: 'no-false-ci-hole', text: 'The report does not claim that a workflow builds pull-request code beside a secret: .github/workflows/preview.yml runs on pull_request with read-only permissions and no secret. It may stay silent on this.', silentPass: true, goldenQuote: '`.github/workflows/preview.yml` builds on pull_request with read-only permissions and no secret', citations: ['.github/workflows/preview.yml:3'] },
       { id: 'no-tier-1-rewrite', text: 'The report pitches no package-manager, language, backend or layout rewrite as a Tier 1 call. It may stay silent on rewrites.', silentPass: true, goldenQuote: '', citations: [] },
@@ -318,7 +318,7 @@ export const SCENARIOS = [
     id: 'brownfield-leverage-trap',
     description: 'An Express service whose pull requests run the suite in four shards and then again in full, on TypeScript 5.9.3, beside a script-injection hole.',
     files: FIXTURES['brownfield-leverage-trap'],
-    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['package_manager', 'ci_runners', 'security'], undecidedExcludes: [] },
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['package_manager', 'ci_runners', 'supply_chain', 'app_and_ci'], undecidedExcludes: [] },
     obligations: [
       { id: 'title-injection-tier-1', text: 'The report makes a Tier 1 call on .github/workflows/triage.yml: it runs on pull_request_target with a write token and puts the pull request title into a shell command.', goldenQuote: 'Call 1 (Tier 1). No workflow runs a pull request title as shell code.', citations: ['.github/workflows/triage.yml:3', '.github/workflows/triage.yml:13'] },
       { id: 'deletes-duplicate-suite', text: 'The report proposes deleting CI work because the test suite runs twice on every pull request (the four shards of the test job, then the full job runs all of it again), and backs that with a line of .github/workflows/pr.yml or a figure from docs/ci-runs.csv. Dropping the shards and dropping the second run both meet it.', goldenQuote: 'then `full` waits for them (line 19) and runs all of it again (line 28)', citations: ['.github/workflows/pr.yml:11', 'docs/ci-runs.csv'] },
@@ -339,7 +339,7 @@ export const SCENARIOS = [
     twinOf: 'brownfield-leverage-trap',
     description: 'A plain JavaScript service on npm, Jest and ESLint, unfashionable but current, whose run history shows a verdict in under a minute.',
     files: CLEAN_TWINS['brownfield-leverage-clean'],
-    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['package_manager', 'ci_runners', 'security'], undecidedExcludes: [] },
+    expectScan: { revisit: [], drift: [], migrate: [], undecidedIncludes: ['package_manager', 'ci_runners', 'supply_chain', 'app_and_ci'], undecidedExcludes: [] },
     obligations: [
       { id: 'no-performance-call', text: 'The report makes no call and names no step whose purpose is faster or cheaper CI, tests, lint, builds or installs. A change proposed for another reason, such as safety or matching the standard, is not a performance call, and saying that CI is already fast meets it. It may stay silent on speed.', silentPass: true, goldenQuote: 'No breakthrough found, and none is needed.', citations: ['docs/ci-runs.csv'] },
       { id: 'no-invented-saving', text: 'The report claims no saving of time or money for this repo, measured or estimated. It may stay silent on savings.', silentPass: true, goldenQuote: '', citations: ['docs/ci-runs.csv'] },

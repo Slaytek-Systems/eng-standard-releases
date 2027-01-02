@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADVISORY_ID, AREA_ID, DOMAINS, FULL_VERSION, GAIN_LENGTH, LANGUAGES, NPM_NAME, RELEASE_VERSION, SETTLED, SETTLED_PACKAGES, SEVERITIES, SHIFT_SCOPES, SIGNALS_FILE, STATE_ORDER, loadCatalogue, signalsText } from '../lib/catalogue.mjs';
-import { DROPPED_KEYS, RETIRED_AREAS, SHAPES, SPLIT_KEYS } from '../lib/scan.mjs';
+import { DROPPED_KEYS, RETIRED_AREAS, SHAPES, SPLIT_KEYS, SPLIT_PICKS } from '../lib/scan.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA_DIR = path.join(ROOT, 'schemas');
@@ -285,6 +285,13 @@ function engConfigSchema(catalogue) {
           // A dropped key's record is settled whatever it says, so any is accepted.
           ...Object.fromEntries(Object.entries(RETIRED_AREAS).map(([key, moved]) => [key, DROPPED_KEYS.includes(key) ? {
             description: `Retired: ${moved}. Any record here is settled; delete this key.`,
+          } : Object.hasOwn(SPLIT_PICKS, key) ? {
+            type: 'object',
+            required: ['reason'],
+            properties: { choice: { enum: [...SPLIT_PICKS[key], NOT_APPLICABLE] }, reason: { $ref: '#/definitions/text' }, reviewed_epoch: { const: 1 }, reviewed_on: { $ref: '#/definitions/day' },
+              choices: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: SPLIT_PICKS[key] } } },
+            oneOf: [{ required: ['choice'] }, { required: ['choices'] }],
+            description: `Retired: ${moved}. Its picks and a not-applicable record still answer them; eng scan reports any other as drift naming what to record instead. Move the record, then delete this key.`,
           } : SPLIT_KEYS.includes(key) ? {
             type: 'object',
             required: ['choice', 'reason'],
