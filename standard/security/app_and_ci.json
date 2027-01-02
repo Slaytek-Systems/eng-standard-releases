@@ -68,10 +68,10 @@
     },
     {
       "id": "zizmor-workflow-scan",
-      "name": "Verify npm provenance for public packages, on top of the SHA pins and zizmor check in `delivery/ci_gate`.",
+      "name": "npm provenance for public packages. The zizmor workflow scan itself is `delivery/ci_gate/sha-pinned-zizmor`; this is the publishing half that goes with it.",
       "state": "proven",
       "when": "A public GitHub repo publishes a public npm package through a trusted publisher.",
-      "why": "A consumer cannot tell from a package alone which source and workflow built it. npm can attach provenance that lets consumers verify which workflow built a public package, so a release built outside that workflow stands out. Trial verification of the published attestation before requiring it. It is not the default: no repo has moved a publish to a trusted publisher and checked the attestation.",
+      "why": "Despite its id, this option does not set up the zizmor scan: record `delivery/ci_gate/sha-pinned-zizmor` for that, in any repo with GitHub Actions workflows. The two pair up. zizmor checks that a workflow is hard to tamper with, and provenance lets others check that a package came out of that workflow. A repo that publishes no public npm package needs only the first. A consumer cannot tell from a package alone which source and workflow built it. npm can attach provenance that lets consumers verify which workflow built a public package, so a release built outside that workflow stands out. Trial verification of the published attestation before requiring it. It is not the default: no repo has moved a publish to a trusted publisher and checked the attestation.",
       "signal": {
         "source": "Research 8 Dec 2026: 5-org frontier forensics (SHA pins plus zizmor; npm OIDC with provenance)"
       },

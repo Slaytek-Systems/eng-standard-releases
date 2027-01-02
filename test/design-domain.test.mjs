@@ -108,6 +108,15 @@ test('no design option sets a look, and an untried tool says what would settle i
   }
 });
 
+// Tailwind and a browser test runner say how a web UI is built, so they show beside its question, but a scraper or an email
+// template has them too, so they wake nothing.
+test('tailwindcss and a browser test runner show on an area already asked, and never wake one', t => {
+  const files = (...names) => Object.fromEntries(scan(scratch(t, pkg(...names)), CATALOGUE).questions.filter(q => q.domain === 'design').map(q => [q.area, q.detected.files]));
+  assert.deepEqual(files('react-dom', 'tailwindcss', 'playwright', '@e2e-dev/web'), {
+    primitives_and_tokens: ['react-dom', 'tailwindcss'], interaction_and_a11y: ['react-dom'], visual_verification: ['react-dom', 'playwright', '@e2e-dev/web'] });
+  assert.deepEqual(files('tailwindcss', 'playwright', '@playwright/test', 'e2e', '@e2e-dev/web', 'hono'), {});
+});
+
 // A workbench to look up, not a question: files that name the tools themselves raise nothing, and --find still reaches them.
 test('only a record wakes the creative tools, and a lookup finds them', t => {
   const named = { ...pkg('react-dom', 'bleed', 'baku', 'bloodshot'), 'art/poster.bleed': '', 'art/scene.blend': '', 'film/main.blood': 'fn main() {}\n', 'package.blood': '' };

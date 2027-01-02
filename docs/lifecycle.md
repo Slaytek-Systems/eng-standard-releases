@@ -250,7 +250,8 @@ when one of them prints file hints; with none, it prints one `undecided:` block 
 from: under each undecided area, every default option that fits the repo's languages with its `when`, each option the
 files already show, and the proven ones by id. The leverage leads print in full, and a `traps:` line holds the
 `eng catalogue ... --traps` command for the tools the files or the record show. Pointers are left out, one `--guide`
-call away. It stays under 20 KiB on every eval fixture (`test/context.test.mjs`), and it grows with the repo, not the
+call away. `outside-catalogue:` names its areas on one line, and prints a record's reason only once its review is due;
+plain `eng scan` prints every reason. It stays under 20 KiB on every eval fixture (`test/context.test.mjs`), and it grows with the repo, not the
 catalogue. `--json` prints it as one document. It is exclusive with `--all-pointers` and `--rethink`.
 
 **Languages.** An option can carry `applies_to`, a list of `js`, `python`, `rust`, `go` and `blood`. In a repo that shows
@@ -385,8 +386,9 @@ can be urgent. It compares the published advisories the catalogue lists (an opti
 versions the repo's lockfiles resolve, and prints one line per affected install: the package, the resolved version, the
 lockfile that says so (with its project folder), the advisory id, its severity, the version that fixes it, and the
 condition under which a repo is exposed. Read the condition before acting: an affected version is not always an exposed
-repo. It is not a question, it is not counted in `questions:`, and it never changes the exit code; with nothing to say
-there is no block. `--json` carries the same data as `advisories`: `affected` (`package`, `version`, `where`, `source`,
+repo. It is not a question, it is not counted in `questions:`, and it never changes the exit code. With nothing to say
+`eng scan` prints no block, while `--context` always prints the line, `0 affected` included. The line says it is a
+curated subset: run osv-scanner for every CVE in a lockfile. `--json` carries the same data as `advisories`: `affected` (`package`, `version`, `where`, `source`,
 `fixed`, `id`, `severity`, `condition`, `option`) and `could_not_tell` (`package`, `where`, and `why: pnpm-settings` where
 pnpm's settings are the reason).
 
@@ -472,11 +474,12 @@ but describes where the key went, so an editor shows the move.
 
 **Carried-over answers.** A retired or renamed key whose answer still says everything the current areas ask raises no
 drift: the scan reads the answer where it belongs now, and a `carried over:` block at the end of the questions names each
-such key, to tidy up when you next edit the file. `--json` lists them as `carried_over` (`key`, `answer`, `into`).
+such key, to tidy up when you next edit the file. `--json` lists them as `carried_over` (`key`, `answer`, `into`, and `still_asked` where it applies).
 
 - **Renamed** (`runners`): the whole record moves when it is a valid answer to the new key and the new key has none.
 - **Split** (`native_terminal`, `security`): `not-applicable` with a reason answers every new area that has no record of its own.
-  A `security` pick moves to the one area that now holds it, with the record's reason and review stamps. A `native_terminal`
+  A `security` pick moves to the one area that now holds it, with the record's reason and review stamps. Where the picks that reach an area are all experimental and it has a default
+  that fits the repo, the area is still asked (`still_asked`): trying a tool never answered the default. A `native_terminal`
   pick does not carry over, since it named a bundle and never said which of its surfaces the repo has.
 - **Folded** (`state_machines`, `garbage_collection`): each old key is quiet once the area it folded into is answered and
   already lists every option the old key held. Two `outside-catalogue` records may name different tools, so that drifts.
@@ -613,10 +616,12 @@ holds the picks that fit the repo, then pull `--traps` and `--guide` for the opt
   rejected options are left out, and its last line says so and names the drill-downs that list them. `--summary --all`
   prints the full line for every option instead. Why this cut: see [Option states](#option-states-and-the-agent-first-scorecard).
 - **`--guide`** prints, for each area or option named, its `why`, `guide`, `contract` and pointers; **`--traps`** prints
-  only its traps and advisories. Each takes any number of areas and options in one call and no whole domain. An area gives
-  its default and proven options; an option named in full is shown in any state. `--json` prints `{version, options}`.
+  only its traps and advisories; both together print each option's guide, then its traps. Each takes any number of areas
+  and options in one call and no whole domain. An area gives its default and proven options, or its experimental ones when
+  it has neither; an option named in full is shown in any state. The last line names what an area lookup left out. `--json`
+  prints `{version, options, omitted}`, and `no_traps` with `--traps` alone.
 - Targets narrow `--areas`, `--find` and `--summary` the way they narrow the listing. `--areas`, `--find`, `--summary`,
-  `--failures`, `--guide`, `--traps` and an option lookup are exclusive; `--json` goes with any of them but `--summary`; `--all` goes only
+  `--failures`, `--guide`, `--traps` and an option lookup are exclusive, but for `--guide` with `--traps`; `--json` goes with any of them but `--summary`; `--all` goes only
   with `--summary`. A broken combination is a one-line usage error, exit 2.
 
 **Optional areas.** An area with `optional: true` is workload-scoped: most repos never need it (an analytics store,

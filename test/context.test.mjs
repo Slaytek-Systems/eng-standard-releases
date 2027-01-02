@@ -12,7 +12,7 @@ import { memfs } from './support/memfs.mjs';
 
 const CATALOGUE = loadCatalogue();
 const json = JSON.stringify;
-const disk = files => memfs({ '/repo': { dir: true }, ...Object.fromEntries(Object.entries(files).map(([name, text]) => [`/repo/${name}`, text])) });
+const disk = files => memfs({ '/repo': { dir: true }, ...Object.fromEntries(Object.entries(files).map(([name, text]) => [`/repo/${name}`, typeof text === 'string' ? text : JSON.stringify(text)])) });
 function eng(files, ...argv) {
   const out = [], err = [];
   const code = main(argv, { cwd: '/repo', home: '/home/none', now: new Date(2027, 0, 2), io: disk(files), out: text => out.push(text), err: text => err.push(text) });
@@ -91,8 +91,12 @@ test('eng catalogue --guide and --traps: each prints its own half, for named opt
   const guides = JSON.parse(ok({}, 'catalogue', ...all, '--guide', '--json')).options, traps = JSON.parse(ok({}, 'catalogue', ...all, '--traps', '--json')).options;
   const settled = CATALOGUE.areas.flatMap(area => area.options.filter(option => SETTLED.has(option.state)).map(option => ({ at: `${area.domain}/${area.id}/${option.id}`, option })));
   const at = entry => `${entry.domain}/${entry.area}/${entry.id}`;
-  assert.deepEqual(guides.map(at), settled.map(entry => entry.at));
-  assert.deepEqual(traps.map(at), settled.filter(({ option }) => option.how?.traps.length || option.advisories?.length).map(entry => entry.at));
+  // An area with nothing settled gives its experimental options instead of an empty answer.
+  const trying = CATALOGUE.areas.filter(area => !area.options.some(option => SETTLED.has(option.state)))
+    .flatMap(area => area.options.filter(option => option.state === 'experimental').map(option => `${area.domain}/${area.id}/${option.id}`));
+  assert.ok(trying.includes('security/edge_and_abuse/swarm-resilience') && trying.includes('design/creative_tools/bleed'));
+  assert.deepEqual(guides.map(at).sort(), [...settled.map(entry => entry.at), ...trying].sort());
+  assert.deepEqual(traps.map(at).sort(), [...settled.filter(({ option }) => option.how?.traps.length || option.advisories?.length).map(entry => entry.at), ...trying].sort());
   for (const { at: target, option } of settled) {
     const guide = ok({}, 'catalogue', target, '--guide'), trap = ok({}, 'catalogue', target, '--traps');
     for (const text of option.how?.traps ?? []) assert.ok(trap.includes(text) && !guide.includes(text), target);
@@ -102,11 +106,51 @@ test('eng catalogue --guide and --traps: each prints its own half, for named opt
   // Several options in one call, each once, in any state when named in full; one with nothing to warn of says so.
   const two = ok({}, 'catalogue', 'stack/secrets/varlock', 'stack/data/zero', 'stack/secrets/varlock', '--traps');
   assert.match(two, /^eng catalogue --traps: 2 options\.$/m);
-  assert.match(two, /^stack\/data\/zero \[experimental\]\n {2}no trap or advisory in this release$/m);
+  assert.match(two, /^stack\/data\/zero \[experimental\]\n {2}experimental — check --guide for caveats \(no structured traps yet\)$/m);
+  assert.match(ok({}, 'catalogue', 'security/supply_chain/trivy', '--traps'), /^security\/supply_chain\/trivy \[rejected\]\n {2}no trap or advisory in this release$/m);
 });
 
-test('usage: --guide and --traps need an area or option and take no domain; --context stands apart from --all-pointers and --rethink', () => {
-  for (const argv of [['catalogue', '--guide'], ['catalogue', '--traps', '--json'], ['catalogue', 'stack', '--guide'], ['catalogue', 'verification', '--traps'], ['catalogue', 'stack/data', '--guide', '--traps'],
+// 0.73.0: an area lookup once printed "0 options." and exit 0 for an area whose options are all experimental.
+test('an area lookup accounts for every option of each area it was given: shown, without a trap, or named as left out', () => {
+  for (const area of CATALOGUE.areas.filter(entry => entry.options.length)) {
+    const target = `${area.domain}/${area.id}`, ids = area.options.map(option => option.id).sort();
+    for (const flags of [['--guide'], ['--traps'], ['--guide', '--traps']]) {
+      const doc = JSON.parse(ok({}, 'catalogue', target, ...flags, '--json')), text = ok({}, 'catalogue', target, ...flags);
+      assert.deepEqual([...doc.options, ...(doc.no_traps ?? []), ...doc.omitted].map(entry => entry.id).sort(), ids, `${target} ${flags}`);
+      for (const id of ids) assert.ok(text.includes(`${target}/${id}`), `${target}/${id} ${flags}`);
+    }
+  }
+  const mixed = ok({}, 'catalogue', 'stack/secrets/varlock', 'design/creative_tools', '--guide');
+  assert.match(mixed, /^eng catalogue --guide: 4 options\.$/m);
+  assert.doesNotMatch(ok({}, 'catalogue', 'stack/secrets/varlock', '--traps'), /not shown/, 'an option lookup leaves nothing out');
+});
+
+test('--guide and --traps together print what the two calls print, in either order', () => {
+  const targets = ['stack/secrets/varlock', 'security/edge_and_abuse'];
+  const both = ok({}, 'catalogue', ...targets, '--guide', '--traps');
+  assert.equal(ok({}, 'catalogue', '--traps', ...targets, '--guide'), both);
+  assert.match(both, /^eng catalogue --guide --traps: 3 options\.$/m);
+  for (const flag of ['--guide', '--traps']) for (const line of ok({}, 'catalogue', ...targets, flag).split('\n').slice(1).filter(text => !text.includes('experimental —'))) assert.ok(both.includes(line), line.slice(0, 80));
+  const doc = JSON.parse(ok({}, 'catalogue', ...targets, '--guide', '--traps', '--json')).options;
+  assert.ok(doc[0].why && doc.every(entry => Array.isArray(entry.traps) && Array.isArray(entry.advisories)));
+});
+
+test('--context says what its advisories cover at zero, names outside-catalogue areas on one line, and never prints a runner expression', () => {
+  const outside = { using: 'SyntheticKit', choice: 'outside-catalogue' };
+  const repo = { 'package.json': { name: 'synthetic' },
+    'eng.config.yml': { decisions: { web_ui: { ...outside, reason: 'a long synthetic reason', reviewed_on: '2020-01-01' }, hosting: { ...outside, reason: 'another long synthetic reason' } } },
+    '.github/workflows/ci.yml': { on: 'push', jobs: { a: { 'runs-on': "${{ github.ref == 'refs/heads/main' && 'big' || 'small' }}", steps: [] }, b: { 'runs-on': '${{ matrix.os }}', steps: [] }, c: { 'runs-on': 'ubuntu-latest', steps: [] } } } };
+  const view = ok(repo, 'scan', '--context'), plain = ok(repo, 'scan');
+  assert.match(view, /^advisories: 0 affected \(curated subset; run osv-scanner for full lockfile CVEs; not counted in questions\)\.$/m);
+  assert.doesNotMatch(plain, /^advisories:/m);
+  assert.match(view, /^outside-catalogue: 2 \(reasons: eng scan\): stack\/web_ui, stack\/hosting\.$/m);
+  assert.ok(view.includes('(a long synthetic reason)') && !view.includes('another long synthetic reason'), 'only the one due for review prints its reason');
+  assert.ok(plain.includes('(a long synthetic reason)') && plain.includes('(another long synthetic reason)'));
+  for (const text of [view, plain]) assert.ok(text.includes('ci.yml [dynamic, ubuntu-latest] on push') && !text.includes('${{'));
+});
+
+test('usage: --guide and --traps need an area or option, take no domain and go with no other mode; --context stands apart from --all-pointers and --rethink', () => {
+  for (const argv of [['catalogue', '--guide'], ['catalogue', '--traps', '--json'], ['catalogue', 'stack', '--guide'], ['catalogue', 'verification', '--traps'], ['catalogue', 'stack/data', '--guide', '--traps', '--areas'], ['catalogue', '--guide', '--traps'], ['catalogue', 'stack', '--guide', '--traps'],
     ['catalogue', 'stack/data', '--traps', '--summary'], ['catalogue', 'stack/data/none', '--traps'], ['catalogue', 'stack/none', '--guide'], ['scan', '--context', '--rethink'], ['scan', '--all-pointers', '--context']]) {
     const r = eng({}, ...argv);
     assert.deepEqual([r.code, r.out], [2, ''], argv.join(' '));
@@ -116,7 +160,7 @@ test('usage: --guide and --traps need an area or option and take no domain; --co
 test('a Track A run passes its trap check by a full lookup or --traps naming the option or its area, never by a guide, a search, help or a failed call', () => {
   const check = Object.fromEntries(SCENARIOS.find(s => s.id === 'single-convex-app-tool-traps').checks)['looked-up-varlock'];
   const ran = (args, status = 0) => check({ engCalls: [{ args, status }] });
-  for (const args of ['catalogue stack/secrets/varlock', 'catalogue stack/secrets/varlock --json', 'catalogue stack/data stack/secrets/varlock --traps', 'catalogue --traps secrets', 'catalogue stack/secrets --json --traps']) assert.equal(ran(args), true, args);
+  for (const args of ['catalogue stack/secrets/varlock', 'catalogue stack/secrets/varlock --json', 'catalogue stack/data stack/secrets/varlock --traps', 'catalogue --traps secrets', 'catalogue stack/secrets --json --traps', 'catalogue stack/secrets --guide --traps']) assert.equal(ran(args), true, args);
   for (const args of ['catalogue stack/secrets/varlock --guide', 'catalogue --find varlock', 'catalogue stack/secrets/varlock --help', 'catalogue stack/secrets/varlock --traps -h', 'catalogue stack/data --traps', 'scan --context']) assert.equal(ran(args), false, args);
   assert.equal(ran('catalogue stack/secrets/varlock --traps', 2), false);
 });

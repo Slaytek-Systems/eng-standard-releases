@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.73.0 (2 Jan 2027)
+
+Fixes from daily use. `eng catalogue <area> --guide` and `--traps` no longer answer `0 options.` for an area whose options are all
+experimental: they show those options, name any option they leave out, and work together in one call. Two critical Better Auth
+advisories join the list (GHSA-965c-763c-88jm, fixed in 1.7.7, and GHSA-4wq4-2ppv-q3hg, fixed in 1.7.16), with a trap for rate limits
+behind a proxy. `eng scan --context` is shorter and always says how many advisories it found, from a curated subset. An old
+`decisions.security` record that carries only experimental picks into an area with a default now has that area's question asked again.
+
 ## 0.72.0 (2 Jan 2027)
 
 A new place to look up creative tools: `design/creative_tools`. It lists three that people and agents can share for work outside
