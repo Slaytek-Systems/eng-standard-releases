@@ -300,9 +300,13 @@ every default and proven option is for such a language is not asked, until the f
 - ESLint, Biome and fallow config that no `package.json` script or lint-staged entry runs as a command is
   `verification.static_unwired` and prints as `(config only, not run by a package script)`. The label is display only:
   the tool stays evidence and still names its option. A workflow step, Makefile, justfile, mise task, git hook or other
-  script that runs the tool is not read, so check those before calling it no gate. `echo fallow` is not a run.
+  script that runs the tool is not read, so check those before calling it no gate. `echo fallow` is not a run. A script that hands the tool to a program of the
+  repo by name (`node scripts/fallow-ratchet.mjs`) or as an argument (`bun scripts/check.ts fallow`) counts as a run;
+  the program itself is not read.
 - Every rule that names an option, and every fact it reads, is as in 0.62.1 (a test pins the rules), so a 0.63.0
-  signal never drifts a record. These only wake an undecided area as file hints, and never rebut a recorded `not-applicable`: SvelteKit (`@sveltejs/kit` or a
+  signal never drifts a record. Two 0.73.1 rules name one only while its area is undecided: `osv-scanner` in a workflow,
+  and `@modelcontextprotocol/server` beside an OAuth package for MCP. A package of a project the root does not install
+  only adds a file hint (`packages/engine: better-auth`). These only wake an undecided area as file hints, and never rebut a recorded `not-applicable`: SvelteKit (`@sveltejs/kit` or a
   `svelte.config.*`) on `stack/web_ui`; Drizzle (`drizzle-orm` or a `drizzle.config.*`) on `stack/data`, since it drives
   Postgres, SQLite and MySQL; `@convex-dev/r2`, an R2 binding or an S3 client on `stack/object_storage`; an `apps/mobile/`
   or `apps/mobile-nitro/` folder, `expo` or a NitroUI package (`nitro-ui-renderer`, `nitro-ui-cli`, `nitro-ui-core`) on
@@ -493,6 +497,11 @@ ships its carry-over map in `lib/scan.mjs`; `test/advisories.test.mjs` fails wit
 git root, the first folder holding a `.git` entry (checked by name; git is never run). When one has it, the report starts
 with a note naming it and `--json` sets `nearest_config` to its relative path, so a scan from `src/` never passes for
 an empty repo. Otherwise `nearest_config` is null.
+
+A scan from a subfolder of a git repo reads three things at the git root: the trunk, and, where the folder has none of its
+own, the workflows and the skill folders. A `subfolder:` line says which, and `--json` gives `repo.git_root` and
+`repo.from_git_root`. A folder with its own `eng.config.yml` takes only the trunk, so the repo's files never drift its
+record. A `.git` that does not read as a checkout is not a repo.
 
 **PStack and verification skills.** `verification/agent_workflow`, an optional area, adopts `pstack-verification-loop`. The `verification`
 facts list the repo's own skills by folder name across its skill folders (`skills/`, `.agents/skills/`, `.claude/skills/`,

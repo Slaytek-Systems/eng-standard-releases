@@ -19,7 +19,9 @@ import { FIXTURES as EVAL_FIXTURES, CLEAN_TWINS } from '../evals/fixtures.mjs';
 
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 const ENG = path.join(ROOT, 'bin/eng.mjs');
-const FIXTURES = path.join(ROOT, 'test/fixtures');
+// Scanned from a copy: inside the checkout a fixture is a subfolder of this repo, and takes its trunk and skills.
+const FIXTURES = path.join(fs.mkdtempSync(path.join(process.env.ENG_TMP ?? os.tmpdir(), 'eng-fixtures-')), 'fixtures');
+fs.cpSync(path.join(ROOT, 'test/fixtures'), FIXTURES, { recursive: true, verbatimSymlinks: true });
 const BUN = path.join(FIXTURES, 'bun-convex');
 const PNPM = path.join(FIXTURES, 'pnpm-monorepo');
 const CATALOGUE = loadCatalogue();
@@ -27,7 +29,7 @@ const EMPTY_STORAGE_CATALOGUE = {
   ...CATALOGUE,
   areas: CATALOGUE.areas.map(area => area.id === 'object_storage' ? { ...area, options: [] } : area),
 };
-const TMP = [];
+const TMP = [path.dirname(FIXTURES)];
 after(() => { for (const dir of TMP) fs.rmSync(dir, { recursive: true, force: true }); });
 // Every scan here runs against an empty HOME, in process and in each spawned eng, so the harness skills installed on the
 // machine running the tests never change a result.
@@ -1771,7 +1773,7 @@ test('scan finds repo verify, formal verify and vendored PStack skills in every 
     'skills/verify-cli/', '.cursor/skills/verification-api/', '.cursor/skills/verify-web/', '.agents/skills/formal-verify-alias/',
     '.agents/skills/formal-verify-queue/', '.claude/skills/billing-formal-verification/', '.github/workflows/nightly.yml'] });
   const human = eng(dir, 'scan').stdout;
-  assert.match(human, /^pstack: 0\/6 core skills in user skill folders \([^)]*\); vendored \.agents\/skills\/create-verification-skill\/; repo verify skills skills\/verify-cli\/, \.cursor\/skills\/verification-api\/, \.cursor\/skills\/verify-web\/; formal verify skills \.agents\/skills\/formal-verify-alias\/, \.agents\/skills\/formal-verify-queue\/, \.claude\/skills\/billing-formal-verification\/; scheduled verification nightly\.yml$/m);
+  assert.match(human, /^pstack: 0\/6 core skills in user skill folders \([^)]*\); vendored \.agents\/skills\/create-verification-skill\/; repo verify skills skills\/verify-cli\/, \.cursor\/skills\/verification-api\/, \.cursor\/skills\/verify-web\/; formal verify skills \.agents\/skills\/formal-verify-alias\/, \.agents\/skills\/formal-verify-queue\/, \.claude\/skills\/billing-formal-verification\/; scheduled verification nightly\.yml \(other scheduled workflows: build\.yml, clock\.yml\)$/m);
   assert.match(human, /^ {2}verification\/agent_workflow: .*\(no decision recorded; detected: pstack-verification-loop; files: skills\/verify-cli\//m);
 
   // not-applicable with a reason is drift while the repo ships verify skills, and silent once it ships none.
@@ -3249,10 +3251,18 @@ test('0.63.0: a project of its own outside the workspace feeds no detection, as 
 // they read is built as v0.62.1 built it. A signal new in 0.63.0 shows in the facts and wakes its area, never more.
 test('0.63.0 invariant: option-naming detectors stay as in v0.62.1, and no new signal drifts a record', () => {
   const pinned = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'option-detectors-v0.62.1.json'), 'utf8'));
-  const rows = internals.DETECTORS.filter(([, option]) => option).map(([area, option, source, matchers]) => [area, option, source, matchers.map(String)]);
+  // 0.73.1's two named rows read sources that are empty once their area is recorded, so they cannot drift a record.
+  const UNDECIDED_ONLY = ['osv', 'mcp_oauth'];
+  const rows = internals.DETECTORS.filter(([, option, source]) => option && !UNDECIDED_ONLY.includes(source)).map(([area, option, source, matchers]) => [area, option, source, matchers.map(String)]);
   // 0.70.0 split the security area; its one pinned row (trivy) moved to supply_chain.
   assert.deepEqual(rows, pinned.map(([area, ...row]) => [area === 'security' ? 'supply_chain' : area, ...row]));
   const quiet = (files, area, record) => assert.equal(recordedDrift(files, area, record), undefined, `${area}: ${record}`);
+  for (const record of ['install-firewall', 'cargo-deny']) quiet({ 'package.json': json({ name: 'w' }), '.github/workflows/ci.yml':
+    'on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: osv-scanner scan -r .\n' }, 'supply_chain', record);
+  quiet({ 'package.json': json({ name: 'w', dependencies: { '@modelcontextprotocol/server': '2.0.0', '@better-auth/mcp': '1.0.0' } }) }, 'agent_surface', 'cli-json-skills');
+  // A project with a lockfile of its own, beside records its packages disagree with.
+  for (const [area, record] of [['auth', 'clerk'], ['data', 'postgres-drizzle']]) quiet({ 'package.json': json({ name: 'w' }),
+    'packages/engine/package.json': json({ name: 'engine', dependencies: { 'better-auth': '1.7.32', convex: '1.50.0' } }), 'packages/engine/bun.lock': '{}' }, area, record);
   // SvelteKit, beside a React on Vite record.
   quiet({ 'package.json': json({ name: 'w', dependencies: { '@sveltejs/kit': '3.0.0', react: '19.0.0' } }) }, 'web_ui', 'react-vite-tanstack');
   // An R2 bucket binding and the Convex R2 component, beside a Railway buckets record.

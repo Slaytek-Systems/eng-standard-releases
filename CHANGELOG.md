@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.73.1 (2 Jan 2027)
+
+`eng scan` reads a repo more accurately. It no longer proposes TypeScript 7 where 7 is already installed under an alias, asks about
+model calls because of a `devDependencies` entry, or calls a static tool unused when one of the repo's own programs runs it. It now sees
+`osv-scanner` in a workflow, an MCP server beside an OAuth package, Azure Functions, and projects with a lockfile of their own. A scan
+from a subfolder reads the trunk, workflows and skill folders from the git root, and says so. No `eng.config.yml` starts to drift.
+
 ## 0.73.0 (2 Jan 2027)
 
 Fixes from daily use. `eng catalogue <area> --guide` and `--traps` no longer answer `0 options.` for an area whose options are all
