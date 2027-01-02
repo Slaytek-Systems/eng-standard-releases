@@ -1,0 +1,62 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "design",
+  "area": "creative_tools",
+  "question": "Which creative tools should people and agents share for layout, 3D and film work that is not this repo's own code?",
+  "multi": true,
+  "optional": true,
+  "options": [
+    {
+      "id": "bleed",
+      "name": "Bleed: a design canvas in the browser that people and agents edit together.",
+      "state": "experimental",
+      "when": "A person and an agent need to work on the same layout, image or shader, and keep the file on their own machine.",
+      "why": "Bleed (MIT, written in Blood) puts layout, photo editing and live WGSL shaders on one canvas, with no account. It opens `.fig`, `.psd`, `.pdf` and `.svg` files, exports SVG, PDF and layered PSD, and copies a design out as CSS, Tailwind, React, SwiftUI or design tokens. An agent joins over MCP with a code that grants read, comment or edit access for 15 minutes to 24 hours, and a person can undo a whole agent turn. The `bleed` command edits and renders files with no browser open, and `bleed unpack` writes a file out as a folder of text a repo can commit and diff. Use the local `bleed mcp` for private work: when the code goes to the hosted `https://bleed.build/mcp` instead, that server does the encryption and can read the requests. It is days old and alpha: every release so far is a prerelease, the Windows and Linux desktop builds are unsigned, and its own notes say to keep backups.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: the anomalyco/bleed README, v0.1.0-alpha.15 release notes and bleed.build/llms.txt; not run yet"
+      },
+      "pointers": {
+        "docs": "https://bleed.build/",
+        "llms_txt": "https://bleed.build/llms.txt",
+        "skill": "https://github.com/anomalyco/bleed/tree/main/skills/bleed-design",
+        "tooling": "https://github.com/anomalyco/bleed"
+      },
+      "recheck_when": "One real screen or graphic goes from a Bleed file an agent edited into a shipped product with less rework than the same brief in the design app the team uses now (ready to promote), or needs more (drop it); or Bleed publishes its first stable release."
+    },
+    {
+      "id": "baku",
+      "name": "Baku: a headless Blender that agents drive from a command line or MCP.",
+      "state": "experimental",
+      "when": "An agent has to build, change or render a 3D scene or animation, and nobody will click through Blender for it.",
+      "why": "Baku (MIT; the Blender parts it ships keep their own licences) keeps Blender warm in a background process and gives an agent its `bpy` API in JavaScript, run by psychoscript, which has no file or network access of its own, so an agent never runs arbitrary Python. Each document has its own Blender process, an edit can save, render a preview and write a log in one call, and a scene can go back to an exact snapshot; files already saved or rendered stay as they are. Use `ba`, or `ba mcp --session <unique name>`: without a session name, older clients share one called `default`. It runs on Linux x86-64, Apple silicon and Windows x64, and the Linux download is about 340 MB. Save before a session goes idle, because unsaved work that cannot be parked is lost. Joining a render worker shares the whole scene with that machine. The README describes the development branch, which can be ahead of the release, so check `ba --help`.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: the anomalyco/baku README, v0.7.5 release notes, its install script and the stable release manifest; not run yet"
+      },
+      "pointers": {
+        "docs": "https://github.com/anomalyco/baku",
+        "tooling": "https://github.com/anomalyco/baku/releases"
+      },
+      "recheck_when": "An agent delivers one 3D asset or render that ships in a real project through Baku, with fewer correction rounds than the same brief through Blender's own Python scripting (ready to promote), or with more (drop it)."
+    },
+    {
+      "id": "bloodshot",
+      "name": "Bloodshot: a film studio in code, for product demos, launch videos and motion graphics.",
+      "state": "experimental",
+      "when": "A product needs a video that should be rebuilt from source whenever the product changes.",
+      "why": "Bloodshot (MIT) makes a film a Blood program: 3D, path tracing, 2D motion, editing and sound live in one codebase, and every frame renders on its own with the same result each time, so a clip can be reviewed, diffed and rendered again like code. An agent can check frames for clipping and overlaps on the CPU before it renders, and change typed parameters with `--set` without recompiling. A film is a program that runs with your own permissions, and its security policy says not to render one you do not trust without isolating it. Use 0.1.2 or later: in earlier releases, running the `bloodshot` command in an untrusted folder could run a script from that folder (GHSA-h33g-pfhj-x3jx). It has ready builds for Apple silicon and Linux x86-64, Windows is experimental, it promises no compatibility before 1.0, and it is tied to one Blood version, itself experimental in `stack/language/blood`.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: the anomalyco/bloodshot README, security policy, advisory GHSA-h33g-pfhj-x3jx and the v0.1.2 release; not run yet"
+      },
+      "pointers": {
+        "docs": [
+          "https://github.com/anomalyco/bloodshot",
+          "https://github.com/anomalyco/bloodshot/security/advisories/GHSA-h33g-pfhj-x3jx"
+        ],
+        "skill": "https://github.com/anomalyco/bloodshot/tree/dev/skills/bloodshot",
+        "tooling": "https://github.com/anomalyco/bloodshot/releases"
+      },
+      "recheck_when": "One product video made with Bloodshot ships, and a later product change is a code edit and a new render that takes less work than redoing it in a video editor (ready to promote), or takes more (drop it); or Blood reaches 1.0."
+    }
+  ]
+}

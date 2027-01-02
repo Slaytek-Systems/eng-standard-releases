@@ -121,17 +121,17 @@ A kept working pick is recorded by its own option id, never the default target's
 area the repo's shape rules out (`stack/billing` for a tool that takes no payments) gets a *Not applicable* line.
 
 Every call has:
-- **Tier.** 1 or 2, per the altitude bar. Tier 1 calls come first.
-- **End state.** What is true when it is done. Concrete enough that a builder knows when to stop.
-- **Why.** The measured evidence. Lead with the number that would surprise the owner.
-- **Kills.** What gets deleted: services, tables, scripts, folders, findings from any earlier review it resolves.
+- **Tier.** 1 or 2, per the altitude bar.
+- **End state.** What is true when it is done, so a builder knows when to stop.
+- **Why.** The measured evidence, led by the number that would surprise the owner.
+- **Kills.** What it deletes: services, tables, scripts, folders, earlier review findings it resolves.
 - **Blast radius & mode.** The files, modules and routes it touches (counted), the order it lands in, and the mode:
   `in-place`, or `parallel rebuild + parity swap` (build the clean replacement beside the legacy code with PStack and
   the repo's verification skill, prove full parity, then cut over and delete the legacy code in one wave).
 - **Proof gate** (when the call is a bet). The smallest build that proves it first, and the only allowed retreat.
-  A performance call also needs all of: its step is 25%+ of the loop; it saves 2+ minutes of median
-  wait or $50/mo; it pays back 3x its cost, counted in runs; and planted bugs still fail the checks after it.
-  At most one per audit unless the owner wants more. "No breakthrough found" is valid.
+  A performance call also needs all of: its step is 25%+ of the loop; it saves 2+ minutes of median wait or $50/mo; it pays
+  back 3x its cost, counted in runs; and planted bugs still fail the checks. At most one per audit unless the owner wants more.
+  "No breakthrough found" is valid. A step that reruns another step's work needs no payback proof: propose deleting the repeat.
 
 ## 4. Sequence: order by what makes the next call cheaper
 

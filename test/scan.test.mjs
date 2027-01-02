@@ -1011,7 +1011,8 @@ test('eng catalogue --summary prints default options in full and names proven on
   assert.deepEqual(lines.filter(l => l.includes('(no default yet)')), [
     '  security/edge_and_abuse [optional] (no default yet)',
     '  security/agent_trust [optional] (no default yet) proven: agent-trust-boundary',
-  ], 'only these two areas have no default');
+    '  design/creative_tools [optional] (no default yet)',
+  ], 'only these three areas have no default');
   for (const hidden of ['zero', 'tanstack-db', 'blood', 'npm', 'trivy', 'lago'])
     assert.doesNotMatch(tiered.stdout, new RegExp(`(?:/|: |, )${hidden}(?=[ ,]|$)`, 'm'), `${hidden} stays off the first hop`);
   assert.equal(lines.at(-1), 'experimental, superseded and rejected options are left out: eng catalogue <domain>/<area>, --find <query> or --summary --all lists them.');
@@ -1528,7 +1529,7 @@ test('one in-process scan of the larger fixture, catalogue loading included, sta
 test('a checklist area records choices: every valid id is silent, listed in its block and pointed at', () => {
   assert.deepEqual(CATALOGUE.areas.filter(area => area.multi).map(area => `${area.domain}/${area.id}`),
     ['stack/agent_surface', 'stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust',
-      'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification'], 'the checklist areas are marked multi: true');
+      'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification', 'design/creative_tools'], 'the checklist areas are marked multi: true');
   const config = [
     'decisions:',
     '  supply_chain:',

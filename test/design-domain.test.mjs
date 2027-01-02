@@ -1,5 +1,5 @@
 // 0.71.0 added the design/ domain: three optional checklists about a web UI. They wake together on files that show one, stay silent
-// everywhere else, and hold practices and checks, never a house look.
+// everywhere else, and hold practices and checks, never a house look. 0.72.0 added creative_tools, which no file ever wakes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,6 +13,7 @@ import { SHAPES, scan } from '../lib/scan.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CATALOGUE = loadCatalogue();
 const DESIGN = CATALOGUE.areas.filter(area => area.domain === 'design');
+const WEB_DESIGN = DESIGN.filter(area => area.id !== 'creative_tools');
 const AREAS = ['primitives_and_tokens', 'interaction_and_a11y', 'visual_verification'];
 const DEFAULTS = ['semantic-tokens-tailwind', 'headless-aria-six-states', 'playwright-visual-mirrors'];
 const json = value => JSON.stringify(value);
@@ -60,9 +61,9 @@ const NO_WEB = {
   Go: { 'go.mod': 'module example.com/synthetic\n\ngo 1.26\n', 'main.go': 'package main\n\nfunc main() {}\n' },
 };
 
-test('the domain holds three optional checklists, each with one default', () => {
-  assert.deepEqual(DESIGN.map(area => [area.id, area.multi, area.optional]), AREAS.map(id => [id, true, true]));
-  assert.deepEqual(DESIGN.map(area => area.options.filter(option => option.state === 'default').map(option => option.id)), DEFAULTS.map(id => [id]));
+test('the domain holds four optional checklists; each but the creative tools has one default', () => {
+  assert.deepEqual(DESIGN.map(area => [area.id, area.multi, area.optional]), [...AREAS, 'creative_tools'].map(id => [id, true, true]));
+  assert.deepEqual(WEB_DESIGN.map(area => area.options.filter(option => option.state === 'default').map(option => option.id)), DEFAULTS.map(id => [id]));
 });
 
 test('a web UI wakes all three areas, in eng scan and in --context, inside the context budget', t => {
@@ -70,6 +71,7 @@ test('a web UI wakes all three areas, in eng scan and in --context, inside the c
     assert.deepEqual(asked(t, files), AREAS, name);
     const text = context(scratch(t, files));
     for (const [i, area] of AREAS.entries()) assert.ok(text.includes(`design/${area}`) && text.includes(DEFAULTS[i]), `${name}: --context names ${area} and its default`);
+    assert.doesNotMatch(text, /creative_tools|bloodshot/, `${name}: the creative tools are looked up, never asked about`);
     assert.ok(Buffer.byteLength(text) < 20480, `${name}: --context is ${Buffer.byteLength(text)} bytes`);
   }
 });
@@ -77,7 +79,7 @@ test('a web UI wakes all three areas, in eng scan and in --context, inside the c
 test('a repo with no web UI hears nothing about design, in eng scan or in --context', t => {
   for (const [name, files] of Object.entries(NO_WEB)) {
     assert.deepEqual(asked(t, files), [], name);
-    for (const args of [[], ['--json']]) assert.doesNotMatch(context(scratch(t, files), ...args), /design\/|"design"|primitives_and_tokens|interaction_and_a11y|visual_verification/, name);
+    for (const args of [[], ['--json']]) assert.doesNotMatch(context(scratch(t, files), ...args), /design\/|"design"|primitives_and_tokens|interaction_and_a11y|visual_verification|creative_tools/, name);
   }
 });
 
@@ -104,4 +106,16 @@ test('no design option sets a look, and an untried tool says what would settle i
     if (option.state === 'experimental') assert.match(option.recheck_when, /\b(?:drop it|blocks a real)\b/, `${where}: a result that would end the trial`);
     if (option.how) assert.doesNotMatch(option.how.contract, /\b(?:beautiful|elegant|modern|premium|minimalist|on-brand|tasteful)\b|#[0-9a-f]{3,8}\b/i, `${where}: no taste in a contract`);
   }
+});
+
+// A workbench to look up, not a question: files that name the tools themselves raise nothing, and --find still reaches them.
+test('only a record wakes the creative tools, and a lookup finds them', t => {
+  const named = { ...pkg('react-dom', 'bleed', 'baku', 'bloodshot'), 'art/poster.bleed': '', 'art/scene.blend': '', 'film/main.blood': 'fn main() {}\n', 'package.blood': '' };
+  assert.deepEqual(asked(t, named), AREAS);
+  const record = choices => scan(scratch(t, { 'eng.config.yml': json({ decisions: { creative_tools: { choices, reason: 'synthetic' } } }) }), CATALOGUE);
+  const settled = record(['bleed', 'baku']);
+  assert.deepEqual([settled.questions.filter(q => q.domain === 'design'), settled.experimental.map(entry => entry.area)], [[], ['creative_tools', 'creative_tools']]);
+  assert.deepEqual(record(['blender']).questions.filter(q => q.domain === 'design').map(q => [q.area, q.kind]), [['creative_tools', 'drift']]);
+  const find = spawnSync(process.execPath, [path.join(ROOT, 'bin/eng.mjs'), 'catalogue', '--find', 'film'], { encoding: 'utf8' });
+  assert.match(find.stdout, /^design\/creative_tools\/bloodshot \[experimental\]/m);
 });

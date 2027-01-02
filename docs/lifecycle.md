@@ -625,8 +625,9 @@ framework outside the catalogue, or `eng.config.yml` records anything under `dec
 record. From then on every rule applies as for any area: undecided, drift, migrate, revisit, the experimental
 and superseded blocks, recheck due, `--rethink` and pointers. Listings and summary lines mark it `[optional]`.
 `security/edge_and_abuse` wakes on a hosting file, a web framework or a sign-in library, and `security/agent_trust` on `AGENTS.md`,
-`CLAUDE.md`, a skill folder, or an MCP or agent package. The three `design/` areas wake together on a web UI: a library that renders to a
+`CLAUDE.md`, a skill folder, or an MCP or agent package. `design/primitives_and_tokens`, `design/interaction_and_a11y` and `design/visual_verification` wake together on a web UI: a library that renders to a
 browser page (`react-dom`, `svelte`, `vue`, `astro` or `next`, say; never `react` alone), a `svelte.config.*`, or an `index.html` in the root or `public/`.
+`design/creative_tools` has no file signal at all: it is there to be looked up, and only a record wakes it.
 
 **Options by id.** `eng catalogue <domain>/<area>/<option> ...`, the full ids `--find`, `--summary` and `eng scan` print, prints only those
 options: each one's state, name, area question, `when`, `why`, `how`, `gains`, `superseded_by`, `migrate_when`, each pointer and `recheck_when`, as far as
