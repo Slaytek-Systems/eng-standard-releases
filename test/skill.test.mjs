@@ -80,7 +80,7 @@ test('every domain/area and domain/area/option the skill names is in standard/<d
   const bad = [];
   let seen = 0;
   for (const [name, text] of all) {
-    for (const m of text.matchAll(/`((?:stack|verification|delivery|security)\/[^`\s]+)`/g)) {
+    for (const m of text.matchAll(/`((?:stack|verification|delivery|security|design)\/[^`\s]+)`/g)) {
       const [domain, id, option, extra] = m[1].split('/');
       const found = area(domain, id);
       seen++;
@@ -165,7 +165,7 @@ test('the package ships the skill', () => {
 // Every multi: true area in the graph is named in both places, so a new checklist cannot go unmentioned.
 test('SKILL.md and greenfield name every checklist area in the graph', () => {
   // A domain whose every area is a checklist may be named as one: every `security/` area.
-  const whole = (text, domain) => catalogue.areas.filter(a => a.domain === domain).every(a => a.multi) && text.includes(`every \`${domain}/\` area`);
+  const whole = (text, domain) => catalogue.areas.filter(a => a.domain === domain).every(a => a.multi) && /every (`[a-z]+\/`(?: and `[a-z]+\/`)*) area/.exec(text)?.[1].includes(`\`${domain}/\``);
   for (const { domain, id } of catalogue.areas.filter(a => a.multi))
     for (const name of ['SKILL.md', 'greenfield.md']) assert.ok(read(name).includes(`\`${domain}/${id}\``) || whole(read(name), domain), `${name} names the checklist ${domain}/${id}`);
 });

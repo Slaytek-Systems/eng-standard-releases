@@ -36,6 +36,7 @@ area:errors	30	verification/errors
 area:feature_flags	45	delivery/feature_flags
 area:hosting	18	stack/hosting
 area:human_review	37	verification/human_review
+area:interaction_and_a11y	57	design/interaction_and_a11y
 area:language	0	stack/language
 area:mobile	9	stack/mobile
 area:notifications	43	delivery/notifications
@@ -44,6 +45,7 @@ area:observability	42	delivery/observability
 area:olap	20	stack/olap
 area:package_manager	14	stack/package_manager
 area:pre_prod_gates	49	delivery/pre_prod_gates
+area:primitives_and_tokens	56	design/primitives_and_tokens
 area:product_analytics	44	delivery/product_analytics
 area:prose	36	verification/prose
 area:queues	24	stack/queues
@@ -61,6 +63,7 @@ area:test_policy	32	verification/test_policy
 area:tool_manager	15	stack/tool_manager
 area:upstream_brain	51	delivery/upstream_brain
 area:verification	34	verification/verification
+area:visual_verification	58	design/visual_verification
 area:web_ui	1	stack/web_ui
 asked	delivery/ci_gate
 asked	delivery/ci_runners

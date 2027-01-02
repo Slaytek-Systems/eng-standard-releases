@@ -1,4 +1,4 @@
-// eng scan reads deterministic facts from the working directory, raises questions against the four domain graphs, and
+// eng scan reads deterministic facts from the working directory, raises questions against the five domain graphs, and
 // lists live pointers. eng catalogue prints those graphs. Every fixture is synthetic, with invented names and reserved
 // hosts. These tests also prove both commands read only: every byte of a fresh fixture copy is the same before and after,
 // and the scanner opens no source file.
@@ -1015,12 +1015,12 @@ test('eng catalogue --summary prints default options in full and names proven on
   for (const hidden of ['zero', 'tanstack-db', 'blood', 'npm', 'trivy', 'lago'])
     assert.doesNotMatch(tiered.stdout, new RegExp(`(?:/|: |, )${hidden}(?=[ ,]|$)`, 'm'), `${hidden} stays off the first hop`);
   assert.equal(lines.at(-1), 'experimental, superseded and rejected options are left out: eng catalogue <domain>/<area>, --find <query> or --summary --all lists them.');
-  for (const domain of ['stack', 'verification', 'delivery', 'security']) assert.match(tiered.stdout, new RegExp(`^${domain}:$`, 'm'));
+  for (const domain of ['stack', 'verification', 'delivery', 'security', 'design']) assert.match(tiered.stdout, new RegExp(`^${domain}:$`, 'm'));
   assert.ok(Buffer.byteLength(tiered.stdout) < 20 * 1024, `--summary is ${Buffer.byteLength(tiered.stdout)} bytes`);
   const all = eng(BUN, 'catalogue', '--summary', '--all');
   assert.equal(all.status, 0, all.stderr);
   const empty = CATALOGUE.areas.filter(area => !area.options.length).length;
-  assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 4 + empty, 'one line per option, a header, four domain lines and each empty area');
+  assert.equal(all.stdout.replace(/\n$/, '').split('\n').length, options + 1 + 5 + empty, 'one line per option, a header, five domain lines and each empty area');
   assert.match(all.stdout, /^stack\/crons\/cloudflare-workers-crons \[proven\] \[optional\] — /m);
   assert.match(all.stdout, /^stack\/data\/zero \[experimental\] — /m);
   const area = eng(BUN, 'catalogue', 'language', '--summary');
@@ -1037,7 +1037,7 @@ test('eng catalogue --areas prints one line per area with its counts, narrows by
   const options = CATALOGUE.areas.reduce((n, area) => n + area.options.length, 0);
   const lines = text.stdout.replace(/\n$/, '').split('\n');
   assert.equal(lines[0], `eng catalogue: ${CATALOGUE.areas.length} areas, ${options} options.`);
-  assert.equal(lines.length, 1 + 4 + CATALOGUE.areas.length, 'a header, four domain lines and one line per area');
+  assert.equal(lines.length, 1 + 5 + CATALOGUE.areas.length, 'a header, five domain lines and one line per area');
   const data = CATALOGUE.areas.find(area => area.id === 'data');
   const counts = STATE_ORDER.map(state => [state, data.options.filter(o => o.state === state).length]).filter(([, n]) => n);
   assert.ok(lines.includes(`  stack/data — ${data.question} (${counts.map(([state, n]) => `${n} ${state}`).join(', ')})`));
@@ -1102,6 +1102,7 @@ test('an optional area is marked in --areas, --summary, --summary --all and the 
     verification: { version: 1, domain: 'verification', areas: { checks: { question: 'Which checks?', options: [opt('lint', 'default', 'Always.'), opt('types', 'proven', 'Typed code.')] } } },
     delivery: { version: 1, domain: 'delivery', areas: { ship: { question: 'How to ship?', optional: true, options: [opt('tagged', 'default', 'Releases.')] } } },
     security: { version: 1, domain: 'security', areas: {} },
+    design: { version: 1, domain: 'design', areas: {} },
   };
   const files = {};
   for (const [domain, graph] of Object.entries(graphs)) fs.writeFileSync(files[domain] = path.join(dir, `${domain}.yml`), JSON.stringify(graph));
@@ -1334,7 +1335,7 @@ test('eng catalogue merges multiple selections in plain, summary and JSON views'
 
 test('eng catalogue prints all, one domain or one area, and refuses an unknown one', () => {
   const all = JSON.parse(eng(BUN, 'catalogue', '--json').stdout);
-  assert.deepEqual(Object.keys(all.domains), ['stack', 'verification', 'delivery', 'security']);
+  assert.deepEqual(Object.keys(all.domains), ['stack', 'verification', 'delivery', 'security', 'design']);
   assert.ok(Object.keys(all.domains.stack.areas).includes('package_manager'));
   const domain = JSON.parse(eng(BUN, 'catalogue', 'verification', '--json').stdout);
   assert.deepEqual(Object.keys(domain.domains), ['verification']);
@@ -1383,11 +1384,17 @@ test('eng catalogue <domain>/<area>/<option> prints that one option, in text and
   assert.equal(doc.option.state, 'default');
   assert.deepEqual(Object.keys(doc.option.how), ['guide', 'contract', 'traps', 'verified_on'], '--json keeps how intact');
   assert.doesNotMatch(eng(BUN, 'catalogue', 'stack/web_ui/astro').stdout, /^ {2}how:/m, 'an option with no how prints none');
+  // Several ids in one call: each option's own text, in the order asked, and one list in --json.
+  const ids = ['stack/secrets/varlock', 'stack/data/convex'], many = eng(BUN, 'catalogue', ...ids, ids[0]);
+  assert.equal(many.stdout.trimEnd(), ids.map(id => eng(BUN, 'catalogue', id).stdout.trimEnd()).join('\n\n'));
+  assert.deepEqual(JSON.parse(eng(BUN, 'catalogue', ...ids, '--json').stdout).options,
+    ids.map(id => { const { domain, area, option } = JSON.parse(eng(BUN, 'catalogue', id, '--json').stdout); return { domain, area, option }; }));
   for (const [args, message] of [
     [['stack/data/no-such'], /^eng: unknown option "stack\/data\/no-such"\. stack\/data options: .*\bconvex\b/],
     [['stack/nope/convex'], /^eng: unknown domain or area "stack\/nope\/convex"/],
     [['stack/data/convex/extra'], /^eng: unknown /],
-    [['stack/data/convex', 'stack'], /an option lookup takes exactly one/],
+    [['stack/data/convex', 'stack'], /an option lookup takes only full <domain>\/<area>\/<option> ids/],
+    [['stack/data/convex', 'stack/data/no-such'], /^eng: unknown option "stack\/data\/no-such"/],
     [['stack/data/convex', '--summary'], /--summary and an option lookup are exclusive/],
   ]) {
     const bad = eng(BUN, 'catalogue', ...args);
@@ -1520,7 +1527,8 @@ test('one in-process scan of the larger fixture, catalogue loading included, sta
 
 test('a checklist area records choices: every valid id is silent, listed in its block and pointed at', () => {
   assert.deepEqual(CATALOGUE.areas.filter(area => area.multi).map(area => `${area.domain}/${area.id}`),
-    ['stack/agent_surface', 'stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust'], 'the checklist areas are marked multi: true');
+    ['stack/agent_surface', 'stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust',
+      'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification'], 'the checklist areas are marked multi: true');
   const config = [
     'decisions:',
     '  supply_chain:',

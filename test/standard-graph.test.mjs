@@ -1,4 +1,4 @@
-// The 4-domain graph is data, not code. These tests pin the locked schema and the default options, without importing the
+// The 5-domain graph is data, not code. These tests pin the locked schema and the default options, without importing the
 // CLI, so any loader sees the same graph.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,11 +41,12 @@ test('each domain file has version 1, its own domain name and an areas map', () 
 
 test('every area asks one question and holds an options list', () => {
   const CHECKLISTS = ['stack/secrets', 'verification/codebase', 'verification/verification', 'delivery/ci_gate', 'security/supply_chain', 'security/edge_and_abuse', 'security/app_and_ci', 'security/agent_trust',
-    'stack/agent_surface'];
+    'stack/agent_surface', 'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification'];
   // Workload-scoped areas: scan asks about them only once the repo's files show an option or the record decides one.
   const OPTIONAL = ['stack/olap', 'stack/billing', 'stack/edge', 'stack/object_storage', 'stack/queues', 'stack/crons',
     'stack/mobile', 'stack/desktop', 'stack/terminal_ui', 'stack/app_config', 'stack/tool_manager', 'stack/research_tools', 'delivery/product_analytics',
-    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags', 'delivery/release_cutting', 'delivery/notifications', 'verification/agent_workflow', 'security/edge_and_abuse', 'security/agent_trust'];
+    'stack/ai_llm', 'stack/agent_sandboxes', 'stack/agent_surface', 'stack/search', 'delivery/feature_flags', 'delivery/release_cutting', 'delivery/notifications', 'verification/agent_workflow', 'security/edge_and_abuse', 'security/agent_trust',
+    'design/primitives_and_tokens', 'design/interaction_and_a11y', 'design/visual_verification'];
   for (const [domain, graph] of Object.entries(graphs))
     for (const [area, node] of Object.entries(graph.areas)) {
       const checklist = CHECKLISTS.includes(`${domain}/${area}`);
@@ -152,6 +153,9 @@ const DEFAULTS = {
   product_analytics: ['posthog-first-party-proxy', 'umami'],
   upstream_brain: ['the-core'],
   review_triage: ['review-triage'],
+  primitives_and_tokens: ['semantic-tokens-tailwind'],
+  interaction_and_a11y: ['headless-aria-six-states'],
+  visual_verification: ['playwright-visual-mirrors'],
 };
 
 test('each area pins the default option ids the table names', () => {
@@ -405,6 +409,13 @@ const FRONTIER = {
   // 0.61.0, checked live 19 Dec 2026: Depot pricing, products and runner docs.
   'delivery/ci_runners/depot': 'experimental',
   'delivery/upstream_brain/notion': 'proven',
+  // 0.71.0, checked live 2 Jan 2027: a tool no production repo here has run is never a default.
+  'design/primitives_and_tokens/good-css': 'experimental',
+  'design/primitives_and_tokens/token-lint-terrazzo-stylelint': 'experimental',
+  'design/interaction_and_a11y/axe-playwright-a11y': 'proven',
+  'design/interaction_and_a11y/good-a11y': 'experimental',
+  'design/visual_verification/impeccable-detect': 'experimental',
+  'design/visual_verification/chromatic-visual-diff': 'proven',
 };
 
 test('every frontier entry carries the evidence state the research recorded', () => {
@@ -565,7 +576,10 @@ test('the researched default and proven options carry a structured how, checked 
     // 0.64.0: the split agent surface, each part checked against its packages and the 2026-07-28 spec.
     'stack/agent_surface/cli-json-skills', 'stack/agent_surface/mcp-server-stateless-oauth',
     // 0.67.0: property laws, and the test count read as a good result when it falls.
-    'verification/verification/effect-vitest-e2e', 'verification/test_policy/keep-bar-test-delta'];
+    'verification/verification/effect-vitest-e2e', 'verification/test_policy/keep-bar-test-delta',
+    // 0.71.0: the three design defaults and the two proven checks beside them.
+    'design/primitives_and_tokens/semantic-tokens-tailwind', 'design/interaction_and_a11y/headless-aria-six-states', 'design/interaction_and_a11y/axe-playwright-a11y',
+    'design/visual_verification/playwright-visual-mirrors', 'design/visual_verification/chromatic-visual-diff'];
   // Upstreams with no llms.txt or consumer agent skill for these settings to point at; pnpm and OWASP ship contributor
   // skills only (llms.txt and SKILL.md 404, checked 12 Dec 2026). Python's, pytest's, pytest-xdist's and Hypothesis's
   // docs serve no llms.txt (404, checked 17 Dec 2026).
@@ -574,7 +588,9 @@ test('the researched default and proven options carry a structured how, checked 
     'stack/language/python-stdlib', 'verification/verification/pytest-hypothesis', 'stack/crons/systemd-user-timers',
     'stack/hosting/single-host-release-bundles',
     // A review rule over a script the repo owns: T3 Code's docs are its only upstream (23 Dec 2026).
-    'verification/test_policy/keep-bar-test-delta'];
+    'verification/test_policy/keep-bar-test-delta',
+    // tailwindcss.com, playwright.dev and axe-core's repo serve no llms.txt (404, checked 2 Jan 2027).
+    'design/primitives_and_tokens/semantic-tokens-tailwind', 'design/interaction_and_a11y/axe-playwright-a11y', 'design/visual_verification/playwright-visual-mirrors'];
   const carried = [];
   eachOption(({ domain, area, option }) => {
     if (option.how === undefined) return;

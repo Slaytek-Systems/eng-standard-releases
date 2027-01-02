@@ -81,7 +81,7 @@ test('eng scan --context: each undecided area with its fitting defaults and thei
     // The command it prints for traps runs as printed.
     const command = /^traps: eng (catalogue .* --traps)$/m.exec(text)?.[1];
     assert.equal(Boolean(command), view.traps.length > 0);
-    if (command) assert.equal(ok(files, ...command.split(' ')).match(/^[a-z_]+\/[a-z_]+\/\S+ \[/gm).length, view.traps.length);
+    if (command) assert.equal(ok(files, ...command.split(' ')).match(/^[a-z_]+\/[a-z0-9_]+\/\S+ \[/gm).length, view.traps.length);
     assert.doesNotMatch(text, /^ {4}(?:why|how|contract|guide): /m);
   }
 });

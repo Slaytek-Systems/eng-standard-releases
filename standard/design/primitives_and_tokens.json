@@ -1,0 +1,78 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "design",
+  "area": "primitives_and_tokens",
+  "question": "How should this repo ground its design tokens, CSS craft and styling primitives?",
+  "multi": true,
+  "optional": true,
+  "options": [
+    {
+      "id": "semantic-tokens-tailwind",
+      "name": "Semantic design tokens the repo owns, in Tailwind v4 `@theme` or plain CSS custom properties.",
+      "state": "default",
+      "when": "Any repo that ships its own web UI.",
+      "why": "When a component names a role (surface, ink, border, accent, a spacing step, a type size) and never a raw value, a redesign or a dark theme is one edit, and an agent picks from a short list instead of inventing one more grey. This option says where the values live, never what they should be: the look is the repo's own. Tailwind v4 turns each `@theme` variable into a utility class; a repo with no Tailwind gets the same from CSS custom properties on `:root`.",
+      "how": {
+        "contract": "Keep colours, spacing, radii and type sizes in one stylesheet as role names: in Tailwind v4, `--color-*: initial` and then variables such as `--color-surface` and `--color-ink` in `@theme`; without Tailwind, custom properties on `:root`. Components use only those roles, a theme swaps the values in that one file, and a lint rule or a count that only goes down fails a new raw colour in the fast check.",
+        "traps": [
+          "A theme variable that points at another variable needs `@theme inline`; without it the utility can resolve to an unexpected value, because CSS resolves the inner variable where the outer one is defined, so a dark theme set lower in the page may not apply.",
+          "`@theme` must sit at the top level, never inside a selector or media query: switch a dark theme through plain variables that `@theme inline` points at.",
+          "After `--color-*: initial`, a leftover class such as `bg-red-500` produces no CSS, so the element loses its colour with no build error; search for the old classes in the same change.",
+          "Clearing the palette does not stop raw values: an arbitrary class such as `bg-[#1a1a1a]` still compiles, so only a lint rule or a ratcheted count holds the line.",
+          "Tailwind writes only the theme variables it sees used, so a script or chart that reads a token by name can find it missing; define those with `@theme static`."
+        ],
+        "verified_on": "2027-01-02"
+      },
+      "signal": {
+        "source": "Layer 1 web UI decision (27 Nov 2026) and owner decision 2 Jan 2027; `@theme` tokens are in the code of most Slaytek web UI repos (checked 2 Jan 2027)"
+      },
+      "pointers": {
+        "docs": [
+          "https://tailwindcss.com/docs/theme",
+          "https://tailwindcss.com/docs/dark-mode",
+          "https://www.designtokens.org/tr/2025.10/format/"
+        ]
+      },
+      "recheck_when": "Tailwind changes how `@theme` works, or CSS gains a standard way to declare tokens that tools read directly."
+    },
+    {
+      "id": "good-css",
+      "name": "good-css: modern CSS techniques as an agent skill.",
+      "state": "experimental",
+      "when": "Agents write this repo's styles, and reach for breakpoints, wrapper elements or scripts where one CSS declaration would do.",
+      "why": "good-css (MIT) is a list of about fifty plain CSS techniques, such as fluid sizes with `clamp()`, container queries and scroll areas that keep their header, each with a live demo, the conditions it needs and its browser support. Each is a set of properties and values, so it works in plain CSS, Tailwind or CSS-in-JS. The packaged skill makes an agent read the matching entry before it writes the style. It is one person's opinion: it asks for `oklch()` colours and logical properties such as `inline` and `block` everywhere, so a repo with other conventions should say which win. Some entries work in only some browsers, and each says which. The project publishes no versioned releases, so pin the commit you copy, and install it one way only, as a skill or a plugin, or the agent loads it twice.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: the vojtaholik/good-css README, skill and PRACTICES.md; no production run yet"
+      },
+      "pointers": {
+        "docs": "https://good-css.com/",
+        "tooling": "https://github.com/vojtaholik/good-css"
+      },
+      "recheck_when": "The same screen built from one brief with and without the skill shows fewer breakpoints and layout scripts with it, and no new browser bug (ready to promote), or shows no difference (drop it)."
+    },
+    {
+      "id": "token-lint-terrazzo-stylelint",
+      "name": "Token and stylesheet lint: Terrazzo for token files, Stylelint for CSS.",
+      "state": "experimental",
+      "when": "The repo has a token set worth holding still: several contributors or agents edit styles, or named colour pairs must stay readable.",
+      "why": "The two lint different things, so pick by where the tokens live. Terrazzo (`@terrazzo/cli`, MIT) reads token files in the W3C community group's DTCG format: `npx tz check` exits 1 on a lint error, and its `a11y/min-contrast` rule holds each foreground and background pair you name to WCAG AA or AAA. That rule is off until you list pairs, and Terrazzo does not read a Tailwind `@theme` block, so it fits only a repo that generates its CSS from token files. Stylelint (MIT) reads stylesheets: `color-no-hex`, `color-named` and `function-disallowed-list` ban raw colours, `declaration-property-value-disallowed-list` bans chosen values, and it exits 2 on a lint problem. It does not see class names in markup, so `bg-[#1a1a1a]` in a component needs a rule in the code linter. Stylelint 18 needs Node 22.22.2, 24.15 or 26 and later. `tz build --no-lint` skips the token rules, so CI should run `tz check`.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: the published @terrazzo/cli 2.11.1, @terrazzo/parser 2.11.1 and stylelint 18.3.0 packages and their docs; no production run yet"
+      },
+      "pointers": {
+        "docs": [
+          "https://terrazzo.app/docs/linting/",
+          "https://terrazzo.app/docs/reference/cli/",
+          "https://stylelint.io/user-guide/rules/",
+          "https://stylelint.io/user-guide/cli/"
+        ],
+        "tooling": [
+          "https://github.com/terrazzoapp/terrazzo",
+          "https://github.com/stylelint/stylelint"
+        ]
+      },
+      "recheck_when": "One repo runs either linter in its check for a month of UI changes and it blocks a real raw value or a failing colour pair that review had missed, with few false alarms."
+    }
+  ]
+}

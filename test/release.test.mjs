@@ -248,8 +248,8 @@ else die('unexpected: ' + a.join(' '));
 // note or wakes, no dropped area, no epoch rolled back), and a patch release adds none. Every shift names an X.Y.0
 // release no later than this one. The tag's graph is read with git, so CI checks out with fetch-depth: 0; a missing
 // tag fails here, never skips.
-const DOMAIN_FILES = ['stack', 'verification', 'delivery', 'security'];
-// A tag's four graphs, read from its own standard/ folder (git archive, no checkout): per-area files from 0.58.0,
+const DOMAIN_FILES = ['stack', 'verification', 'delivery', 'security', 'design'];
+// A tag's graphs, read from its own standard/ folder (git archive, no checkout): per-area files from 0.58.0,
 // one file per domain before.
 function graphsAt(tag) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'graphs-at-'));

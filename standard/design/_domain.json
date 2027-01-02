@@ -1,0 +1,10 @@
+{
+  "$schema": "../../schemas/standard-domain.schema.json",
+  "version": 1,
+  "domain": "design",
+  "areas": [
+    "primitives_and_tokens",
+    "interaction_and_a11y",
+    "visual_verification"
+  ]
+}

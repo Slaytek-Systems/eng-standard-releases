@@ -401,7 +401,7 @@ const SHIPPED = `
   native_terminal notifications object_storage observability olap package_manager pre_prod_gates
   product_analytics prose queues release_cutting research_tools reversibility review_triage runners search
   secrets security state_machines supply_chain edge_and_abuse app_and_ci agent_trust static_analysis system_of_record terminal_ui test_policy tool_manager
-  upstream_brain verification web_ui
+  upstream_brain verification web_ui primitives_and_tokens interaction_and_a11y visual_verification
 `.trim().split(/\s+/);
 test('a release that retires, splits or renames an area ships its carry-over map', () => {
   const live = CATALOGUE.areas.map(area => area.id);

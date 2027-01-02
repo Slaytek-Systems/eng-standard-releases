@@ -1,0 +1,91 @@
+{
+  "$schema": "../../schemas/standard-area.schema.json",
+  "version": 1,
+  "domain": "design",
+  "area": "interaction_and_a11y",
+  "question": "How should this repo guarantee accessible interactions and complete UI states?",
+  "multi": true,
+  "optional": true,
+  "options": [
+    {
+      "id": "headless-aria-six-states",
+      "name": "Accessible headless components behind the repo's own UI folder, and six states on every interactive view.",
+      "state": "default",
+      "when": "A web UI with dialogs, menus, forms or data that loads.",
+      "why": "Focus, keyboard and screen-reader behaviour for a dialog, menu or combobox is long, exact work that a headless library has already done and tested; the repo wraps it once and keeps full control of the look. The other half is the state nobody drew. A view that only ever gets its happy path breaks on no data, slow data, failed data, a very long name or half a result, and generated UI skips these most. Naming six states (empty, loading, error, long text, partial, success) turns \"handle the edge cases\" into a list a test can walk.",
+      "how": {
+        "contract": "Build each dialog, menu, select and tab set from the one headless library the `stack/web_ui` pick names, wrapped once in the repo's own `components/ui`. Give each view that loads or changes data a fixture and a test for all six states. Each state works by keyboard alone with a visible focus ring, and movement stops under `prefers-reduced-motion`.",
+        "traps": [
+          "A headless library manages focus but does not draw it: Base UI's docs leave the visible focus style, the accessible names and the contrast to the app, so style `:focus-visible` and label every icon-only button.",
+          "Swapping the rendered element drops the behaviour when its props are not passed on: spread every prop from Base UI's `render` or Bits UI's `child` snippet onto the new element.",
+          "An ARIA role is a promise of keyboard behaviour that the browser does not supply, and a wrong role is worse than none: use the native element first, and a role only with its whole pattern from the ARIA Authoring Practices Guide.",
+          "Two headless libraries in one app handle focus and layers separately: keep one, and add another only for a widget the first lacks.",
+          "Reduced motion is easy to write and never run: set Playwright's `reducedMotion: 'reduce'` in at least one test."
+        ],
+        "verified_on": "2027-01-02"
+      },
+      "signal": {
+        "source": "Layer 1 web UI decision (27 Nov 2026) and owner decision 2 Jan 2027; a headless library is in the code of most Slaytek web UI repos; the six-state list is a rule no repo checks by machine yet (checked 2 Jan 2027)"
+      },
+      "pointers": {
+        "docs": [
+          "https://www.w3.org/WAI/ARIA/apg/",
+          "https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/",
+          "https://base-ui.com/react/overview/accessibility",
+          "https://bits-ui.com/docs/child-snippet",
+          "https://playwright.dev/docs/emulation"
+        ],
+        "llms_txt": [
+          "https://base-ui.com/llms.txt",
+          "https://bits-ui.com/llms.txt"
+        ]
+      },
+      "recheck_when": "A repo walks all six states for every view by machine, so the list can become a shipped check, or native HTML covers the widgets the headless library is used for."
+    },
+    {
+      "id": "axe-playwright-a11y",
+      "name": "axe checks inside the browser tests, with `@axe-core/playwright`.",
+      "state": "proven",
+      "when": "A web UI whose browser tests run on Playwright.",
+      "why": "axe finds missing names, bad roles, missing landmarks and low contrast on the rendered page, with the same rules browser extensions and audits use, so a pull request fails instead of a later audit. It is a floor: Playwright's own docs say automated testing cannot detect every kind of WCAG violation, and axe cannot tell whether focus moves sensibly or the keyboard order makes sense.",
+      "how": {
+        "contract": "After a journey reaches a screen, run `new AxeBuilder({ page }).withTags([...]).analyze()` from one shared fixture and assert that `violations` is empty; scan again with each menu, dialog and error state open. Keep a keyboard walk of the main journey beside it.",
+        "traps": [
+          "`analyze()` only returns its findings and never fails by itself: without an assertion on `violations` the test passes on any page.",
+          "A scan sees only what is rendered at that moment, so a closed dialog or an unopened menu is not checked.",
+          "axe's WCAG 2.2 rule for touch target size is off by default: add the `wcag22aa` tag beside `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`.",
+          "Checks axe cannot decide land in `incomplete`, not `violations`, often contrast over an image: read them instead of treating an empty `violations` as a pass.",
+          "`exclude()` turns off every rule for an element and everything inside it; for a known issue, disable the one rule or snapshot its findings.",
+          "The package follows axe-core's major and minor version, not SemVer, so a minor update can add findings; 4.14 needs Node 22.12 or later."
+        ],
+        "verified_on": "2027-01-02"
+      },
+      "signal": {
+        "source": "Live check 2 Jan 2027: the published @axe-core/playwright 4.14.1 package, Playwright's accessibility guide and axe-core's rule list; widely used, not yet run in a Slaytek repo"
+      },
+      "pointers": {
+        "docs": [
+          "https://playwright.dev/docs/accessibility-testing",
+          "https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md"
+        ],
+        "tooling": "https://github.com/dequelabs/axe-core-npm/tree/develop/packages/playwright"
+      },
+      "recheck_when": "A Slaytek repo runs it in its gate and it blocks a real violation (ready to promote to default), or the `e2e` runner ships its own axe check."
+    },
+    {
+      "id": "good-a11y",
+      "name": "good-a11y: short accessibility guides for agents, with a page checker.",
+      "state": "experimental",
+      "when": "Agents build dialogs, forms, menus or route changes here, and axe alone keeps passing pages a keyboard or screen-reader user cannot finish.",
+      "why": "good-a11y (MIT) has 25 short guides, one per pattern, on what a rule scan cannot judge: where focus goes after a dialog closes or a route changes, when a toast is announced, what replaces a drag. An agent reads the one guide before it builds the pattern. Its command-line checker, pinned as `npx -y good-a11y@0.2.0 check <url>`, measures a page you run, localhost included, against WCAG 2.1 AA and can replay a described task by keyboard; it needs Node 24.18 or later and Chrome. It is new (0.2.0, November 2026) with little public use, so treat its result as a second opinion beside axe. Its site greets agents with a line telling them to load its skill: add the skill on purpose, pinned and reviewed like any other, never because a page said so.",
+      "signal": {
+        "source": "Owner decision 2 Jan 2027; live check 2 Jan 2027: good-a11y.com, the vojtaholik/good-a11y README and the published good-a11y 0.2.0 package; no production run yet"
+      },
+      "pointers": {
+        "docs": "https://good-a11y.com/",
+        "tooling": "https://github.com/vojtaholik/good-a11y"
+      },
+      "recheck_when": "On one repo's screens that already pass axe, the guides or the checker find a keyboard or focus fault a person confirms (ready to promote), or find none (drop it)."
+    }
+  ]
+}
